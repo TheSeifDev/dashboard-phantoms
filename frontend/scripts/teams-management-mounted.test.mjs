@@ -45,6 +45,7 @@ const TEAM_BETA = 'fixture-team-beta';
 const TEAM_GAMMA = 'fixture-team-gamma';
 const PERMISSION_KEYS = [
   'dashboard', 'members', 'tasks', 'ranking', 'notes', 'announcements', 'whatsapp', 'ai_assistant',
+  'team_projects', 'team_performance',
 ];
 const EMPTY_PERMISSIONS = Object.fromEntries(PERMISSION_KEYS.map((key) => [key, false]));
 
@@ -59,7 +60,7 @@ const teamFixtures = [
       {
         id: 'assignment-alpha-head', team_id: TEAM_ALPHA, user_id: 'head-alpha',
         email: 'head.alpha@example.test', role: 'head',
-        permissions: { dashboard: true, members: false, tasks: true, ranking: false, notes: true, announcements: false, whatsapp: false, ai_assistant: false },
+        permissions: { dashboard: true, members: false, tasks: true, ranking: false, notes: true, announcements: false, whatsapp: false, ai_assistant: false, team_projects: false, team_performance: false },
         created_at: '2026-01-01T00:00:00.000Z',
       },
     ],
@@ -72,7 +73,7 @@ const teamFixtures = [
     member_count: 1,
     assignments: [
       {
-        id: 'assignment-beta-monitor', team_id: TEAM_BETA, user_id: 'monitor-beta',
+      id: 'assignment-beta-monitor', team_id: TEAM_BETA, user_id: 'monitor-beta',
         email: 'manager.beta@example.test', role: 'monitor', permissions: { ...EMPTY_PERMISSIONS, dashboard: true },
         created_at: '2026-01-02T00:00:00.000Z',
       },
@@ -111,6 +112,10 @@ const alphaMemberCandidates = [
 
 const recentIso = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
 const consoleFixture = {
+  can_view_members: true,
+  can_view_tasks: true,
+  can_view_ranking: true,
+  can_view_performance: true,
   team: { team_id: TEAM_ALPHA, slug: 'alpha-studio', name: 'Alpha Studio', is_active: true, created_at: '2026-01-01T00:00:00.000Z' },
   members: [
     { member_id: 101, full_name: 'Mona Adel', email: 'mona@example.test', membership_status: 'active', team_bonus: 7, main_bonus: 12, evaluation_count: 2 },
@@ -152,11 +157,39 @@ const consoleFixture = {
 };
 function emptyConsoleFixture(teamId, slug, name) {
   return {
+    can_view_members: true,
+    can_view_tasks: true,
+    can_view_ranking: true,
+    can_view_performance: true,
     team: { team_id: teamId, slug, name, is_active: true, created_at: '2026-01-01T00:00:00.000Z' },
     members: [], tasks: [], evaluations: [], goals: [], references: [],
     project_tasks: [], project_reports: [], resources: [],
   };
 }
+const projectWorkspaceFixture = {
+  team_id: TEAM_ALPHA,
+  projects: [{
+    id: 'fixture-internal-project', team_id: TEAM_ALPHA, title: 'Internal delivery roadmap',
+    description: 'Private to Alpha Studio.', status: 'active', priority: 'high',
+    start_date: '2026-01-01', due_date: '2026-03-01',
+    created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z',
+  }],
+  milestones: [{
+    id: 'fixture-internal-phase', team_id: TEAM_ALPHA, project_id: 'fixture-internal-project',
+    title: 'Phase one delivery', description: 'Initial internal milestone.', status: 'active',
+    start_date: '2026-01-03', due_date: '2026-01-14', sort_order: 1,
+    created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-02T00:00:00.000Z',
+  }],
+  tasks: [{
+    id: 'fixture-internal-task', team_id: TEAM_ALPHA, project_id: 'fixture-internal-project',
+    milestone_id: 'fixture-internal-phase', title: 'Build internal project board',
+    description: 'Internal project task record.', assigned_member_id: 101, assignee_name: 'Mona Adel',
+    status: 'in_progress', priority: 'high', start_date: '2026-01-05', due_date: '2026-01-11',
+    created_at: '2026-01-02T00:00:00.000Z', updated_at: '2026-01-03T00:00:00.000Z',
+  }],
+  members: [{ member_id: 101, full_name: 'Mona Adel' }],
+  can_manage_tasks: true,
+};
 const referenceFixture = {
   links: [
     { id: 1, title: 'React Router docs', url: 'https://reactrouter.com/', description: 'Routing reference', category: 'docs', team_slug: 'alpha-studio', team_name: 'Alpha Studio', created_at: '2026-01-05T00:00:00.000Z', updated_at: '2026-01-05T00:00:00.000Z' },
@@ -186,6 +219,7 @@ function defaultFixture(overrides = {}) {
     memberCandidates: { [TEAM_ALPHA]: queryState(alphaMemberCandidates), [TEAM_BETA]: queryState([]) },
     profiles: { [TEAM_ALPHA]: queryState({ team_id: TEAM_ALPHA, slug: 'alpha-studio', name: 'Alpha Studio', is_active: true, ...defaultProfile }), [TEAM_BETA]: queryState({ team_id: TEAM_BETA, slug: 'beta-ops', name: 'Beta Operations', is_active: false, tagline: '', accent: 'primary', focus_areas: [], updated_at: null }) },
     console: { [TEAM_ALPHA]: queryState(consoleFixture), [TEAM_BETA]: queryState(emptyConsoleFixture(TEAM_BETA, 'beta-ops', 'Beta Operations')) },
+    projectWorkspace: queryState(projectWorkspaceFixture),
     references: queryState(referenceFixture),
     teamPlan: queryState({ team_id: TEAM_ALPHA, plan: '', updated_at: null, can_edit: true }),
     ...overrides,
@@ -199,6 +233,7 @@ function compileCommonJs(source, fileName) {
 const compiledSources = [
   ['src/features/teams/TeamsManagementPage.tsx', 'src/features/teams/TeamsManagementPage.js'],
   ['src/features/teams/TeamPage.tsx', 'src/features/teams/TeamPage.js'],
+  ['src/features/teams/access.ts', 'src/features/teams/access.js'],
   ['src/features/teams/components/SeatCard.tsx', 'src/features/teams/components/SeatCard.js'],
   ['src/features/teams/components/MemberRoster.tsx', 'src/features/teams/components/MemberRoster.js'],
   ['src/features/teams/components/teamCopy.ts', 'src/features/teams/components/teamCopy.js'],
@@ -213,6 +248,7 @@ const compiledSources = [
   ['src/features/teams/console/TimelinePanel.tsx', 'src/features/teams/console/TimelinePanel.js'],
   ['src/features/teams/console/ReferencesPanel.tsx', 'src/features/teams/console/ReferencesPanel.js'],
   ['src/features/teams/console/ProjectsPanel.tsx', 'src/features/teams/console/ProjectsPanel.js'],
+  ['src/features/teams/console/TeamProjectWorkspacePanels.tsx', 'src/features/teams/console/TeamProjectWorkspacePanels.js'],
   ['src/features/references/types.ts', 'src/features/references/types.js'],
 ];
 
@@ -232,6 +268,21 @@ async function writeHarnessFiles(harnessRoot) {
   await writeFile(join(harnessRoot, 'src/features/teams/teams-management.css'), '');
 
   const stubs = new Map([
+    ['src/features/teams/console/projectApi.js', `
+const state = () => globalThis.__TM_FIXTURE;
+const query = (value) => value || { data: undefined, isPending: false, isFetching: false, isError: false, refetch: async () => {} };
+exports.useTeamProjectWorkspace = (teamId, enabled = true) => {
+  state().hookEnabled.push({ hook: 'projectWorkspace', teamId, enabled });
+  return query(state().projectWorkspace);
+};
+const mutation = (kind) => (teamId) => ({ isPending: false, mutateAsync: async (input) => {
+  state().mutations.push({ kind, teamId, input: structuredClone(input) });
+  return true;
+} });
+exports.useSaveTeamProject = mutation('saveTeamProject');
+exports.useSaveTeamProjectMilestone = mutation('saveTeamProjectMilestone');
+exports.useSaveTeamProjectTask = mutation('saveTeamProjectTask');
+`],
     ['src/components/ui/Badge.js', `
 const React = require('react');
 exports.Badge = function Badge({ children, variant, ...props }) {
@@ -382,25 +433,6 @@ exports.useCreateTeamEvaluation = mutation('createTeamEvaluation');
 exports.useTeamPlan = (teamId, enabled = true) => { state().hookEnabled.push({ hook: 'teamPlan', enabled }); return query(state().teamPlan); };
 exports.useSaveTeamPlan = mutation('saveTeamPlan');
 `],
-    ['src/features/teams/access.js', `
-const authorized = (access) => {
-  if (access?.is_admin === true || access?.is_team_admin !== true || !Array.isArray(access.teams)) return [];
-  return access.teams.filter((team) => typeof team.team_id === 'string' && team.team_id.length > 0
-    && (team.role === 'head' || team.role === 'monitor')
-    && typeof team.permissions === 'object' && team.permissions !== null);
-};
-exports.authorizedTeamEntries = authorized;
-exports.workspaceTeamEntries = (access) => {
-  if (access?.is_admin !== true) return authorized(access);
-  if (!Array.isArray(access.teams)) return [];
-  return access.teams.filter((team) => typeof team.team_id === 'string' && team.team_id.length > 0
-    && team.role === null && typeof team.permissions === 'object' && team.permissions !== null);
-};
-exports.managerDestination = (access) => {
-  if (access?.is_admin === true) return '/admin';
-  return authorized(access).length ? '/team' : null;
-};
-`],
     ['src/features/references/api.js', `
 const state = () => globalThis.__TM_FIXTURE;
 const query = (value) => value || { data: undefined, isPending: false, isFetching: false, isError: false, refetch: async () => {} };
@@ -423,6 +455,11 @@ const React = require('react');
 let params = { teamId: '' };
 exports.__setParams = (next) => { params = next; };
 exports.useParams = () => params;
+exports.useSearchParams = () => {
+  const [searchParams, setSearchParams] = React.useState(() => new URLSearchParams());
+  const update = React.useCallback((next) => setSearchParams(new URLSearchParams(next)), []);
+  return [searchParams, update];
+};
 exports.Link = function Link({ to, children, ...props }) { return React.createElement('a', { ...props, href: to }, children); };
 `],
     ['src/node_modules/lucide-react/index.js', `
@@ -733,7 +770,7 @@ try {
         assert.match(hero().textContent || '', /Backend/, 'Saved focus areas should render in the hero');
         assert.equal(document.querySelector('.teams-management')?.getAttribute('data-accent'), 'violet', 'The saved accent should drive the page accent');
         const tabs = [...document.querySelectorAll('.tms-tabs button')].map((tab) => tab.textContent || '');
-        assert.equal(tabs.length, 12, 'The team page should expose all twelve sections');
+        assert.equal(tabs.length, 11, 'Agile and Timeline share one section, alongside the other team sections');
         for (const label of ['Overview', 'Tasks', 'Agile', 'Evaluations', 'Plan', 'Timeline', 'References', 'Projects', 'Leadership', 'Members', 'Customize', 'Settings']) {
           assert.ok(tabs.some((tab) => tab.includes(label)), `Missing the ${label} section`);
         }
@@ -776,6 +813,7 @@ try {
         assert.deepEqual(saved.input.permissions, {
           dashboard: true, members: true, tasks: false, ranking: false, notes: true,
           announcements: false, whatsapp: false, ai_assistant: false,
+          team_projects: false, team_performance: false,
         }, 'Only the changed team-scoped permission values should be saved');
       } finally { await mounted.unmount(); }
     });
@@ -954,26 +992,70 @@ try {
         assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /Review payments module/, 'The tasks panel must list real team tasks');
         assert.match(document.body.textContent || '', /Approve/, 'Under-review submissions must expose an approve action');
         await openTab('Agile');
-        assert.ok(document.querySelectorAll('.tmc-column').length === 4, 'The agile board must render four real state columns');
-        assert.match(document.querySelector('.tmc-column.is-accent')?.textContent || '', /Review payments module/, 'A reviewed task must sit in the review column');
+        const agileTimeline = document.querySelector('.tm-proj-workspace');
+        assert.equal(agileTimeline?.querySelectorAll('.tm-proj-board-column').length, 7, 'Internal project Agile must render its real project-state columns');
+        assert.match(agileTimeline?.textContent || '', /Build internal project board/, 'The project board must render the internal project task record');
+        await click(buttonContaining('Timeline', agileTimeline));
+        const projectTimeline = document.querySelector('.tm-proj-gantt');
+        assert.ok(projectTimeline, 'The shared Agile + Timeline section must open its timeline view');
+        assert.equal(projectTimeline.querySelectorAll('.tm-proj-gantt-row').length, 2, 'The timeline must merge the same project milestone and task records');
+        assert.match(projectTimeline.textContent || '', /Phase one delivery/, 'Project milestones must appear in the timeline');
+        assert.match(projectTimeline.textContent || '', /Build internal project board/, 'Agile tasks must appear in the same project timeline');
         await openTab('Evaluations');
         assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /Sprint 4 delivery/, 'Evaluations must list real records');
         assert.match(document.body.textContent || '', /counted in the main total/i, 'The evaluations panel must state that points land in the main total');
         await openTab('Plan');
         assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /Ship the team product/, 'The plan must list real goals');
         assert.ok(document.querySelector('.tmc-goal-grid'), 'The plan must render goal rings');
-        await openTab('Timeline');
-        assert.ok(document.querySelector('.tmc-timeline'), 'The timeline must render merged events');
-        assert.match(document.querySelector('.tmc-timeline')?.textContent || '', /Sprint 4 delivery/, 'Evaluations must appear in the timeline');
         await openTab('References');
         assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /React Router docs/, 'Team references must be listed');
         assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /TypeScript handbook/, 'Global references must be listed for the team');
         await openTab('Projects');
-        assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /Build the pricing page/, 'Project tasks of team members must be listed');
-        await click(buttonContaining('Reports'));
-        assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /Finished the pricing page layout/, 'Project reports must be listed');
-        await click(buttonContaining('Resources'));
-        assert.match(document.querySelector('.tms-tab-panel')?.textContent || '', /Brand guidelines/, 'Project resources must be listed');
+        const internalProjects = document.querySelector('.tms-tab-panel');
+        assert.match(internalProjects?.textContent || '', /Internal delivery roadmap/, 'The Projects tab must show the internal team project');
+        assert.match(internalProjects?.textContent || '', /Phase one delivery/, 'Internal project phases must remain visible');
+        assert.doesNotMatch(internalProjects?.textContent || '', /Build the pricing page|Finished the pricing page layout|Brand guidelines/, 'Web Project tasks, reports, and resources must not leak into the internal project workspace');
+      } finally { await mounted.unmount(); }
+    });
+    await t.test('internal project forms save a project, phase, and Agile task within the selected team', async () => {
+      const mounted = await mount(bundle, { page: 'team' });
+      try {
+        await openTab('Projects');
+        let workspace = document.querySelector('.tm-proj-workspace');
+        await changeControl(findLabelControl('Project name', 'input', workspace), '  New Alpha project  ');
+        await changeControl(findLabelControl('Project description', 'textarea', workspace), 'Internal only.');
+        await click(buttonContaining('Add project', workspace));
+        const projectSave = mounted.fixture.mutations.find((entry) => entry.kind === 'saveTeamProject');
+        assert.ok(projectSave, 'Creating an internal project must call the team-project RPC');
+        assert.equal(projectSave.teamId, TEAM_ALPHA);
+        assert.equal(projectSave.input.title, 'New Alpha project', 'Project titles should be trimmed before saving');
+
+        workspace = document.querySelector('.tm-proj-workspace');
+        const milestoneForm = workspace.querySelector('.tm-proj-milestone-form');
+        await changeControl(findLabelControl('Phase name', 'input', milestoneForm), '  Build phase  ');
+        await changeControl(findLabelControl('Phase details', 'textarea', milestoneForm), 'Internal delivery checkpoint.');
+        await click(buttonContaining('Add phase', milestoneForm));
+        const phaseSave = mounted.fixture.mutations.find((entry) => entry.kind === 'saveTeamProjectMilestone');
+        assert.ok(phaseSave, 'Creating a phase must call its team-project RPC');
+        assert.equal(phaseSave.teamId, TEAM_ALPHA);
+        assert.equal(phaseSave.input.projectId, 'fixture-internal-project');
+        assert.equal(phaseSave.input.title, 'Build phase');
+
+        await openTab('Agile');
+        workspace = document.querySelector('.tm-proj-workspace');
+        await changeControl(findLabelControl('Task title', 'input', workspace), 'Ship internal project');
+        await changeControl(findLabelControl('Phase', 'select', workspace), 'fixture-internal-phase');
+        await changeControl(findLabelControl('Assignee', 'select', workspace), '101');
+        await changeControl(findLabelControl('Start date', 'input', workspace), '2026-01-06');
+        await changeControl(findLabelControl('Due date', 'input', workspace), '2026-01-12');
+        await click(buttonContaining('Add task', workspace));
+        const taskSave = mounted.fixture.mutations.find((entry) => entry.kind === 'saveTeamProjectTask');
+        assert.ok(taskSave, 'Creating an Agile task must call the team-project task RPC');
+        assert.equal(taskSave.teamId, TEAM_ALPHA);
+        assert.equal(taskSave.input.projectId, 'fixture-internal-project');
+        assert.equal(taskSave.input.milestoneId, 'fixture-internal-phase');
+        assert.equal(taskSave.input.assignedMemberId, 101, 'Only the selected active team member ID is forwarded');
+        assert.equal(taskSave.input.title, 'Ship internal project');
       } finally { await mounted.unmount(); }
     });
     await t.test('console forms submit real payloads for tasks, evaluations, goals, and references', async () => {
@@ -1036,7 +1118,7 @@ try {
           is_admin: false, is_owner: false, is_team_admin: true, owner_authority: false, role: null, email: 'head.alpha@example.test', permissions: {},
           teams: [{
             team_id: TEAM_ALPHA, slug: 'alpha-studio', name: 'Alpha Studio', role: 'head',
-            permissions: { dashboard: true, tasks: false, ranking: true, members: false, notes: false, announcements: false, whatsapp: false, ai_assistant: false },
+            permissions: { dashboard: true, tasks: false, ranking: true, members: false, notes: false, announcements: false, whatsapp: false, ai_assistant: false, team_projects: false, team_performance: true },
           }],
         },
       };
@@ -1044,7 +1126,7 @@ try {
       try {
         const labels = [...document.querySelectorAll('.tms-tabs button')].map((tab) => tab.textContent?.trim() ?? '');
         assert.ok(labels.some((label) => label.includes('Overview')), 'A Head must reach the overview');
-        assert.ok(labels.some((label) => label.includes('Plan')), 'A Head with dashboard permission must reach the plan');
+        assert.ok(labels.some((label) => label.includes('Plan')), 'A Head with team performance permission must reach the plan');
         assert.ok(labels.some((label) => label.includes('Evaluations')), 'A Head with ranking permission must reach evaluations');
         assert.equal(labels.some((label) => label.includes('Tasks')), false, 'A Head without the tasks permission must not see tasks');
         assert.equal(labels.some((label) => label.includes('Leadership')), false, 'Leadership governance stays with the Owner');
@@ -1062,7 +1144,7 @@ try {
         assert.equal(planMutation.input, 'Ship the alpha beta by week 6.', 'The written plan text must be forwarded');
       } finally { await mounted.unmount(); }
     });
-    await t.test('a team Monitor sees the plan read-only when the plan permission is missing', async () => {
+    await t.test('a team Monitor cannot access or edit the plan without team performance permission', async () => {
       const monitorAccess = {
         isPending: false, isFetching: false, isError: false, refetch: async () => {},
         data: {
@@ -1083,8 +1165,11 @@ try {
       try {
         const labels = [...document.querySelectorAll('.tms-tabs button')].map((tab) => tab.textContent?.trim() ?? '');
         assert.ok(labels.some((label) => label.includes('Tasks')), 'A Monitor with the tasks permission must reach tasks');
-        assert.equal(labels.some((label) => label.includes('Plan')), false, 'A Monitor without dashboard permission must not reach the plan');
-        assert.equal(document.querySelector('textarea'), null, 'Read-only members must not receive a plan editor');
+        assert.equal(labels.some((label) => label.includes('Plan')), false, 'A Monitor without team_performance permission must not reach the plan');
+        const hasPlanEditor = [...document.querySelectorAll('label')].some((label) => (
+          label.textContent?.includes('Plan text') && label.querySelector('textarea')
+        ));
+        assert.equal(hasPlanEditor, false, 'A Monitor without team_performance permission must not receive a plan editor');
       } finally { await mounted.unmount(); }
     });
   });

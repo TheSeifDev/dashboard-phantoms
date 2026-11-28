@@ -32,7 +32,7 @@ BEGIN
    WHERE id = phantoms_test.mid('gld_custom');
 
   INSERT INTO public.team_admin_assignments (team_id, user_id, role, permissions)
-  VALUES (v_software, phantoms_test.uid('gld_head'), 'head', phantoms_test.perms('members'));
+  VALUES (v_software, phantoms_test.uid('gld_head'), 'head', phantoms_test.team_perms('members'));
 END $$;
 
 -- Posture: عقود RPC الـglobal -------------------------------------------------

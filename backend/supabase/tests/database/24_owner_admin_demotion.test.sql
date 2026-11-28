@@ -32,12 +32,12 @@ VALUES (
   phantoms_test.var('team')::UUID,
   phantoms_test.uid('linked'),
   'head',
-  phantoms_test.perms('members'),
+  phantoms_test.team_perms('members'),
   phantoms_test.uid('owner')
 );
 INSERT INTO public.team_admin_assignments (team_id, user_id, role, permissions, created_by)
 VALUES (phantoms_test.var('team')::UUID, phantoms_test.uid('team_head'),
-  'monitor', phantoms_test.perms('members'), phantoms_test.uid('owner'));
+  'monitor', phantoms_test.team_perms('members'), phantoms_test.uid('owner'));
 -- Existing Team seat predates a subsequent global promotion. The Team INSERT
 -- guard remains enabled; demotion must preserve this representable stored state.
 SELECT phantoms_test.grant_admin('linked', 'admin');

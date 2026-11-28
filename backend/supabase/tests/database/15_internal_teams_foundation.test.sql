@@ -31,15 +31,15 @@ INSERT INTO phantoms_test.vars(key,value) VALUES
   ('team_ai_id',(SELECT id::TEXT FROM public.teams WHERE slug='ai'));
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   (phantoms_test.var('team_software_id')::uuid),
-  phantoms_test.uid('multi-team-head'), 'head', phantoms_test.perms('dashboard','members','tasks'))$$,
+  phantoms_test.uid('multi-team-head'), 'head', phantoms_test.team_perms('dashboard','members','tasks'))$$,
   'Owner can assign a team-scoped Head with selected permissions');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   (phantoms_test.var('team_hardware_id')::uuid),
-  phantoms_test.uid('multi-team-head'), 'head', phantoms_test.perms('members'))$$,
+  phantoms_test.uid('multi-team-head'), 'head', phantoms_test.team_perms('members'))$$,
   'one Head can be explicitly assigned to multiple teams with different permissions');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   (phantoms_test.var('team_software_id')::uuid),
-  phantoms_test.uid('team-monitor'), 'monitor', phantoms_test.perms('members'))$$,
+  phantoms_test.uid('team-monitor'), 'monitor', phantoms_test.team_perms('members'))$$,
   'one distinct Monitor seat can be assigned to the same team');
 
 RESET ROLE;

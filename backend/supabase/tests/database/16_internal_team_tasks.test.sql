@@ -22,13 +22,13 @@ INSERT INTO phantoms_test.vars(key,value) VALUES
 SELECT phantoms_test.login_as('internal_task_owner');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   phantoms_test.var('internal_task_software')::UUID,phantoms_test.uid('internal_task_head'),
-  'head',phantoms_test.perms('tasks'))$$,'Owner grants a team-only task seat');
+  'head',phantoms_test.team_perms('tasks'))$$,'Owner grants a team-only task seat');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   phantoms_test.var('internal_task_software')::UUID,phantoms_test.uid('internal_task_dashboard'),
-  'monitor',phantoms_test.perms('dashboard'))$$,'dashboard permission remains a separate feature');
+  'monitor',phantoms_test.team_perms('dashboard'))$$,'dashboard permission remains a separate feature');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   phantoms_test.var('internal_task_hardware')::UUID,phantoms_test.uid('internal_task_hardware_head'),
-  'head',phantoms_test.perms('tasks'))$$,'another team receives an isolated task seat');
+  'head',phantoms_test.team_perms('tasks'))$$,'another team receives an isolated task seat');
 SELECT lives_ok($$SELECT public.team_add_member(
   phantoms_test.var('internal_task_software')::UUID,phantoms_test.mid('internal_task_alice'))$$,
   'Owner activates Alice in Software only');

@@ -19,11 +19,11 @@ RESET ROLE;
 SELECT phantoms_test.login_as('records-owner');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   phantoms_test.var('records-software-team')::UUID,
-  phantoms_test.uid('records-notes-admin'), 'head', phantoms_test.perms('notes'))$$,
+  phantoms_test.uid('records-notes-admin'), 'head', phantoms_test.team_perms('notes'))$$,
   'Owner can assign a notes-only Head in the test team');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   phantoms_test.var('records-software-team')::UUID,
-  phantoms_test.uid('records-ranking-admin'), 'monitor', phantoms_test.perms('ranking','members'))$$,
+  phantoms_test.uid('records-ranking-admin'), 'monitor', phantoms_test.team_perms('ranking','members'))$$,
   'Owner can assign a ranking-and-members Monitor in the test team');
 SELECT is(public.team_add_member(phantoms_test.var('records-software-team')::UUID,
   phantoms_test.mid('records-software-member')), 'active',

@@ -34,6 +34,7 @@ import {
   Sparkles,
   SquareKanban,
   StickyNote,
+  Target,
   Trophy,
   Wallet,
   Users,
@@ -42,9 +43,10 @@ import { useAuthStore } from '../../store/auth';
 import { supabase } from '../../lib/supabase/client';
 import { Drawer } from '../ui/Drawer';
 import { PhantomsLogo } from '../brand/PhantomsLogo';
-import type { AdminPermission, AdminPermissions, Member } from '../../types/db';
+import type { AdminPermission, AdminPermissions, Member, TeamAccessEntry } from '../../types/db';
 import { clearAdminSetupIntent } from '../../features/auth/auth-flow';
 import { useAccountMember } from '../../features/auth/useAccountMember';
+import { canAccessTeamConsoleTab, type TeamConsoleTab } from '../../features/teams/access';
 import { MemberAvatar } from '../ui/MemberAvatar';
 import { useLocale } from '../../i18n/useLocale';
 import { toast } from '../../store/toast';
@@ -80,6 +82,8 @@ export interface SidebarGroup {
   items: SidebarLink[];
 }
 
+type SidebarTeam = Pick<TeamAccessEntry, 'team_id' | 'slug' | 'name' | 'role' | 'permissions'>;
+
 export const GROUPS: SidebarGroup[] = [
   {
     title: 'نظرة عامة',
@@ -101,12 +105,6 @@ export const GROUPS: SidebarGroup[] = [
       { to: '/admin/meetings', label: 'الاجتماعات والحضور', icon: CalendarCheck2, permission: 'members' },
       { to: '/admin/references', label: 'المصادر', icon: BookMarked, permission: 'members' },
       { to: '/admin/ledger', label: 'الخزنة', icon: Wallet, permission: 'members' },
-      {
-        to: '/admin/teams',
-        label: 'الفرق الداخلية',
-        icon: Network,
-        ownerOnly: true,
-      },
       {
         to: '/admin/evaluations',
         label: 'التقييمات',
@@ -439,8 +437,8 @@ export function AppSidebar({
   drawerOpen: boolean;
   onCloseDrawer: () => void;
   groups?: SidebarGroup[];
-  /** Teams this Head/Monitor manages; each opens its own console. */
-  teams?: Array<{ to: string; label: string }>;
+  /** Teams this user can open; each section link is filtered by its scoped permissions. */
+  teams?: SidebarTeam[];
   guest?: boolean;
   brandTo?: string;
   /** Overrides the footer role line (member portal shows the member's own role). */
@@ -453,19 +451,45 @@ export function AppSidebar({
   avatarHandle?: string | null;
   brandSubtitle?: string;
 }) {
-  // Head/Monitor seats open their own team console from the sidebar; the
-  // owner-only team directory stays for global administrators.
+  const { t, dir } = useLocale();
+  // Expose section deep links only for the user's active team assignment or
+  // existing global permissions; team IDs never grant server-side access.
   const groupsWithTeams = useMemo<SidebarGroup[]>(() => {
-    if (!teams || teams.length === 0) return groups;
-    const teamGroup: SidebarGroup = {
-      title: 'فريقي',
-      items: teams.map((team) => ({ to: team.to, label: team.label, icon: Network })),
-    };
+    const teamItems: SidebarLink[] = [];
+    if (isOwner) teamItems.push({ to: '/admin/teams', label: 'إدارة الفرق', icon: Network, ownerOnly: true });
+    for (const team of teams ?? []) {
+      const canOpenTab = (tab: TeamConsoleTab) => canAccessTeamConsoleTab(tab, {
+        team,
+        isOwner,
+        isAdmin,
+        globalPermissions: permissions,
+      });
+      const sections: { tab: TeamConsoleTab; ar: string; en: string; icon: typeof Users }[] = [
+        { tab: 'overview', ar: 'ملخص الفريق', en: 'Team overview', icon: LayoutDashboard },
+        { tab: 'projects', ar: 'المشروعات', en: 'Projects', icon: FolderKanban },
+        { tab: 'plan', ar: 'خطة الأداء', en: 'Performance plan', icon: Target },
+        { tab: 'agile', ar: 'Agile + المخطط الزمني', en: 'Agile + Timeline', icon: SquareKanban },
+        { tab: 'tasks', ar: 'المهام', en: 'Tasks', icon: ListChecks },
+        { tab: 'evaluations', ar: 'التقييمات', en: 'Evaluations', icon: ClipboardCheck },
+        { tab: 'members', ar: 'الأعضاء', en: 'Members', icon: Users },
+        { tab: 'references', ar: 'المصادر', en: 'References', icon: BookMarked },
+      ];
+      for (const section of sections) {
+        if (!canOpenTab(section.tab)) continue;
+        teamItems.push({
+          to: `/admin/teams/${team.team_id}?tab=${section.tab}`,
+          label: `${team.name} · ${t(section.ar, section.en)}`,
+          icon: section.icon,
+          matchSearch: true,
+        });
+      }
+    }
+    if (teamItems.length === 0) return groups;
+    const teamGroup: SidebarGroup = { title: 'الفرق الداخلية', items: teamItems };
     const index = groups.findIndex((group) => group.title === 'الحساب والإدارة');
     if (index === -1) return [...groups, teamGroup];
     return [...groups.slice(0, index), teamGroup, ...groups.slice(index)];
-  }, [groups, teams]);
-  const { t, dir } = useLocale();
+  }, [groups, isAdmin, isOwner, permissions, t, teams]);
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const [signingOut, setSigningOut] = useState(false);
   const logoutRail = useRailTooltip();

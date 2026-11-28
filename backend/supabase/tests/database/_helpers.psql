@@ -138,8 +138,7 @@ AS $$
           ELSE p_permissions || '{"web_projects":false}'::jsonb END);
 $$;
 
--- Build the established eight-key Team/global-section permissions object.
--- Deliberately do not add web_projects here: Team-seat JSON must remain scoped.
+-- Global Admin permissions keep their original eight-key scope.
 CREATE FUNCTION phantoms_test.perms(VARIADIC p_enabled TEXT[])
 RETURNS JSONB LANGUAGE sql IMMUTABLE
 AS $$
@@ -147,10 +146,25 @@ AS $$
   FROM unnest(ARRAY['dashboard','members','tasks','ranking','notes','announcements','whatsapp','ai_assistant']) AS k
 $$;
 
--- All eight keys present and false.
+-- New Internal Team permissions are separate and never become global flags.
+CREATE FUNCTION phantoms_test.team_perms(VARIADIC p_enabled TEXT[])
+RETURNS JSONB LANGUAGE sql IMMUTABLE
+AS $$
+  SELECT phantoms_test.perms(VARIADIC p_enabled)
+    || jsonb_build_object(
+      'team_projects', 'team_projects' = ANY (p_enabled),
+      'team_performance', 'team_performance' = ANY (p_enabled)
+    )
+$$;
+
+-- All eight global keys present and false.
 CREATE FUNCTION phantoms_test.perms()
 RETURNS JSONB LANGUAGE sql IMMUTABLE
 AS $$ SELECT phantoms_test.perms(VARIADIC ARRAY[]::TEXT[]) $$;
+
+CREATE FUNCTION phantoms_test.team_perms()
+RETURNS JSONB LANGUAGE sql IMMUTABLE
+AS $$ SELECT phantoms_test.team_perms(VARIADIC ARRAY[]::TEXT[]) $$;
 
 -- Switch the session to an authenticated Auth user (call after RESET ROLE).
 CREATE FUNCTION phantoms_test.login_as(p_name TEXT)

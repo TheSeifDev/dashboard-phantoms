@@ -15,19 +15,19 @@ INSERT INTO phantoms_test.vars(key,value) VALUES
   ('harden-b', (SELECT id::TEXT FROM public.teams WHERE slug = 'hardware'));
 SELECT phantoms_test.login_as('harden-owner');
 SELECT throws_ok($$SELECT public.owner_assign_team_admin(
-  phantoms_test.var('harden-a')::UUID, phantoms_test.uid('harden-global'), 'head', phantoms_test.perms('members'))$$,
+  phantoms_test.var('harden-a')::UUID, phantoms_test.uid('harden-global'), 'head', phantoms_test.team_perms('members'))$$,
   'P0001', 'TEAM_ADMIN_REQUIRES_NON_GLOBAL_ACCOUNT', 'direct assignment rejects a global Admin');
 SELECT throws_ok($$SELECT public.owner_set_team_admin_seat(
-  phantoms_test.var('harden-a')::UUID, 'head', phantoms_test.uid('harden-owner'), phantoms_test.perms('members'))$$,
+  phantoms_test.var('harden-a')::UUID, 'head', phantoms_test.uid('harden-owner'), phantoms_test.team_perms('members'))$$,
   'P0001', 'TEAM_ADMIN_REQUIRES_NON_GLOBAL_ACCOUNT', 'atomic replacement rejects the global Owner');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
-  phantoms_test.var('harden-a')::UUID, phantoms_test.uid('harden-head'), 'head', phantoms_test.perms('members'))$$,
+  phantoms_test.var('harden-a')::UUID, phantoms_test.uid('harden-head'), 'head', phantoms_test.team_perms('members'))$$,
   'non-global Head assignment succeeds');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
-  phantoms_test.var('harden-b')::UUID, phantoms_test.uid('harden-head'), 'head', phantoms_test.perms('members'))$$,
+  phantoms_test.var('harden-b')::UUID, phantoms_test.uid('harden-head'), 'head', phantoms_test.team_perms('members'))$$,
   'one non-global Head may have another team assignment');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
-  phantoms_test.var('harden-a')::UUID, phantoms_test.uid('harden-monitor'), 'monitor', phantoms_test.perms('members'))$$,
+  phantoms_test.var('harden-a')::UUID, phantoms_test.uid('harden-monitor'), 'monitor', phantoms_test.team_perms('members'))$$,
   'Monitor gets a single-team members assignment');
 SELECT public.team_add_member(phantoms_test.var('harden-b')::UUID, phantoms_test.mid('harden-member'));
 RESET ROLE;

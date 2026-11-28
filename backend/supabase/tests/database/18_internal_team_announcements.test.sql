@@ -43,11 +43,11 @@ INSERT INTO phantoms_test.vars(key,value) VALUES
 SELECT phantoms_test.login_as('announcement-owner');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   phantoms_test.var('announcement_software_team')::UUID,
-  phantoms_test.uid('announcement-software-head'), 'head', phantoms_test.perms('announcements'))$$,
+  phantoms_test.uid('announcement-software-head'), 'head', phantoms_test.team_perms('announcements'))$$,
   'Owner assigns an announcements-only Software Head');
 SELECT lives_ok($$SELECT public.owner_assign_team_admin(
   phantoms_test.var('announcement_hardware_team')::UUID,
-  phantoms_test.uid('announcement-hardware-head'), 'head', phantoms_test.perms('announcements'))$$,
+  phantoms_test.uid('announcement-hardware-head'), 'head', phantoms_test.team_perms('announcements'))$$,
   'Owner assigns an announcements-only Hardware Head');
 SELECT lives_ok($$SELECT public.team_add_member(phantoms_test.var('announcement_software_team')::UUID,
   phantoms_test.mid('announcement-member-a'))$$, 'Owner adds the first active Software member');

@@ -12,6 +12,7 @@ import { BarsChart } from './charts';
 const GRADES: MemberEvaluationGrade[] = ['excellent', 'very_good', 'good', 'needs_improvement', 'warning'];
 const MIN_POINTS = -10;
 const MAX_POINTS = 20;
+type MemberWithTeamBonus = TeamConsole['members'][number] & { team_bonus: number };
 
 export function EvaluationsPanel({ teamId, data }: { teamId: string; data: TeamConsole }) {
   const { t, locale, number, date } = useLocale();
@@ -37,6 +38,7 @@ export function EvaluationsPanel({ teamId, data }: { teamId: string; data: TeamC
   }, [data.evaluations]);
 
   const perMember = useMemo(() => data.members
+    .filter((member): member is MemberWithTeamBonus => member.team_bonus !== null)
     .slice()
     .sort((a, b) => b.team_bonus - a.team_bonus)
     .slice(0, 8)
@@ -44,7 +46,7 @@ export function EvaluationsPanel({ teamId, data }: { teamId: string; data: TeamC
       id: member.member_id,
       label: member.full_name,
       value: member.team_bonus,
-      hint: `${number(member.evaluation_count)} ${t('تقييم', 'evals')}`,
+      hint: member.evaluation_count === null ? undefined : `${number(member.evaluation_count)} ${t('تقييم', 'evals')}`,
       tone: member.team_bonus < 0 ? 'warning' as const : 'accent' as const,
     })), [data.members, number, t]);
 

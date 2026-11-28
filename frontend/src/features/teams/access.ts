@@ -1,4 +1,59 @@
-import type { TeamAccessEntry } from '../../types/db';
+import type { AdminPermission, AdminPermissions, TeamAccessEntry, TeamPermission } from '../../types/db';
+
+export type TeamConsoleTab =
+  | 'overview' | 'tasks' | 'agile' | 'evaluations' | 'plan' | 'references' | 'projects'
+  | 'leadership' | 'members' | 'customize' | 'settings';
+
+export type TeamConsoleAccess = {
+  team: TeamAccessEntry | null;
+  isOwner: boolean;
+  isAdmin: boolean;
+  globalPermissions?: Partial<AdminPermissions> | null;
+};
+
+const GLOBAL_PERMISSION_FOR_TEAM: Partial<Record<TeamPermission, AdminPermission>> = {
+  dashboard: 'dashboard',
+  members: 'members',
+  tasks: 'tasks',
+  ranking: 'ranking',
+  notes: 'notes',
+  announcements: 'announcements',
+  whatsapp: 'whatsapp',
+  ai_assistant: 'ai_assistant',
+  team_projects: 'dashboard',
+  team_performance: 'dashboard',
+};
+
+export function canAccessTeamFeature(feature: TeamPermission, access: TeamConsoleAccess): boolean {
+  if (access.isOwner) return true;
+  if (access.team?.role && access.team.permissions[feature] === true) return true;
+  if (!access.isAdmin) return false;
+  const globalFeature = GLOBAL_PERMISSION_FOR_TEAM[feature];
+  return globalFeature !== undefined && access.globalPermissions?.[globalFeature] === true;
+}
+
+export function canAccessTeamConsoleTab(tab: TeamConsoleTab, access: TeamConsoleAccess): boolean {
+  if (tab === 'leadership' || tab === 'customize' || tab === 'settings') return access.isOwner;
+  if (tab === 'members') return canAccessTeamFeature('members', access);
+  if (tab === 'overview' || tab === 'references') return canAccessTeamFeature('dashboard', access);
+  if (tab === 'tasks') return canAccessTeamFeature('tasks', access);
+  // Agile + Timeline are project-domain views; ordinary team tasks stay in Tasks.
+  if (tab === 'agile') return canAccessTeamFeature('team_projects', access);
+  if (tab === 'evaluations') return canAccessTeamFeature('ranking', access);
+  if (tab === 'plan') return canAccessTeamFeature('team_performance', access);
+  if (tab === 'projects') return canAccessTeamFeature('team_projects', access);
+  return false;
+}
+
+/** Keep a requested query-string deep link intact until trusted access arrives. */
+export function resolveTeamConsoleTab(
+  requested: string | null,
+  allowedTabs: readonly TeamConsoleTab[] | null,
+): TeamConsoleTab | null {
+  if (allowedTabs === null) return null;
+  if (requested && allowedTabs.includes(requested as TeamConsoleTab)) return requested as TeamConsoleTab;
+  return allowedTabs[0] ?? 'overview';
+}
 
 type WorkspaceAccess = {
   is_admin?: boolean;
