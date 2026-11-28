@@ -16,7 +16,7 @@ export const EMPTY_PERMISSIONS = Object.fromEntries(
  * The Owner can still switch any section off for a specific seat.
  */
 export const FULL_TEAM_PERMISSIONS = Object.fromEntries(
-  TEAM_PERMISSION_OPTIONS.map(({ key }) => [key, true]),
+  TEAM_PERMISSION_OPTIONS.map(({ key }) => [key, key !== 'team_projects' && key !== 'team_performance']),
 ) as TeamPermissions;
 
 export const PERMISSION_COPY: Record<TeamPermission, { ar: string; en: string }> = {
@@ -28,6 +28,8 @@ export const PERMISSION_COPY: Record<TeamPermission, { ar: string; en: string }>
   announcements: { ar: 'الإعلانات', en: 'Announcements' },
   whatsapp: { ar: 'واتساب', en: 'WhatsApp' },
   ai_assistant: { ar: 'المساعد الذكي', en: 'AI assistant' },
+  team_projects: { ar: 'مشروعات الفريق', en: 'Team projects' },
+  team_performance: { ar: 'خطة أداء الفريق', en: 'Team performance plan' },
 };
 
 export const MEMBERSHIP_COPY: Record<TeamMembershipStatus, { ar: string; en: string; tone: 'success' | 'warning' | 'neutral' | 'danger' }> = {

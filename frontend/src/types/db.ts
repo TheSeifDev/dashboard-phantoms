@@ -192,7 +192,7 @@ export type AdminPermission =
   | 'web_projects';
 
 export type AdminPermissions = Record<AdminPermission, boolean>;
-export type TeamPermission = Exclude<AdminPermission, 'web_projects'>;
+export type TeamPermission = Exclude<AdminPermission, 'web_projects'> | 'team_projects' | 'team_performance';
 export type TeamPermissions = Record<TeamPermission, boolean>;
 export type TeamAdminRole = 'head' | 'monitor';
 export type TeamMembershipStatus = 'pending' | 'active' | 'suspended' | 'removed';
@@ -311,10 +311,11 @@ export interface TeamConsoleMember {
   email: string;
   membership_status: TeamMembershipStatus;
   /** بونص الفريق التراكمي (team_member_metrics). */
-  team_bonus: number;
+  team_bonus: number | null;
   /** إجمالي البونص الأساسي للعضو (ييشمل تقييمات الفريق لأنها تُكتب في notes). */
-  main_bonus: number;
-  evaluation_count: number;
+  /** Only global dashboard administrators receive this cross-team aggregate. */
+  main_bonus: number | null;
+  evaluation_count: number | null;
 }
 
 export interface TeamConsoleAssignee {
@@ -415,6 +416,73 @@ export interface TeamConsole {
   project_tasks: TeamConsoleProjectTask[];
   project_reports: TeamConsoleProjectReport[];
   resources: TeamConsoleResource[];
+  can_view_members: boolean;
+  can_view_tasks: boolean;
+  can_view_ranking: boolean;
+  can_view_performance: boolean;
+}
+
+export type TeamProjectStatus = 'planning' | 'active' | 'on_hold' | 'completed' | 'archived';
+export type TeamProjectPriority = 'low' | 'normal' | 'high' | 'critical';
+export type TeamProjectMilestoneStatus = 'planned' | 'active' | 'done' | 'blocked';
+export type TeamProjectTaskStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'blocked' | 'cancelled';
+
+export type TeamInternalProject = {
+  id: string;
+  team_id: string;
+  title: string;
+  description: string;
+  status: TeamProjectStatus;
+  priority: TeamProjectPriority;
+  start_date: string | null;
+  due_date: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TeamProjectMilestone = {
+  id: string;
+  team_id: string;
+  project_id: string;
+  title: string;
+  description: string;
+  status: TeamProjectMilestoneStatus;
+  start_date: string | null;
+  due_date: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TeamProjectTask = {
+  id: string;
+  team_id: string;
+  project_id: string;
+  milestone_id: string | null;
+  title: string;
+  description: string;
+  assigned_member_id: number | null;
+  assignee_name: string | null;
+  status: TeamProjectTaskStatus;
+  priority: TeamProjectPriority;
+  start_date: string | null;
+  due_date: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export interface TeamProjectMember {
+  member_id: number;
+  full_name: string;
+}
+
+export interface TeamProjectWorkspace {
+  team_id: string;
+  projects: TeamInternalProject[];
+  milestones: TeamProjectMilestone[];
+  tasks: TeamProjectTask[];
+  members: TeamProjectMember[];
+  can_manage_tasks: boolean;
 }
 
 export interface AdminAccess {
@@ -499,6 +567,9 @@ export interface Database {
   public: {
     Tables: {
       teams: { Row: TeamRow; Insert: Omit<TeamRow, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_at?: string; updated_at?: string }; Update: Partial<TeamRow>; Relationships: [] };
+      team_projects: { Row: TeamInternalProject & { created_by: string | null }; Insert: Omit<TeamInternalProject, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_by?: string | null; created_at?: string; updated_at?: string }; Update: Partial<TeamInternalProject>; Relationships: [] };
+      team_project_milestones: { Row: TeamProjectMilestone & { created_by: string | null }; Insert: Omit<TeamProjectMilestone, 'id' | 'created_at' | 'updated_at'> & { id?: string; created_by?: string | null; created_at?: string; updated_at?: string }; Update: Partial<TeamProjectMilestone>; Relationships: [] };
+      team_project_tasks: { Row: TeamProjectTask & { created_by: string | null }; Insert: Omit<TeamProjectTask, 'id' | 'created_at' | 'updated_at' | 'assignee_name'> & { id?: string; created_by?: string | null; created_at?: string; updated_at?: string }; Update: Partial<Omit<TeamProjectTask, 'assignee_name'>>; Relationships: [] };
       team_memberships: { Row: TeamMembership; Insert: Omit<TeamMembership, 'created_at' | 'updated_at'> & { created_at?: string; updated_at?: string }; Update: Partial<TeamMembership>; Relationships: [] };
       team_admin_assignments: { Row: Omit<TeamAdminAssignment, 'email'> & { created_by: string | null }; Insert: Omit<TeamAdminAssignment, 'email' | 'created_at'> & { created_at?: string; created_by: string | null }; Update: Partial<Omit<TeamAdminAssignment, 'email'>>; Relationships: [] };
       team_member_metrics: { Row: { team_id: string; member_id: number; completion_rank: number; bonus_infinite: boolean; bonus_points: number; updated_at: string; updated_by: string | null }; Insert: { team_id: string; member_id: number; completion_rank?: number; bonus_infinite?: boolean; bonus_points?: number; updated_at?: string; updated_by?: string | null }; Update: Partial<{ team_id: string; member_id: number; completion_rank: number; bonus_infinite: boolean; bonus_points: number; updated_at: string; updated_by: string | null }>; Relationships: [] };
@@ -569,6 +640,10 @@ export interface Database {
       owner_team_goal_delete: { Args: { p_team_id: string; p_goal_id: number }; Returns: boolean };
       team_plan_get: { Args: { p_team_id: string }; Returns: TeamPlan };
       team_plan_save: { Args: { p_team_id: string; p_plan: string }; Returns: TeamPlan };
+      team_project_workspace_get: { Args: { p_team_id: string }; Returns: TeamProjectWorkspace };
+      team_project_save: { Args: { p_team_id: string; p_project_id: string | null; p_title: string; p_description: string; p_status: TeamProjectStatus; p_priority: TeamProjectPriority; p_start_date: string | null; p_due_date: string | null }; Returns: TeamInternalProject };
+      team_project_milestone_save: { Args: { p_team_id: string; p_project_id: string; p_milestone_id: string | null; p_title: string; p_description: string; p_status: TeamProjectMilestoneStatus; p_start_date: string | null; p_due_date: string | null }; Returns: TeamProjectMilestone };
+      team_project_task_save: { Args: { p_team_id: string; p_project_id: string; p_task_id: string | null; p_milestone_id: string | null; p_title: string; p_description: string; p_assigned_member_id: number | null; p_status: TeamProjectTaskStatus; p_priority: TeamProjectPriority; p_start_date: string | null; p_due_date: string | null }; Returns: TeamProjectTask };
       has_admin_permission: { Args: { p_permission: string }; Returns: boolean };
       bind_member_device_session: { Args: { p_email: string; p_device_token: string }; Returns: boolean };
       set_member_bonus_infinite: { Args: { p_member_id: number; p_enabled: boolean; p_reason: string }; Returns: boolean };

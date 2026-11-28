@@ -20,9 +20,13 @@ export const TEAM_PERMISSION_OPTIONS: ReadonlyArray<{
   key: TeamPermission;
   label: string;
   description: string;
-}> = ADMIN_PERMISSION_OPTIONS.filter(
-  (option): option is (typeof ADMIN_PERMISSION_OPTIONS)[number] & { key: TeamPermission } => option.key !== 'web_projects',
-);
+}> = [
+  ...ADMIN_PERMISSION_OPTIONS.filter(
+    (option): option is (typeof ADMIN_PERMISSION_OPTIONS)[number] & { key: TeamPermission } => option.key !== 'web_projects',
+  ),
+  { key: 'team_projects', label: 'مشروعات الفريق', description: 'قراءة وإدارة مشروعات هذا الفريق ومراحله فقط.' },
+  { key: 'team_performance', label: 'خطة أداء الفريق', description: 'قراءة وتعديل خطة الأداء وأهداف هذا الفريق فقط.' },
+];
 
 export const FULL_ADMIN_PERMISSIONS: AdminPermissions = {
   dashboard: true,

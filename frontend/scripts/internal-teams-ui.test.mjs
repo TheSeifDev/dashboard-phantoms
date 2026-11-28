@@ -29,7 +29,7 @@ test('internal team management is lazy-loaded, Owner-gated for governance, and c
   assert.match(router, /path: 'teams', element: <ProtectedOwnerRoute><Page><TeamsManagementPage \/><\/Page><\/ProtectedOwnerRoute>/);
   assert.match(router, /path: 'teams\/:teamId', element: <ProtectedTeamConsoleRoute><Page><TeamPage \/><\/Page><\/ProtectedTeamConsoleRoute>/);
   assert.match(page, /const access = useAdminAccess\(user\?\.id \?\? null\)/);
-  assert.match(page, /const canOpenConsole = isOwner \|\| isAdmin \|\| teamRole !== null/);
+  assert.match(page, /const canOpenConsole = isOwner \|\| isAdmin \|\| accessTeam !== null/);
   assert.match(page, /useOwnerTeams\(isOwner\)/);
   assert.match(page, /useTeamAdminCandidates\(isOwner\)/);
   assert.ok(JSON.parse(routes).routes.some((route) => route.path === '/admin/teams'));

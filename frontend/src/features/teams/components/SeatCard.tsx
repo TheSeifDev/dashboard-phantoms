@@ -21,12 +21,12 @@ export function SeatCard({ team, role, candidates, isOwner }: {
   const eligible = candidates.filter((candidate) => candidate.global_role === null);
   const [open, setOpen] = useState(false);
   const [userId, setUserId] = useState(existing?.user_id ?? '');
-  const [permissions, setPermissions] = useState<TeamPermissions>(existing?.permissions ?? FULL_TEAM_PERMISSIONS);
+  const [permissions, setPermissions] = useState<TeamPermissions>({ ...EMPTY_PERMISSIONS, ...(existing?.permissions ?? FULL_TEAM_PERMISSIONS) });
   const setSeat = useSetTeamAdminSeat();
 
   useEffect(() => {
     setUserId(existing?.user_id ?? '');
-    setPermissions(existing?.permissions ?? FULL_TEAM_PERMISSIONS);
+    setPermissions({ ...EMPTY_PERMISSIONS, ...(existing?.permissions ?? FULL_TEAM_PERMISSIONS) });
   }, [existing?.id, existing?.user_id, existing?.permissions]);
 
   const enabled = TEAM_PERMISSION_OPTIONS.filter(({ key }) => (existing?.permissions ?? EMPTY_PERMISSIONS)[key]);

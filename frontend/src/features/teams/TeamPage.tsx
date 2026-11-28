@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ArrowLeft, ArrowUpRight, BookOpen, CalendarClock, Check, ClipboardList, Crown, FolderKanban,
+  ArrowLeft, ArrowUpRight, BookOpen, Check, ClipboardList, Crown, FolderKanban,
   Gauge, KanbanSquare, Layers3, Palette, Pause, Pencil, Play, Plus, Save, Settings2, ShieldCheck,
   Sparkles, Star, Target, UserCog, UsersRound, X,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -15,28 +15,36 @@ import { useAuthStore } from '../../store/auth';
 import { toast } from '../../store/toast';
 import { toAppError } from '../../lib/supabase/errors';
 import { useLocale } from '../../i18n/useLocale';
-import type { TeamAccent, TeamConsole, TeamOverview, TeamPermission } from '../../types/db';
+import type { TeamAccent, TeamConsole, TeamOverview } from '../../types/db';
 import { useAdminAccess } from '../admin/access/api';
 import { useOwnerTeamMembers, useOwnerTeams, useSetTeamActive, useTeamAdminCandidates, useUpdateTeamDetails } from './api';
 import { useSaveTeamProfile, useTeamProfile } from './profileApi';
 import { MemberRoster } from './components/MemberRoster';
 import { SeatCard } from './components/SeatCard';
 import { ROLES, initials, useStaggerIn } from './components/teamCopy';
-import { authorizedTeamEntries, workspaceTeamEntries } from './access';
+import {
+  authorizedTeamEntries,
+  canAccessTeamConsoleTab,
+  canAccessTeamFeature,
+  resolveTeamConsoleTab,
+  workspaceTeamEntries,
+  type TeamConsoleTab,
+} from './access';
 import { useTeamConsole } from './console/api';
 import { OverviewPanel } from './console/OverviewPanel';
 import { TasksPanel } from './console/TasksPanel';
-import { AgilePanel } from './console/AgilePanel';
 import { EvaluationsPanel } from './console/EvaluationsPanel';
 import { PlanPanel } from './console/PlanPanel';
-import { TimelinePanel } from './console/TimelinePanel';
 import { ReferencesPanel } from './console/ReferencesPanel';
-import { ProjectsPanel } from './console/ProjectsPanel';
+import { TeamProjectAgileTimelinePanel, TeamProjectsPanel } from './console/TeamProjectWorkspacePanels';
 import './teams-management.css';
 
-type TeamTab =
-  | 'overview' | 'tasks' | 'agile' | 'evaluations' | 'plan' | 'timeline' | 'references' | 'projects'
-  | 'leadership' | 'members' | 'customize' | 'settings';
+type TeamTab = TeamConsoleTab;
+
+const TEAM_TABS: readonly TeamTab[] = [
+  'overview', 'tasks', 'agile', 'evaluations', 'plan', 'references', 'projects',
+  'leadership', 'members', 'customize', 'settings',
+];
 
 const ACCENTS: { value: TeamAccent; ar: string; en: string }[] = [
   { value: 'primary', ar: 'أحمر PHANTOMS', en: 'PHANTOMS red' },
@@ -49,6 +57,7 @@ const MAX_FOCUS = 6;
 
 export default function TeamPage() {
   const { teamId = '' } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { t, dir, number, date } = useLocale();
   const user = useAuthStore((state) => state.user);
   const access = useAdminAccess(user?.id ?? null);
@@ -60,9 +69,16 @@ export default function TeamPage() {
     const entries = [...authorizedTeamEntries(access.data), ...workspaceTeamEntries(access.data)];
     return entries.find((entry) => entry.team_id === teamId) ?? null;
   }, [access.data, teamId]);
-  const teamRole = accessTeam?.role ?? null;
-  const canOpenConsole = isOwner || isAdmin || teamRole !== null;
-  const canSeeMembers = isOwner || isAdmin;
+  const canOpenConsole = isOwner || isAdmin || accessTeam !== null;
+  const teamAccess = {
+    team: accessTeam,
+    isOwner,
+    isAdmin,
+    globalPermissions: access.data?.permissions,
+  };
+  const canSeeMembers = canAccessTeamFeature('members', teamAccess);
+  const canSeeDashboard = canAccessTeamFeature('dashboard', teamAccess);
+  const canSeeProjects = canAccessTeamFeature('team_projects', teamAccess);
 
   const teams = useOwnerTeams(isOwner);
   const candidates = useTeamAdminCandidates(isOwner);
@@ -85,7 +101,17 @@ export default function TeamPage() {
   const updateDetails = useUpdateTeamDetails();
   const saveProfile = useSaveTeamProfile();
 
-  const [tab, setTab] = useState<TeamTab>('overview');
+  const requestedTab = searchParams.get('tab');
+  const tab: TeamTab = TEAM_TABS.includes(requestedTab as TeamTab) ? requestedTab as TeamTab : 'overview';
+  const accessibleTabKeys = TEAM_TABS.filter((key) => canAccessTeamConsoleTab(key, teamAccess));
+  const normalizedTab = access.data
+    ? resolveTeamConsoleTab(requestedTab, accessibleTabKeys) ?? 'overview'
+    : tab;
+  const setTab = (nextTab: TeamTab) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', nextTab);
+    setSearchParams(next, { replace: true });
+  };
   const [editing, setEditing] = useState(false);
   const [pendingDisable, setPendingDisable] = useState(false);
   const [draftName, setDraftName] = useState(team?.name ?? '');
@@ -102,8 +128,15 @@ export default function TeamPage() {
     setEditing(false);
     setDraftName(team?.name ?? '');
     setDraftSlug(team?.slug ?? '');
-    setTab('overview');
   }, [teamId, team?.name, team?.slug]);
+
+  useEffect(() => {
+    if (!access.data) return;
+    if (requestedTab === normalizedTab) return;
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', normalizedTab);
+    setSearchParams(next, { replace: true });
+  }, [access.data, normalizedTab, requestedTab, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!profile.data) return;
@@ -197,9 +230,6 @@ export default function TeamPage() {
   const consoleDataValue = consoleData.data ?? null;
   const openTasks = consoleDataValue ? consoleDataValue.tasks.filter((task) => task.state !== 'approved').length : 0;
   const reviewTasks = consoleDataValue ? consoleDataValue.tasks.filter((task) => task.state === 'review').length : 0;
-  const projectCount = consoleDataValue
-    ? consoleDataValue.project_tasks.length + consoleDataValue.project_reports.length + consoleDataValue.resources.length
-    : 0;
   /** بيلف أي بانل محتاج داتا اللوحة بحالات تحميل/خطأ موحدة. */
   const renderConsole = (render: (data: TeamConsole) => ReactNode) => {
     if (consoleData.isPending) return <CardSkeletons count={2} />;
@@ -211,31 +241,18 @@ export default function TeamPage() {
   const allTabs: { key: TeamTab; label: string; icon: typeof Gauge; badge?: number }[] = [
     { key: 'overview', label: t('نظرة عامة', 'Overview'), icon: Gauge },
     { key: 'tasks', label: t('المهام', 'Tasks'), icon: ClipboardList, badge: openTasks },
-    { key: 'agile', label: t('أجايل', 'Agile'), icon: KanbanSquare, badge: reviewTasks },
+    { key: 'agile', label: t('Agile + المخطط الزمني', 'Agile + Timeline'), icon: KanbanSquare, badge: reviewTasks },
     { key: 'evaluations', label: t('التقييمات', 'Evaluations'), icon: Star, badge: consoleDataValue?.evaluations.length ?? 0 },
     { key: 'plan', label: t('خطة الأداء', 'Plan'), icon: Target, badge: consoleDataValue?.goals.length ?? 0 },
-    { key: 'timeline', label: t('المخطط الزمني', 'Timeline'), icon: CalendarClock },
     { key: 'references', label: t('المصادر', 'References'), icon: BookOpen },
-    { key: 'projects', label: t('المشروعات', 'Projects'), icon: FolderKanban, badge: projectCount },
+    { key: 'projects', label: t('المشروعات', 'Projects'), icon: FolderKanban },
     { key: 'leadership', label: t('القيادة', 'Leadership'), icon: Crown, badge: ROLES.length - seatsAssigned },
     { key: 'members', label: t('الأعضاء', 'Members'), icon: UsersRound, badge: stats.pending },
     { key: 'customize', label: t('التخصيص', 'Customize'), icon: Palette },
     { key: 'settings', label: t('الإعدادات', 'Settings'), icon: Settings2 },
   ];
-  /** القسم بيحتاج أنهي صلاحية فريق — الحوكمة (قيادة/تخصيص/إعدادات) للمالك بس. */
-  const tabPermission: Record<TeamTab, TeamPermission> = {
-    overview: 'dashboard', tasks: 'tasks', agile: 'tasks', evaluations: 'ranking',
-    plan: 'dashboard', timeline: 'dashboard', references: 'dashboard', projects: 'tasks',
-    leadership: 'dashboard', members: 'members', customize: 'dashboard', settings: 'dashboard',
-  };
-  const canSeeTab = (key: TeamTab) => {
-    if (key === 'leadership' || key === 'customize' || key === 'settings') return isOwner;
-    if (key === 'members') return canSeeMembers;
-    if (isOwner || isAdmin) return true;
-    return accessTeam?.permissions[tabPermission[key]] === true;
-  };
-  const tabs = allTabs.filter((entry) => canSeeTab(entry.key));
-  const activeTab = tabs.some((entry) => entry.key === tab) ? tab : 'overview';
+  const tabs = allTabs.filter((entry) => canAccessTeamConsoleTab(entry.key, teamAccess));
+  const activeTab = tabs.some((entry) => entry.key === tab) ? tab : tabs[0]?.key ?? 'overview';
 
   return (
     <div className="teams-management tms-team-page" dir={dir} data-accent={accent} ref={rootRef}>
@@ -309,24 +326,24 @@ export default function TeamPage() {
         {activeTab === 'overview' && (
           <>
             <div className="tms-stat-grid">
-              <article className="tms-stat" data-tm-anim>
+              {canSeeMembers ? <article className="tms-stat" data-tm-anim>
                 <span className="tms-stat-icon" aria-hidden="true"><UsersRound size={16} strokeWidth={1.7} /></span>
                 <strong>{members.isPending ? '—' : number(stats.active)}</strong>
                 <span>{t('عضو نشط', 'active members')}</span>
                 <small>{t('من إجمالي', 'of')} {members.isPending ? '—' : number(stats.members)}</small>
-              </article>
-              <article className="tms-stat" data-tm-anim>
+              </article> : null}
+              {isOwner || isAdmin ? <article className="tms-stat" data-tm-anim>
                 <span className="tms-stat-icon" aria-hidden="true"><UserCog size={16} strokeWidth={1.7} /></span>
                 <strong>{number(seatsAssigned)}/2</strong>
                 <span>{t('مقاعد القيادة', 'leadership seats')}</span>
                 <small>{seatsAssigned === 2 ? t('مكتملة', 'complete') : t('ناقص مقعد', 'one seat open')}</small>
-              </article>
-              <article className={`tms-stat${stats.pending > 0 ? ' is-warn' : ''}`} data-tm-anim>
+              </article> : null}
+              {canSeeMembers ? <article className={`tms-stat${stats.pending > 0 ? ' is-warn' : ''}`} data-tm-anim>
                 <span className="tms-stat-icon" aria-hidden="true"><ShieldCheck size={16} strokeWidth={1.7} /></span>
                 <strong>{members.isPending ? '—' : number(stats.pending)}</strong>
                 <span>{t('بانتظار المراجعة', 'pending review')}</span>
                 <small>{stats.pending > 0 ? t('محتاج قرار', 'needs a decision') : t('مفيش طلبات', 'nothing waiting')}</small>
-              </article>
+              </article> : null}
               <article className="tms-stat" data-tm-anim>
                 <span className="tms-stat-icon" aria-hidden="true"><Sparkles size={16} strokeWidth={1.7} /></span>
                 <strong>{profile.data ? number(profile.data.focus_areas.length) : '—'}</strong>
@@ -373,7 +390,7 @@ export default function TeamPage() {
                 <ul className="tms-facts">
                   <li><span>{t('المعرّف', 'Slug')}</span><b dir="ltr">/{team.slug}</b></li>
                   <li><span>{t('الحالة', 'Status')}</span><b>{team.is_active ? t('نشط', 'Active') : t('متوقف', 'Disabled')}</b></li>
-                  <li><span>{t('عضويات موقوفة', 'Suspended memberships')}</span><b>{members.isPending ? '—' : number(stats.suspended)}</b></li>
+                  {canSeeMembers ? <li><span>{t('عضويات موقوفة', 'Suspended memberships')}</span><b>{members.isPending ? '—' : number(stats.suspended)}</b></li> : null}
                   <li><span>{t('آخر تحديث للتخصيص', 'Customization updated')}</span><b>{profile.data?.updated_at ? date(profile.data.updated_at) : t('لسه', 'Not yet')}</b></li>
                 </ul>
                 <div className="tms-panel-actions">
@@ -382,18 +399,19 @@ export default function TeamPage() {
                 </div>
               </article>
             </section>
-            <div className="tms-console-block">
+            {canSeeDashboard ? <div className="tms-console-block">
               {renderConsole((data) => <OverviewPanel data={data} onNavigate={(key) => setTab(key as TeamTab)} />)}
-            </div>
+            </div> : <p className="tms-note">{t('الملخص العام يحتاج صلاحية لوحة الفريق. استخدم الأقسام المتاحة لك من الروابط أعلاه.', 'The overview requires team dashboard permission. Use the sections available to you above.')}</p>}
           </>
         )}
 
         {activeTab === 'tasks' && renderConsole((data) => <TasksPanel teamId={team.team_id} data={data} />)}
-        {activeTab === 'agile' && renderConsole((data) => <AgilePanel teamId={team.team_id} data={data} />)}
+        {activeTab === 'agile' && (
+          canSeeProjects ? <TeamProjectAgileTimelinePanel teamId={team.team_id} canManageProjects={canSeeProjects} /> : null
+        )}
         {activeTab === 'evaluations' && renderConsole((data) => <EvaluationsPanel teamId={team.team_id} data={data} />)}
         {activeTab === 'plan' && renderConsole((data) => <PlanPanel teamId={team.team_id} data={data} />)}
-        {activeTab === 'timeline' && renderConsole((data) => <TimelinePanel data={data} />)}
-        {activeTab === 'projects' && renderConsole((data) => <ProjectsPanel data={data} />)}
+        {activeTab === 'projects' && <TeamProjectsPanel teamId={team.team_id} canManageProjects={canSeeProjects} />}
         {activeTab === 'references' && <ReferencesPanel teamSlug={team.slug} />}
         {activeTab === 'leadership' && (
           <section className="tms-leadership" aria-labelledby={`tms-lead-${team.team_id}`}>
