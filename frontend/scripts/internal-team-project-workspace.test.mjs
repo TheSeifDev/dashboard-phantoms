@@ -14,7 +14,7 @@ const overview = read('../src/features/teams/console/OverviewPanel.tsx');
 const projectPanels = read('../src/features/teams/console/TeamProjectWorkspacePanels.tsx');
 const projectApi = read('../src/features/teams/console/projectApi.ts');
 const databaseHelpers = read('../../backend/supabase/tests/database/_helpers.psql');
-const workspaceMigration = read('../../backend/supabase/migrations/20261128220800_team_internal_project_workspace.sql');
+const workspaceMigration = read('../../backend/supabase/migrations/20261128215732_team_internal_project_workspace.sql');
 
 function sectionTabs() {
   const match = sidebar.match(/const sections:[\s\S]*?= \[([\s\S]*?)\n\s*\];/);

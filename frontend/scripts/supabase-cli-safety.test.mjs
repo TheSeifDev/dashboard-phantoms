@@ -29,24 +29,26 @@ function runCheck() {
     encoding: 'utf8',
   });
 }
-test('local inventory retains seventy-three applied forwards and both local-only team migrations pending', () => {
+test('local inventory records all seventy-five forward migrations as applied', () => {
   const result = runCheck();
   assert.equal(result.status, 0, result.stderr);
   const entries = JSON.parse(readFileSync(resolve(repoRoot, 'backend/supabase/forward-migration-manifest.json'), 'utf8'));
   const pending = entries.filter((entry) => entry.production_status === 'not_applied').length;
   const applied = entries.length - pending;
-  assert.equal(pending, 2);
-  assert.equal(applied, 73);
+  assert.equal(pending, 0);
+  assert.equal(applied, 75);
   assert.equal(entries.length, 75);
-  const pendingScopeFix = entries.find((entry) => entry.version === '20261126130000');
-  assert.equal(pendingScopeFix?.name, 'team_rpc_scope_isolation');
-  assert.equal(pendingScopeFix?.production_status, 'not_applied');
-  assert.equal(pendingScopeFix?.remote_applied_timestamp, null);
-  const projectWorkspace = entries.find((entry) => entry.version === '20261128220800');
+  const scopeFix = entries.find((entry) => entry.version === '20261126130000');
+  assert.equal(scopeFix?.name, 'team_rpc_scope_isolation');
+  assert.equal(scopeFix?.production_status, 'applied');
+  assert.equal(scopeFix?.remote_applied_timestamp, '20261128215612');
+  const projectWorkspace = entries.find((entry) => entry.version === '20261128215732');
   assert.equal(projectWorkspace?.name, 'team_internal_project_workspace');
-  assert.equal(projectWorkspace?.production_status, 'not_applied');
-  assert.equal(projectWorkspace?.remote_applied_timestamp, null);
-  assert.equal(projectWorkspace?.canonical_repository_filename, 'backend/supabase/migrations/20261128220800_team_internal_project_workspace.sql');
+  assert.equal(projectWorkspace?.production_status, 'applied');
+  assert.equal(projectWorkspace?.remote_applied_timestamp, '20261128215732');
+  assert.equal(projectWorkspace?.canonical_repository_filename, 'backend/supabase/migrations/20261128215732_team_internal_project_workspace.sql');
+  assert.equal(projectWorkspace?.original_source_version, '20261128220800');
+  assert.equal(projectWorkspace?.original_source_filename, 'backend/supabase/migrations/20261128220800_team_internal_project_workspace.sql');
   assert.equal(createHash('sha256').update(readFileSync(resolve(repoRoot, projectWorkspace.canonical_repository_filename))).digest('hex'), projectWorkspace.sha256);
   const appUsage = entries.find((entry) => entry.version === '20261121090000');
   assert.equal(appUsage.name, 'member_app_usage');

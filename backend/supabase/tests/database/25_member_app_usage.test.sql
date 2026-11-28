@@ -35,7 +35,7 @@ END $$;
 -- Canonical migration inventory is now 24 historical + 75 forward files.
 SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations), 99,
   'local disposable migration history records all 99 canonical files');
-SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261128220800',
+SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261128215732',
   'local disposable migration history ends at the internal project workspace migration');
 SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations
            WHERE version <= '20261114164006'), 24,

@@ -100,7 +100,7 @@ test('repository retains 24 initialized files and registers the applied team-man
   assert.equal(result.forwardEntryCount, 75);
   assert.equal(result.migrationFiles.length, 99);
   const teamFiles = appliedTeamMigrations.map(([, remoteVersion, name]) => `${remoteVersion}_${name}.sql`);
-  assert.deepEqual(result.forwardFiles, [`${forwardVersion}_${forwardName}.sql`, '20261116234800_member_password_auth.sql', '20261117163000_member_password_runtime_guards.sql', '20261117164800_member_password_session_guards.sql', '20261117170000_member_password_invitation_lock_guards.sql', '20261117172500_member_password_anonymous_session_guards.sql', '20261117173500_member_password_gotrue_insert_compat.sql', '20261117174000_member_password_gotrue_bound_guard_reconciliation.sql', '20261117175500_member_password_limiter_storage_guards.sql', '20261118153000_member_password_self_service_join.sql', '20261118200500_member_password_optional_join_email.sql', '20261119005000_member_password_owner_join_review.sql', '20261119183000_task_contribution_ledger.sql', ...teamFiles, '20261120223000_web_projects_foundation.sql', ...appliedMemberFiles, '20261121074500_owner_admin_demotion.sql', '20261121090000_member_app_usage.sql', ...appliedOwnerErasureFiles, ...profileForwardFiles, ...portalForwardFiles, ...meetingForwardFiles, ...referenceForwardFiles, ...ledgerForwardFiles, ...passwordResetForwardFiles, ...rankingForwardFiles, ...memberDeletionForwardFiles, ...ledgerGlobalFiles, ...appUsagePlatformForwardFiles, ...telegramForwardFiles, ...icpcForwardFiles, ...ledgerBulkDueFiles, ...memberGithubLinkFiles, ...memberGithubResolveFiles, ...telegramAutoLinkFiles, ...ownerHardDeleteFiles, ...adminOwnerParityFiles, ...teamProfileFiles, ...teamConsoleFiles, ...teamConsoleAccessFiles, '20261126120000_team_managers_admin_access.sql', ...teamRpcScopeFixFiles, '20261128220800_team_internal_project_workspace.sql']);
+  assert.deepEqual(result.forwardFiles, [`${forwardVersion}_${forwardName}.sql`, '20261116234800_member_password_auth.sql', '20261117163000_member_password_runtime_guards.sql', '20261117164800_member_password_session_guards.sql', '20261117170000_member_password_invitation_lock_guards.sql', '20261117172500_member_password_anonymous_session_guards.sql', '20261117173500_member_password_gotrue_insert_compat.sql', '20261117174000_member_password_gotrue_bound_guard_reconciliation.sql', '20261117175500_member_password_limiter_storage_guards.sql', '20261118153000_member_password_self_service_join.sql', '20261118200500_member_password_optional_join_email.sql', '20261119005000_member_password_owner_join_review.sql', '20261119183000_task_contribution_ledger.sql', ...teamFiles, '20261120223000_web_projects_foundation.sql', ...appliedMemberFiles, '20261121074500_owner_admin_demotion.sql', '20261121090000_member_app_usage.sql', ...appliedOwnerErasureFiles, ...profileForwardFiles, ...portalForwardFiles, ...meetingForwardFiles, ...referenceForwardFiles, ...ledgerForwardFiles, ...passwordResetForwardFiles, ...rankingForwardFiles, ...memberDeletionForwardFiles, ...ledgerGlobalFiles, ...appUsagePlatformForwardFiles, ...telegramForwardFiles, ...icpcForwardFiles, ...ledgerBulkDueFiles, ...memberGithubLinkFiles, ...memberGithubResolveFiles, ...telegramAutoLinkFiles, ...ownerHardDeleteFiles, ...adminOwnerParityFiles, ...teamProfileFiles, ...teamConsoleFiles, ...teamConsoleAccessFiles, '20261126120000_team_managers_admin_access.sql', ...teamRpcScopeFixFiles, '20261128215732_team_internal_project_workspace.sql']);
   const entries = JSON.parse(readFileSync(join(root, FORWARD_MANIFEST_PATH), 'utf8'));
   const appliedMemberTimestamps = new Map([['20261121002000', '20261121003655'], ['20261121003000', '20261121003716']]);
   for (const version of appliedMemberTimestamps.keys()) {
@@ -229,6 +229,22 @@ test('repository retains 24 initialized files and registers the applied team-man
   assert.equal(demotion.original_source_version, demotion.version);
   assert.equal(demotion.original_source_filename, demotion.canonical_repository_filename);
   assert.equal(demotion.sha256, createHash('sha256').update(readFileSync(join(root, demotion.canonical_repository_filename))).digest('hex'));
+
+  const appliedTeamWorkspaceMigrations = [
+    ['20261126130000', 'team_rpc_scope_isolation', '20261128215612', '20261126130000'],
+    ['20261128215732', 'team_internal_project_workspace', '20261128215732', '20261128220800'],
+  ];
+  for (const [version, name, remoteTimestamp, originalVersion] of appliedTeamWorkspaceMigrations) {
+    const entry = entries.find((candidate) => candidate.version === version);
+    assert.ok(entry, `missing ${name} migration registration`);
+    assert.equal(entry.name, name);
+    assert.equal(entry.production_status, 'applied');
+    assert.equal(entry.remote_applied_timestamp, remoteTimestamp);
+    assert.equal(entry.canonical_repository_filename, `backend/supabase/migrations/${version}_${name}.sql`);
+    assert.equal(entry.original_source_version, originalVersion);
+    assert.equal(entry.original_source_filename, `backend/supabase/migrations/${originalVersion}_${name}.sql`);
+    assert.equal(entry.sha256, createHash('sha256').update(readFileSync(join(root, entry.canonical_repository_filename))).digest('hex'));
+  }
 });
 
 test('a valid separate forward registration does not change initialization provenance', () => {
