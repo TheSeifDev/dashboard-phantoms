@@ -137,8 +137,8 @@ export function MemberPasswordResetModal({ isOpen, member, onClose }: Props) {
             <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs leading-6 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
               <ShieldAlert size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
               <p>{t(
-                'هيتم تعيين كلمة مرور مؤقتة 123456789 فوراً، وكلمة المرور القديمة هتتوقف. بلّغ العضو إنه يقدر يدخل بيها من الموقع أو التطبيق، وبعد الدخول هيغيّرها لكلمة مرور خاصة بيه ويأكدها.',
-                'The temporary password 123456789 is applied immediately and the old password stops working. Tell the member they can sign in with it on the website or the app, then choose and confirm a personal password.',
+                'هيتم توليد كلمة مرور مؤقتة عشوائية فوراً، وكلمة المرور القديمة هتتوقف. بلّغ العضو بيها من خلال نسخ الرسالة، وبعد الدخول هيغيّرها لكلمة مرور خاصة بيه ويأكدها.',
+                'A random temporary password is generated immediately and the old password stops working. Share it by copying the message; after signing in, the member must choose and confirm a personal password.',
               )}</p>
             </div>
             {error && <p className="rounded-lg border border-[var(--danger-border)] bg-[var(--danger-soft)] p-2.5 text-xs font-bold text-[var(--danger-text)]" role="alert">{error}</p>}
@@ -151,7 +151,7 @@ export function MemberPasswordResetModal({ isOpen, member, onClose }: Props) {
                 loadingText={t('بنعيّن كلمة المرور...', 'Setting the password...')}
                 icon={<KeyRound size={16} aria-hidden="true" />}
               >
-                {t('تعيين كلمة المرور 123456789', 'Set password 123456789')}
+                {t('تعيين كلمة مرور مؤقتة', 'Set temporary password')}
               </Button>
             </div>
           </>

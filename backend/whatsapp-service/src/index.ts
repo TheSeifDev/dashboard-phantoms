@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import { config } from './config.js';
+import { assertRuntimeConfig, config } from './config.js';
 import { authMiddleware } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { whatsappRouter } from './routes/whatsapp.js';
@@ -14,9 +14,11 @@ app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
-      if (config.isDev || config.corsOrigins.includes(origin.toLowerCase())) {
+      if (config.corsOrigins.includes(origin.toLowerCase())) {
         return callback(null, true);
       }
+      const localDevOrigin = config.isDev && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+      if (localDevOrigin) return callback(null, true);
       return callback(new Error('CORS origin not allowed'));
     },
     credentials: true,
@@ -70,9 +72,10 @@ const isDirectRun =
   path.resolve(fileURLToPath(import.meta.url)) === path.resolve(process.argv[1]);
 
 if (isDirectRun) {
-  server = app.listen(config.port, () => {
+  assertRuntimeConfig();
+  server = app.listen(config.port, config.host, () => {
     console.info(
-      `[WhatsApp Service] Server listening on port ${config.port} (mode: ${config.nodeEnv}, mock: ${config.isMock})`
+      `[WhatsApp Service] Server listening on ${config.host}:${config.port} (mode: ${config.nodeEnv}, mock: ${config.isMock})`
     );
   });
 }

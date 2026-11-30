@@ -889,46 +889,45 @@ test('production CORS preflight reaches the handler before configuration checks 
   assert.match(config, /\[functions\.member-password-enrollment\]\s*verify_jwt\s*=\s*false/);
 });
 
-test('an administrator sets the default temporary password without issuing a link', async () => {
+test('an administrator resets to a unique server-generated temporary password', async () => {
   const state = baseState();
   const result = await json(await createMemberPasswordEnrollmentController(fakeRuntime(state))(
     request({ action: 'set_password', memberId: 9 }, { Authorization: 'Bearer admin' }),
   ));
-  assert.deepEqual(result, {
-    ok: true,
-    memberId: 9,
-    email: 'member@phantoms-test.example',
-    temporaryPassword: '123456789',
-    mustChangePassword: true,
-  });
+  assert.equal(result.ok, true);
+  assert.equal(result.memberId, 9);
+  assert.equal(result.email, 'member@phantoms-test.example');
+  assert.equal(result.mustChangePassword, true);
+  assert.equal(typeof result.temporaryPassword, 'string');
+  assert.match(result.temporaryPassword, /^[A-Za-z0-9]{20}$/);
+  assert.notEqual(result.temporaryPassword, '123456789');
   const begin = state.calls.find((call) => call.name === 'member_password_begin_direct_reset');
   assert.equal(begin?.args?.p_reason, 'admin_reset');
   assert.equal(begin?.args?.p_member_id, 9);
   assert.equal(begin?.args?.p_actor_user_id, '66666666-6666-4666-8666-666666666666');
   const update = state.calls.find((call) => call.name === 'updateUserById');
   assert.equal(update?.args?.userId, '77777777-7777-4777-8777-777777777777');
-  assert.equal(update?.args?.password, '123456789');
+  assert.equal(update?.args?.password, result.temporaryPassword);
   const complete = state.calls.find((call) => call.name === 'member_password_complete');
   assert.equal(complete?.args?.p_claim_id, '99999999-9999-4999-8999-999999999999');
   assert.equal(state.calls.some((call) => call.name === 'member_password_issue_invitation'), false);
   assert.equal(state.abandoned.length, 0);
+
+  const second = await json(await createMemberPasswordEnrollmentController(fakeRuntime(baseState()))(
+    request({ action: 'set_password', memberId: 9 }, { Authorization: 'Bearer admin' }),
+  ));
+  assert.notEqual(second.temporaryPassword, result.temporaryPassword, 'each reset gets a distinct credential');
 });
 
-test('the administrator may choose the temporary password but never a weak one', async () => {
+test('the administrator cannot choose or supply the temporary password', async () => {
   const state = baseState();
-  const okResult = await json(await createMemberPasswordEnrollmentController(fakeRuntime(state))(
+  const supplied = await createMemberPasswordEnrollmentController(fakeRuntime(state))(
     request({ action: 'set_password', memberId: 9, password: 'Phantoms-Temp-2026' }, { Authorization: 'Bearer admin' }),
-  ));
-  assert.equal(okResult.temporaryPassword, 'Phantoms-Temp-2026');
-
-  const weakState = baseState();
-  const weak = await createMemberPasswordEnrollmentController(fakeRuntime(weakState))(
-    request({ action: 'set_password', memberId: 9, password: 'short' }, { Authorization: 'Bearer admin' }),
   );
-  assert.equal(weak.status, 400);
-  assert.deepEqual(await json(weak), { code: 'WEAK_PASSWORD' });
-  assert.equal(weakState.calls.some((call) => call.name === 'member_password_begin_direct_reset'), false);
-  assert.equal(weakState.calls.some((call) => call.name === 'updateUserById'), false);
+  assert.equal(supplied.status, 400);
+  assert.deepEqual(await json(supplied), { code: 'INVALID_INPUT' });
+  assert.equal(state.calls.some((call) => call.name === 'member_password_begin_direct_reset'), false);
+  assert.equal(state.calls.some((call) => call.name === 'updateUserById'), false);
 });
 
 test('setting a password requires an authorised administrator and an eligible member', async () => {

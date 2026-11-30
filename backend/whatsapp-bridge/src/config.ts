@@ -2,6 +2,8 @@ const splitList = (value: string | undefined) => (value ?? '').split(',').map((i
 
 export const config = {
   port: Number(process.env.PORT ?? 3030),
+  host: process.env.WHATSAPP_BRIDGE_HOST ?? '127.0.0.1',
+  tlsTerminated: process.env.WHATSAPP_BRIDGE_TLS_TERMINATED === 'true',
   supabaseUrl: process.env.SUPABASE_URL ?? '',
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY ?? '',
   encryptionKey: process.env.WHATSAPP_SESSION_ENCRYPTION_KEY ?? '',
@@ -9,6 +11,10 @@ export const config = {
   origins: splitList(process.env.WHATSAPP_BRIDGE_ORIGINS),
   dryRun: process.env.WHATSAPP_BRIDGE_DRY_RUN === 'true',
 };
+
+export function isLoopbackHost(host: string) {
+  return host === '127.0.0.1' || host === '::1' || host === 'localhost';
+}
 
 export function isConfigured() {
   return Boolean(config.supabaseUrl && config.supabaseAnonKey && isEncryptionKeyValid());

@@ -1,7 +1,7 @@
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { config, isConfigured } from './config.js';
+import { config, isConfigured, isLoopbackHost } from './config.js';
 import { requireAdmin } from './adminAuth.js';
 import { disableBridge, enableBridge, getStatus, revokeSession, sendText, setDryRun } from './connection.js';
 import { resolveAnnouncementMessage, resolveTaskMessage } from './taskMessage.js';
@@ -19,6 +19,15 @@ async function readBody(req: IncomingMessage): Promise<JsonRecord> {
     if (raw.length > 16_384) throw new Error('حجم الطلب أكبر من المسموح.');
   }
   return raw ? JSON.parse(raw) as JsonRecord : {};
+}
+
+const MAX_RECIPIENTS = 50;
+function parseRecipientIds(value: unknown): number[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_RECIPIENTS) return null;
+  const ids = value.map((item) => (typeof item === 'number' ? item : Number.NaN));
+  if (ids.some((id) => !Number.isSafeInteger(id) || id <= 0 || id > 2_147_483_647)) return null;
+  const unique = [...new Set(ids)];
+  return unique.length === ids.length ? unique : null;
 }
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -40,19 +49,17 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     if (url.pathname === '/v1/revoke') return send(res, 200, { configured: isConfigured(), ...await revokeSession() }, origin);
     if (url.pathname === '/v1/send-task') {
       const body = await readBody(req);
-      if (!Number.isInteger(body.taskId) || !Array.isArray(body.memberIds) || body.consentConfirmed !== true) return send(res, 400, { error: 'اختر مهمة والأعضاء وأكّد موافقتهم على واتساب.' }, origin);
-      
+      const memberIds = parseRecipientIds(body.memberIds);
+      if (!Number.isInteger(body.taskId) || !memberIds || body.consentConfirmed !== true) return send(res, 400, { error: `اختر مهمة والأعضاء (بحد أقصى ${MAX_RECIPIENTS} بدون تكرار) وأكّد موافقتهم على واتساب.` }, origin);
+
       const results: string[] = [];
       let sentCount = 0;
       let lastResult: unknown = {};
-      
-      for (const id of body.memberIds) {
+
+      for (const id of memberIds) {
         try {
-          const memberIdNum = Number(id);
-          if (!Number.isInteger(memberIdNum)) continue;
-          
           const baseUrl = origin || 'http://localhost:5173';
-          const message = await resolveTaskMessage(admin, Number(body.taskId), memberIdNum, baseUrl);
+          const message = await resolveTaskMessage(admin, Number(body.taskId), id, baseUrl);
           const result = await sendText(message.phone, message.text);
           sentCount++;
           lastResult = { ...result, memberName: message.memberName, taskTitle: message.taskTitle };
@@ -64,19 +71,17 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     }
     if (url.pathname === '/v1/send-announcement') {
       const body = await readBody(req);
-      if (!Number.isInteger(body.announcementId) || !Array.isArray(body.memberIds)) return send(res, 400, { error: 'اختر الإعلان والأعضاء.' }, origin);
-      
+      const memberIds = parseRecipientIds(body.memberIds);
+      if (!Number.isInteger(body.announcementId) || !memberIds) return send(res, 400, { error: `اختر الإعلان والأعضاء (بحد أقصى ${MAX_RECIPIENTS} بدون تكرار).` }, origin);
+
       const results: string[] = [];
       let sentCount = 0;
       let lastResult: unknown = {};
-      
-      for (const id of body.memberIds) {
+
+      for (const id of memberIds) {
         try {
-          const memberIdNum = Number(id);
-          if (!Number.isInteger(memberIdNum)) continue;
-          
           const baseUrl = origin || 'http://localhost:5173';
-          const message = await resolveAnnouncementMessage(admin, Number(body.announcementId), memberIdNum, baseUrl);
+          const message = await resolveAnnouncementMessage(admin, Number(body.announcementId), id, baseUrl);
           const result = await sendText(message.phone, message.text);
           sentCount++;
           lastResult = { ...result, memberName: message.memberName, announcementTitle: message.announcementTitle };
@@ -95,6 +100,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
 }
 
 setDryRun(config.dryRun);
-createServer((req, res) => { void handle(req, res); }).listen(config.port, '0.0.0.0', () => {
-  console.info(`WhatsApp QR bridge listening on port ${config.port}; dry-run=${config.dryRun}; configured=${isConfigured()}`);
+if (!isLoopbackHost(config.host) && !config.tlsTerminated) {
+  throw new Error('Refusing to expose the WhatsApp bridge on a non-loopback host without WHATSAPP_BRIDGE_TLS_TERMINATED=true.');
+}
+createServer((req, res) => { void handle(req, res); }).listen(config.port, config.host, () => {
+  console.info(`WhatsApp QR bridge listening on ${config.host}:${config.port}; tlsTerminated=${config.tlsTerminated}; dry-run=${config.dryRun}; configured=${isConfigured()}`);
 });

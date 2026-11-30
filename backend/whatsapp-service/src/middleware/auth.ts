@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { createClient } from '@supabase/supabase-js';
-import { config } from '../config.js';
+import { config, isLoopbackHost } from '../config.js';
 
 export interface AuthenticatedUser {
   id?: string;
@@ -25,10 +25,12 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
   const authHeader = req.headers.authorization;
   const token = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1];
 
-  // تجاوز صريح فقط: بيئة test، أو development مع ALLOW_DEV_BYPASS=true.
-  // الإنتاج لا يتجاوز أبداً — غياب التوكن = 401.
+  // تجاوز صريح فقط: ALLOW_DEV_BYPASS=true مع development/test وعلى واجهة loopback.
+  // أي بيئة أخرى أو أي عنوان شبكي لا يتجاوز أبداً — غياب التوكن = 401.
   const bypassAllowed =
-    config.isTest || (config.isDev && config.allowDevBypass);
+    config.allowDevBypass
+    && (config.isDev || config.isTest)
+    && isLoopbackHost(config.host);
   if (bypassAllowed && (!token || token === 'dev-token' || token === 'mock-admin-token')) {
     req.user = {
       id: 'mock-admin-id',

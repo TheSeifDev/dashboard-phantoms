@@ -6,6 +6,22 @@ import { precacheAndRoute } from 'workbox-precaching';
 // @ts-ignore: __WB_MANIFEST is injected by vite-plugin-pwa
 precacheAndRoute(self.__WB_MANIFEST || []);
 
+const SAFE_PUSH_PATHS = ['/portal', '/admin'];
+function safeNotificationUrl(raw: unknown): string {
+  const fallback = new URL('/portal', self.location.origin).href;
+  if (typeof raw !== 'string' || !raw.trim()) return fallback;
+  try {
+    const url = new URL(raw, self.location.origin);
+    if (url.origin !== self.location.origin) return fallback;
+    if (!SAFE_PUSH_PATHS.some((prefix) => url.pathname === prefix || url.pathname.startsWith(`${prefix}/`))) {
+      return fallback;
+    }
+    return url.href;
+  } catch {
+    return fallback;
+  }
+}
+
 self.addEventListener('push', (event) => {
   if (!event.data) return;
 
@@ -30,7 +46,7 @@ self.addEventListener('push', (event) => {
 
   const title = payload.title || 'PHANTOMS — إشعار جديد';
   const body = payload.body || 'وصلك تحديث جديد على بوابة الفريق';
-  const targetUrl = payload.url || '/portal';
+  const targetUrl = safeNotificationUrl(payload.url);
   const tag = `phantoms-push-${Date.now()}`;
 
   const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
@@ -74,8 +90,7 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const rawUrl = event.notification.data?.url || '/portal';
-  const urlToOpen = new URL(rawUrl, self.location.origin).href;
+  const urlToOpen = safeNotificationUrl(event.notification.data?.url);
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

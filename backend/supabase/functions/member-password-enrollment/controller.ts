@@ -286,9 +286,31 @@ function validateApproveJoin(body: Record<string, unknown>): { ok: true; memberI
 }
 
 type JoinReviewCursor = { submittedAt: string; memberId: number; invitationId: string };
-/** Temporary password an administrator hands over; the member must replace it. */
-const DEFAULT_TEMPORARY_PASSWORD = '123456789';
+/**
+ * Temporary password an administrator hands over; the member must replace it.
+ * It is generated per reset so a leaked or guessed value cannot unlock other accounts.
+ */
 const TEMPORARY_PASSWORD_MIN = 8;
+const TEMPORARY_PASSWORD_LENGTH = 20;
+const TEMPORARY_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+
+function generateTemporaryPassword(): string {
+  const alphabet = TEMPORARY_PASSWORD_ALPHABET;
+  const limit = Math.floor(256 / alphabet.length) * alphabet.length;
+  const bytes = new Uint8Array(TEMPORARY_PASSWORD_LENGTH);
+  const out: string[] = [];
+  while (out.length < TEMPORARY_PASSWORD_LENGTH) {
+    crypto.getRandomValues(bytes);
+    for (const byte of bytes) {
+      if (byte < limit) out.push(alphabet[byte % alphabet.length] as string);
+      if (out.length === TEMPORARY_PASSWORD_LENGTH) break;
+    }
+  }
+  // Guarantee policy classes without weakening the random body.
+  out[0] = 'A';
+  out[out.length - 1] = '7';
+  return out.join('');
+}
 
 const countUtf8Bytes = (value: string): number => new TextEncoder().encode(value).byteLength;
 
@@ -323,14 +345,14 @@ export function passwordVerificationVariants(raw: string): string[] {
 function validateSetPassword(body: Record<string, unknown>):
   | { ok: true; memberId: number; password: string }
   | { ok: false; code: string } {
-  const hasPassword = Object.hasOwn(body, 'password');
-  if (!hasExactKeys(body, hasPassword ? ['action', 'memberId', 'password'] : ['action', 'memberId'])) {
+  // Never accept a caller-supplied temporary password: the server owns it.
+  if (!hasExactKeys(body, ['action', 'memberId'])) {
     return { ok: false, code: 'INVALID_INPUT' };
   }
   if (typeof body.memberId !== 'number' || !Number.isSafeInteger(body.memberId) || body.memberId <= 0) {
     return { ok: false, code: 'INVALID_INPUT' };
   }
-  const password = hasPassword ? body.password : DEFAULT_TEMPORARY_PASSWORD;
+  const password = generateTemporaryPassword();
   if (typeof password !== 'string'
       || password.length < TEMPORARY_PASSWORD_MIN
       || password.length > MAX_MEMBER_PASSWORD_CODE_UNITS

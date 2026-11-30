@@ -2,7 +2,16 @@ import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-const origin = process.env.PHANTOMS_URL ?? 'http://127.0.0.1:4173';
+function requireLoopbackOrigin(raw) {
+  let url;
+  try { url = new URL(raw); } catch { throw new Error('PHANTOMS_URL must be a valid URL.'); }
+  if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(url.hostname)
+      || !['4173', '4175'].includes(url.port)) {
+    throw new Error('Capture accepts only the disposable loopback preview (http://127.0.0.1:4173 or :4175).');
+  }
+  return url.origin;
+}
+const origin = requireLoopbackOrigin(process.env.PHANTOMS_URL ?? 'http://127.0.0.1:4173');
 const output = path.resolve('../screenshots/mobile-first-after');
 const widths = [360, 390, 412, 768, 1024, 1366, 1440];
 const pages = [

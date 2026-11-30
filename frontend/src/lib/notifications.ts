@@ -62,6 +62,15 @@ function saveStoredItems(memberId: number, items: PhantomsNotificationItem[]): v
   }
 }
 
+/** Remove cached notification history so it cannot outlive the member session. */
+export function clearPersistedNotificationsForMember(memberId: number): void {
+  try {
+    localStorage.removeItem(storageKeyForMember(memberId));
+  } catch {
+    // storage can be unavailable (private mode / quota); logout must still proceed
+  }
+}
+
 function loadSoundPref(): boolean {
   try {
     const primary = localStorage.getItem(SOUND_PREF_KEY);

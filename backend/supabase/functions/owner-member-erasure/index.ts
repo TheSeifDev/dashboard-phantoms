@@ -310,8 +310,16 @@ export function createHandler({ createClient, env = defaultEnv, now = () => Date
       const { data: access, error: accessError } = await caller.rpc('get_admin_access');
       if (accessError) return { status: 'unavailable' };
       // المالك، أو مشرف عنده منحة full_owner سارية من المالك.
+      const permanentAuthority = isRecord(access)
+        && access.owner_authority === true
+        && access.owner_authority_permanent === true;
+      const expiringAuthority = isRecord(access)
+        && access.owner_authority === true
+        && typeof access.owner_authority_until === 'string'
+        && Number.isFinite(Date.parse(access.owner_authority_until))
+        && Date.parse(access.owner_authority_until) > now;
       const hasOwnerAuthority = isRecord(access)
-        && (access.is_owner === true || typeof access.owner_authority_until === 'string');
+        && (access.is_owner === true || permanentAuthority || expiringAuthority);
       if (!hasOwnerAuthority) return { status: 'not_owner' };
       return { status: 'ok', caller, userId };
     } catch {
