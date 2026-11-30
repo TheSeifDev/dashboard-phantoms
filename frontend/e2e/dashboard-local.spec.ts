@@ -411,7 +411,11 @@ test.describe('disposable local dashboard', () => {
           const payload = route.request().method() === 'POST'
             ? route.request().postDataJSON() as { action?: string; memberId?: number } | null
             : null;
-          if (payload?.action !== 'set_password' || payload.memberId !== firstMember.id) {
+          if (payload?.action !== 'set_password') {
+            await route.fallback();
+            return;
+          }
+          if (payload.memberId !== firstMember.id) {
             await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'INVALID_INPUT' }) });
             return;
           }
