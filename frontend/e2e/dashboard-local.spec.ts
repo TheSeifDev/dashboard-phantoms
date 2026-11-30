@@ -394,21 +394,29 @@ test.describe('disposable local dashboard', () => {
         await expect(inviteEmail).toHaveAttribute('readonly', '');
         await expect(inviteEmail).toHaveValue(memberEmails[0]);
         // Resetting an existing password no longer issues a link: the option is
-        // gone from this dialog and the member card key button applies 123456789.
+        // gone from this dialog and the member card key button generates a random
+        // temporary password instead of a shared fixed one.
         await expect(purpose.locator('option[value="reset"]')).toHaveCount(0);
         await purpose.selectOption('join');
         await expect(inviteEmail).toHaveCount(0);
         await expect(joinOptions).toBeVisible();
         await page.getByRole('button', { name: 'إغلاق', exact: true }).last().click();
         await page.getByRole('dialog').waitFor({ state: 'detached' });
+        await page.unroute(invitationEndpoint);
         const resetPasswordButton = page.getByRole('button', { name: /إعادة تعيين كلمة المرور/ }).first();
         await expect(resetPasswordButton).toBeVisible();
         await resetPasswordButton.click();
         const resetDialog = page.getByRole('dialog');
         await expect(resetDialog).toBeVisible();
-        await expect(resetDialog).toContainText('123456789');
-        await expect(resetDialog.getByRole('button', { name: /تعيين كلمة المرور 123456789/ })).toBeVisible();
-        await resetDialog.getByRole('button', { name: 'إلغاء', exact: true }).click();
+        await expect(resetDialog).toContainText('كلمة مرور مؤقتة عشوائية');
+        await expect(resetDialog).not.toContainText('123456789');
+        await resetDialog.getByRole('button', { name: 'تعيين كلمة مرور مؤقتة', exact: true }).click();
+        await expect(resetDialog).toContainText('تم تعيين كلمة المرور المؤقتة');
+        const temporaryPassword = (await resetDialog.getByTestId('temporary-password').textContent())?.trim() ?? '';
+        expect(temporaryPassword).toMatch(/^[A-HJ-NP-Za-km-z2-9]{19}7$/);
+        expect(temporaryPassword).not.toBe('123456789');
+        await expect(resetDialog.locator('#member-password-message')).toHaveValue(new RegExp(`: ${temporaryPassword}\\n`));
+        await resetDialog.getByRole('button', { name: 'تم', exact: true }).click();
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('dashboard-metrics')).toBeVisible();

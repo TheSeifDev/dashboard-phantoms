@@ -162,7 +162,7 @@ export function MemberPasswordResetModal({ isOpen, member, onClose }: Props) {
             <p className="text-sm font-black text-[var(--text)]">{t('تم تعيين كلمة المرور المؤقتة', 'Temporary password set')}</p>
             <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 text-center">
               <p className="text-[11px] font-bold text-[var(--text-muted)]">{t('كلمة المرور المؤقتة', 'Temporary password')}</p>
-              <p dir="ltr" className="mt-1 font-mono text-2xl font-black tracking-widest text-[var(--text)] select-all">{result.temporaryPassword}</p>
+              <p dir="ltr" data-testid="temporary-password" className="mt-1 font-mono text-2xl font-black tracking-widest text-[var(--text)] select-all">{result.temporaryPassword}</p>
               <p dir="ltr" className="mt-1 break-all text-xs text-[var(--text-2)]">{result.email}</p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
