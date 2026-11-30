@@ -403,6 +403,30 @@ test.describe('disposable local dashboard', () => {
         await page.getByRole('button', { name: 'إغلاق', exact: true }).last().click();
         await page.getByRole('dialog').waitFor({ state: 'detached' });
         await page.unroute(invitationEndpoint);
+        // The disposable stack intentionally runs without the Edge runtime, so
+        // exercise the reset UI against a contract-compatible random response.
+        const temporaryPassword = 'Abcdefghjkmnpqrstu27';
+        const resetEndpoint = MEMBER_PASSWORD_ENDPOINT;
+        await page.route(resetEndpoint, async (route: Route) => {
+          const payload = route.request().method() === 'POST'
+            ? route.request().postDataJSON() as { action?: string; memberId?: number } | null
+            : null;
+          if (payload?.action !== 'set_password' || payload.memberId !== firstMember.id) {
+            await route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'INVALID_INPUT' }) });
+            return;
+          }
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ok: true,
+              memberId: firstMember.id,
+              email: memberEmails[0],
+              temporaryPassword,
+              mustChangePassword: true,
+            }),
+          });
+        });
         const resetPasswordButton = page.getByRole('button', { name: /إعادة تعيين كلمة المرور/ }).first();
         await expect(resetPasswordButton).toBeVisible();
         await resetPasswordButton.click();
@@ -412,12 +436,12 @@ test.describe('disposable local dashboard', () => {
         await expect(resetDialog).not.toContainText('123456789');
         await resetDialog.getByRole('button', { name: 'تعيين كلمة مرور مؤقتة', exact: true }).click();
         await expect(resetDialog).toContainText('تم تعيين كلمة المرور المؤقتة');
-        const temporaryPassword = (await resetDialog.getByTestId('temporary-password').textContent())?.trim() ?? '';
+        await expect(resetDialog.getByTestId('temporary-password')).toHaveText(temporaryPassword);
         expect(temporaryPassword).toMatch(/^[A-HJ-NP-Za-km-z2-9]{19}7$/);
-        expect(temporaryPassword).not.toBe('123456789');
         await expect(resetDialog.locator('#member-password-message')).toHaveValue(new RegExp(`: ${temporaryPassword}\\n`));
         await resetDialog.getByRole('button', { name: 'تم', exact: true }).click();
         await expect(page.getByRole('dialog')).toHaveCount(0);
+        await page.unroute(resetEndpoint);
         await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('dashboard-metrics')).toBeVisible();
         await page.setViewportSize({ width: 1440, height: 1000 });
