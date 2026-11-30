@@ -77,7 +77,7 @@ console.log(`  ${C.green}✓${C.reset}  المفتاح العام: ${pubDecoded.
 console.log(`
 ${C.bold}المفاتيح الجديدة:${C.reset}
   Public Key:  ${C.cyan}${publicKey}${C.reset}
-  Private Key: ${C.dim}${privateKey.slice(0, 10)}…(مخفي)${C.reset}
+  Private Key: ${C.dim}[محفوظ محلياً فقط — لا يُطبع]${C.reset}
 `);
 
 if (PRINT_ONLY) {

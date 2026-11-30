@@ -16,6 +16,18 @@ const env = Object.fromEntries(
     })
 );
 
+function requireDisposableLocalTarget(raw) {
+  let url;
+  try { url = new URL(raw); } catch { throw new Error('VITE_SUPABASE_URL must be a valid URL.'); }
+  if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.port !== '54321') {
+    throw new Error('Refusing to seed a non-disposable Supabase target; expected http://127.0.0.1:54321.');
+  }
+  if (env.PHANTOMS_SEED_ALLOW_LOCAL !== '1') {
+    throw new Error('Set PHANTOMS_SEED_ALLOW_LOCAL=1 in .env.local to acknowledge this wipes fixture data.');
+  }
+}
+requireDisposableLocalTarget(env.VITE_SUPABASE_URL);
+
 const supabase = createClient(
   env.VITE_SUPABASE_URL,
   env.VITE_SUPABASE_ANON_KEY

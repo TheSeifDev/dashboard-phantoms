@@ -137,7 +137,7 @@ export function MemberCards({
                   className="member-dir-action member-dir-action--icon"
                   onClick={() => onResetPassword(member)}
                   aria-label={`${t('إعادة تعيين كلمة المرور', 'Reset password')} ${member.full_name}`}
-                  title={t('إعادة تعيين كلمة المرور إلى 123456789', 'Reset the password to 123456789')}
+                  title={t('توليد كلمة مرور مؤقتة عشوائية', 'Generate a random temporary password')}
                 >
                   <KeyRound size={15} aria-hidden="true" />
                 </button>

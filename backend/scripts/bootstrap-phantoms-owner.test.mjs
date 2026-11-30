@@ -33,7 +33,12 @@ test('obsolete project reference is refused before any network request', () => {
   reject({ PHANTOMS_SUPABASE_PROJECT_REF: 'cbuiwgrmsmsidyjhzvla' }, /unexpected Supabase project/);
 });
 test('mismatched URL is refused before any network request', () => {
-  reject({ SUPABASE_URL: 'https://cbuiwgrmsmsidyjhzvla.supabase.co' }, /does not match the approved target/);
+  reject({ SUPABASE_URL: 'https://cbuiwgrmsmsidyjhzvla.supabase.co' }, /must be exactly/);
+});
+test('prefix-spoofed, non-HTTPS, and path-bearing URLs are refused', () => {
+  reject({ SUPABASE_URL: `https://${ref}.attacker.example` }, /must be exactly/);
+  reject({ SUPABASE_URL: `http://${ref}.supabase.co` }, /must be exactly/);
+  reject({ SUPABASE_URL: `https://${ref}.supabase.co/rest/v1` }, /must be exactly/);
 });
 test('public publishable key cannot bootstrap an Owner', () => {
   reject({ SUPABASE_SERVICE_ROLE_KEY: 'sb_publishable_local_test_fixture' }, /server-side Supabase service key/);

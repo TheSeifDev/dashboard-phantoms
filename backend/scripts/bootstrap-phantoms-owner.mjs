@@ -26,11 +26,26 @@ if (!SUPABASE_URL) fail('SUPABASE_URL (or VITE_SUPABASE_URL) is required.');
 if (!SERVICE_KEY || /^sb_publishable_|^eyJ/.test(SERVICE_KEY)) fail('A server-side Supabase service key is required; publishable/anon keys are refused.');
 let parsedUrl;
 try { parsedUrl = new URL(SUPABASE_URL); } catch { fail('SUPABASE_URL is not a valid URL.'); }
-if (parsedUrl.hostname.split('.')[0] !== EXPECTED_PROJECT_REF) fail('SUPABASE_URL project reference does not match the approved target.');
+const APPROVED_HOST = `${EXPECTED_PROJECT_REF}.supabase.co`;
+if (parsedUrl.protocol !== 'https:'
+    || parsedUrl.hostname !== APPROVED_HOST
+    || parsedUrl.port !== ''
+    || parsedUrl.username !== ''
+    || parsedUrl.password !== ''
+    || (parsedUrl.pathname !== '/' && parsedUrl.pathname !== '')
+    || parsedUrl.search !== ''
+    || parsedUrl.hash !== '') {
+  fail(`SUPABASE_URL must be exactly https://${APPROVED_HOST} (no path, port, credentials, query, or fragment).`);
+}
+const BASE_URL = parsedUrl.origin;
 
 const headers = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` };
 async function request(path, options = {}) {
-  const response = await fetch(`${SUPABASE_URL}${path}`, { ...options, headers: { ...headers, ...options.headers } });
+  const response = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    redirect: 'error',
+    headers: { ...headers, ...options.headers },
+  });
   const text = await response.text();
   let body = null; try { body = text ? JSON.parse(text) : null; } catch { /* intentionally omit non-JSON response */ }
   return { response, body };

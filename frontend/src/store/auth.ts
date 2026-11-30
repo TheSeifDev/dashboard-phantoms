@@ -11,6 +11,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import type { Member } from '../types/db';
 import { supabase } from '../lib/supabase/client';
 import { memberSupabase } from '../lib/supabase/member-client';
+import { clearPersistedNotificationsForMember } from '../lib/notifications';
 import {
   getMemberRemember as readMemberRemember,
   transitionMemberRemember,
@@ -162,7 +163,7 @@ const getInitialMember = (): Member | null => {
   }
 };
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   session: null,
   ready: false,
@@ -187,6 +188,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ currentMember: sanitized });
   },
   logoutMember: () => {
+    const memberId = get().currentMember?.id;
+    if (typeof memberId === 'number') clearPersistedNotificationsForMember(memberId);
     removeFromBoth(SAVED_MEMBER_KEY);
     clearDeviceToken();
     set({ currentMember: null });

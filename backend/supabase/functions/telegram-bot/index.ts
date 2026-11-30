@@ -353,14 +353,17 @@ async function renderTeam(ctx: Context) {
     `${esc(row.teams?.name ?? '—')} — ${row.status === 'active' ? 'نشط' : row.status}`)].join('\n');
 }
 
-async function renderProjects() {
-  const { data } = await admin
-    .from('web_projects')
-    .select('name, status, priority, expected_delivery_date')
-    .order('created_at', { ascending: false })
-    .limit(10);
+async function renderProjects(chatId: number, ctx: Context) {
+  if (!ctx.linked || !ctx.member_id) return 'الحساب ده مش مربوط بعضو.';
+  // The service role bypasses RLS, so scope must be enforced by the RPC using the
+  // chat's live Telegram link — never by a member ID supplied in the message.
+  const { data, error } = await admin.rpc('telegram_member_projects', {
+    p_chat_id: chatId,
+    p_limit: 10,
+  });
+  if (error) return 'مش قادر أجيب مشاريعك دلوقتي.';
   const rows = (data ?? []) as Json[];
-  if (!rows.length) return 'مفيش مشاريع ويب.';
+  if (!rows.length) return 'مفيش مشاريع ويب متاحة لك.';
   return ['<b>مشاريع الويب</b>', ...rows.map((row) =>
     `\n<b>${esc(row.name)}</b>\nالحالة: ${esc(row.status ?? '—')} · الأولوية: ${esc(row.priority ?? '—')}` +
     (row.expected_delivery_date ? `\nالتسليم: ${esc(row.expected_delivery_date)}` : ''))].join('\n');
@@ -516,7 +519,7 @@ async function handleCommand(config: BotConfig, chatId: number, text: string, ct
       await send(config, chatId, await renderTeam(ctx), backKeyboard);
       return;
     case '/projects':
-      await send(config, chatId, await renderProjects(), backKeyboard);
+      await send(config, chatId, await renderProjects(chatId, ctx), backKeyboard);
       return;
     case '/requests': {
       if (!ctx.is_owner) {
@@ -611,7 +614,7 @@ async function handleCallback(config: BotConfig, callbackId: string, chatId: num
     evals: () => renderEvals(ctx),
     strikes: () => renderStrikes(ctx),
     team: () => renderTeam(ctx),
-    projects: () => renderProjects(),
+    projects: () => renderProjects(chatId, ctx),
     stats: async () => (ctx.is_admin ? renderStats() : 'الأمر ده للإدارة بس.'),
     tasks: async () => {
       const view = await renderTasks(ctx);

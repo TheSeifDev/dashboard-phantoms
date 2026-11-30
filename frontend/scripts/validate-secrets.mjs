@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve('..'); // Repository root
 const isBuildArtifactsOnly = process.argv.includes('--build-artifacts');
@@ -139,7 +139,7 @@ function scanContent(content, filePath, isArtifact = false) {
         } else {
           let isTracked = false;
           try {
-            execSync(`git ls-files --error-unmatch "${filePath}"`, { stdio: 'pipe' });
+            execFileSync('git', ['ls-files', '--error-unmatch', '--', normPath], { cwd: ROOT, stdio: 'pipe' });
             isTracked = true;
           } catch {
             isTracked = false;
@@ -220,11 +220,12 @@ if (!isBuildArtifactsOnly) {
 
   console.log('\nScanning outgoing Git commits (origin/main..HEAD)...');
   try {
-    const revs = execSync('git rev-list origin/main..HEAD', { encoding: 'utf8' }).trim().split('\n').filter(Boolean);
+    const revs = execFileSync('git', ['rev-list', 'origin/main..HEAD'], { cwd: ROOT, encoding: 'utf8' })
+      .trim().split('\n').filter((rev) => /^[0-9a-f]{40}$/i.test(rev));
     for (const rev of revs) {
       PATTERNS.forEach((p) => {
         try {
-          const diff = execSync(`git show ${rev} -U0`, { encoding: 'utf8' });
+          const diff = execFileSync('git', ['show', rev, '-U0'], { cwd: ROOT, encoding: 'utf8' });
           diff.split('\n').forEach((line) => {
             if (line.startsWith('+') && !line.startsWith('+++')) {
               let match;
