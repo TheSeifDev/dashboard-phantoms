@@ -223,7 +223,7 @@ export default function MeetingsPage() {
         </div>
       </section>
 
-      <div className="mtg-layout">
+      <div className="mtg-layout mtg-admin-layout">
         <section className="mtg-panel" aria-label={t('سجل الاجتماعات', 'Meetings register')}>
           <div className="mtg-panel-head">
             <h2><CalendarClock size={16} aria-hidden="true" />{t('سجل الاجتماعات', 'Meetings register')}</h2>
@@ -287,6 +287,22 @@ export default function MeetingsPage() {
         </section>
 
         <section className="mtg-detail" aria-label={t('تفاصيل الاجتماع', 'Meeting detail')}>
+          <label className="mtg-meeting-picker">
+            <span>{t('اختيار سريع للاجتماع', 'Quick meeting picker')}</span>
+            <select
+              aria-label={t('اختيار الاجتماع', 'Choose meeting')}
+              value={selectedId ?? ''}
+              onChange={(event) => setSelectedId(event.target.value ? Number(event.target.value) : null)}
+              disabled={allMeetings.length === 0}
+            >
+              <option value="" disabled>{t('اختار اجتماع…', 'Choose a meeting…')}</option>
+              {allMeetings.map((meeting) => (
+                <option key={meeting.id} value={meeting.id}>
+                  {meeting.title} · {AR_DATE.format(new Date(meeting.starts_at))} · {meeting.status === 'cancelled' ? t('ملغي', 'Cancelled') : meeting.mode === 'online' ? t('أونلاين', 'Online') : t('أوفلاين', 'Onsite')}
+                </option>
+              ))}
+            </select>
+          </label>
           {!selected && meetings.data && (
             <EmptyState title={t('اختار اجتماع من السجل', 'Pick a meeting from the register')} description={t('هتلاقي هنا السكان وكشف الحضور والتصدير.', 'The scanner, roster, and exports appear here.')} />
           )}

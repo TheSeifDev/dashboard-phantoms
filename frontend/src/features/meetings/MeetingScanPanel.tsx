@@ -4,15 +4,6 @@ import { Button } from '../../components/ui/Button';
 import { useLocale } from '../../i18n/useLocale';
 import type { MarkAttendanceResult } from './types';
 
-interface DetectedBarcode { rawValue: string }
-interface BarcodeDetectorLike { detect: (source: CanvasImageSource) => Promise<DetectedBarcode[]> }
-type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
-
-function getDetectorCtor(): BarcodeDetectorCtor | null {
-  const holder = window as unknown as { BarcodeDetector?: BarcodeDetectorCtor };
-  return typeof holder.BarcodeDetector === 'function' ? holder.BarcodeDetector : null;
-}
-
 interface Props {
   meetingTitle: string;
   disabled?: boolean;
@@ -24,37 +15,60 @@ type Feedback =
   | { tone: 'ok' | 'warn' | 'bad'; message: string }
   | null;
 
+function canAutoFocusScannerInput(): boolean {
+  return typeof window !== 'undefined'
+    && window.innerWidth >= 768
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(pointer: fine)').matches;
+}
+
+function errorName(cause: unknown): string {
+  return typeof cause === 'object' && cause !== null && 'name' in cause
+    ? String((cause as { name?: unknown }).name ?? '')
+    : '';
+}
+
 export function MeetingScanPanel({ meetingTitle, disabled, onMark, onMarked }: Props) {
   const { t } = useLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const loopRef = useRef<number | null>(null);
+  const controlsRef = useRef<{ stop: () => void } | null>(null);
+  const cameraRequestRef = useRef(0);
+  const busyRef = useRef(false);
   const lastCodeRef = useRef<{ code: string; at: number }>({ code: '', at: 0 });
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [cameraOn, setCameraOn] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState('');
-  const detectorSupported = typeof window !== 'undefined' && getDetectorCtor() !== null;
+
+  const releaseCamera = () => {
+    controlsRef.current?.stop();
+    controlsRef.current = null;
+    const video = videoRef.current;
+    const stream = video?.srcObject as MediaStream | null;
+    stream?.getTracks().forEach((track) => track.stop());
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+    }
+  };
 
   const stopCamera = () => {
-    if (loopRef.current !== null) {
-      window.clearTimeout(loopRef.current);
-      loopRef.current = null;
-    }
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
+    cameraRequestRef.current += 1;
+    releaseCamera();
     setCameraOn(false);
+    setCameraStarting(false);
   };
 
   useEffect(() => () => {
-    if (loopRef.current !== null) window.clearTimeout(loopRef.current);
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraRequestRef.current += 1;
+    releaseCamera();
   }, []);
 
   useEffect(() => {
-    if (!disabled) inputRef.current?.focus();
+    if (!disabled && canAutoFocusScannerInput()) inputRef.current?.focus();
   }, [disabled, meetingTitle]);
 
   const describe = (result: MarkAttendanceResult) => {
@@ -77,7 +91,8 @@ export function MeetingScanPanel({ meetingTitle, disabled, onMark, onMarked }: P
 
   const submitCode = async (raw: string) => {
     const value = raw.trim();
-    if (!value || busy) return;
+    if (!value || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const result = await onMark(value);
@@ -87,8 +102,9 @@ export function MeetingScanPanel({ meetingTitle, disabled, onMark, onMarked }: P
     } catch (cause) {
       setFeedback({ tone: 'bad', message: cause instanceof Error ? cause.message : t('معرفناش نسجل الحضور.', 'Could not record attendance.') });
     } finally {
+      busyRef.current = false;
       setBusy(false);
-      window.setTimeout(() => inputRef.current?.focus(), 30);
+      if (canAutoFocusScannerInput()) window.setTimeout(() => inputRef.current?.focus(), 30);
     }
   };
 
@@ -99,41 +115,56 @@ export function MeetingScanPanel({ meetingTitle, disabled, onMark, onMarked }: P
 
   const startCamera = async () => {
     setCameraError('');
-    const Detector = getDetectorCtor();
-    if (!Detector) {
-      setCameraError(t('المتصفح ده مش بيدعم قراءة QR بالكاميرا. استخدم إدخال الرقم الأكاديمي.', 'This browser cannot scan QR codes with the camera. Use the academic number instead.'));
+    if (window.isSecureContext === false && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+      setCameraError(t('الكاميرا محتاجة فتح المنصة من رابط HTTPS آمن.', 'Camera access requires opening the app over a secure HTTPS connection.'));
       return;
     }
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      setCameraError(t('المتصفح لا يتيح الكاميرا هنا. حدّث المتصفح أو استخدم الإدخال اليدوي.', 'This browser does not expose camera access here. Update the browser or use manual entry.'));
+      return;
+    }
+
+    const requestId = cameraRequestRef.current + 1;
+    cameraRequestRef.current = requestId;
+    setCameraStarting(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => undefined);
+      const video = videoRef.current;
+      if (!video) throw new Error('Scanner preview is unavailable.');
+      const { BrowserQRCodeReader } = await import('@zxing/browser');
+      const reader = new BrowserQRCodeReader(undefined, {
+        delayBetweenScanAttempts: 150,
+        delayBetweenScanSuccess: 700,
+      });
+      const controls = await reader.decodeFromVideoDevice(undefined, video, (result) => {
+        const raw = result?.getText().trim() ?? '';
+        if (!raw || busyRef.current) return;
+        const now = Date.now();
+        if (raw === lastCodeRef.current.code && now - lastCodeRef.current.at <= 4000) return;
+        lastCodeRef.current = { code: raw, at: now };
+        void submitCode(raw);
+      });
+      if (requestId !== cameraRequestRef.current) {
+        controls.stop();
+        return;
       }
+      controlsRef.current = controls;
       setCameraOn(true);
-      const detector = new Detector({ formats: ['qr_code'] });
-      const tick = async () => {
-        if (!streamRef.current || !videoRef.current) return;
-        try {
-          const found = await detector.detect(videoRef.current);
-          const raw = found[0]?.rawValue?.trim() ?? '';
-          if (raw && !busy) {
-            const now = Date.now();
-            if (raw !== lastCodeRef.current.code || now - lastCodeRef.current.at > 4000) {
-              lastCodeRef.current = { code: raw, at: now };
-              await submitCode(raw);
-            }
-          }
-        } catch {
-          // إطار فاشل مش مشكلة — بنكمل الإطار اللي بعده.
-        }
-        loopRef.current = window.setTimeout(() => { void tick(); }, 350);
-      };
-      void tick();
-    } catch {
-      stopCamera();
-      setCameraError(t('مقدرناش نفتح الكاميرا. اسمح بالوصول للكاميرا أو استخدم الإدخال اليدوي.', 'Could not open the camera. Allow camera access or use manual entry.'));
+    } catch (cause) {
+      if (requestId !== cameraRequestRef.current) return;
+      releaseCamera();
+      setCameraOn(false);
+      const name = errorName(cause);
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setCameraError(t('صلاحية الكاميرا مرفوضة. اسمح للمتصفح باستخدامها من إعدادات الموقع ثم جرّب تاني.', 'Camera permission was denied. Allow camera access in the site settings and try again.'));
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setCameraError(t('ملقيناش كاميرا متاحة على الجهاز. استخدم الإدخال اليدوي.', 'No camera was found on this device. Use manual entry.'));
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        setCameraError(t('الكاميرا مستخدمة في تطبيق تاني. اقفله وجرّب تاني.', 'The camera is in use by another app. Close it and try again.'));
+      } else {
+        setCameraError(t('مقدرناش نفتح الكاميرا. راجع صلاحيات الكاميرا أو استخدم الإدخال اليدوي.', 'Could not open the camera. Check camera permissions or use manual entry.'));
+      }
+    } finally {
+      if (requestId === cameraRequestRef.current) setCameraStarting(false);
     }
   };
 
@@ -166,23 +197,27 @@ export function MeetingScanPanel({ meetingTitle, disabled, onMark, onMarked }: P
         <Button type="submit" icon={<ScanLine size={16} aria-hidden="true" />} isLoading={busy} disabled={disabled || code.trim().length === 0}>
           {t('تسجيل', 'Check in')}
         </Button>
-        {detectorSupported && (
-          <Button type="button" variant="secondary" icon={cameraOn ? <CameraOff size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />} onClick={() => (cameraOn ? stopCamera() : void startCamera())} disabled={disabled || busy}>
-            {cameraOn ? t('قفل الكاميرا', 'Stop camera') : t('كاميرا', 'Camera')}
-          </Button>
-        )}
+        <Button
+          type="button"
+          variant="secondary"
+          icon={cameraOn ? <CameraOff size={16} aria-hidden="true" /> : <Camera size={16} aria-hidden="true" />}
+          onClick={() => { if (cameraOn) stopCamera(); else void startCamera(); }}
+          disabled={disabled || busy || cameraStarting}
+          isLoading={cameraStarting}
+          loadingText={t('بيفتح...', 'Opening…')}
+        >
+          {cameraOn ? t('قفل الكاميرا', 'Stop camera') : t('كاميرا', 'Camera')}
+        </Button>
       </form>
       <div className={`mtg-scan-feedback${feedback ? ` mtg-scan-feedback--${feedback.tone}` : ''}`} role="status" aria-live="polite">
         {toneIcon}
         <span>{feedback?.message ?? t('جاهز للتسجيل — كل عملية بتتسجل باسم الوقت والطريقة.', 'Ready — every check-in stores its time and method.')}</span>
       </div>
       {cameraError && <p className="mtg-scan-feedback mtg-scan-feedback--warn" role="alert">{cameraError}</p>}
-      {cameraOn && (
-        <div className="mtg-scan-camera">
-          <video ref={videoRef} muted playsInline aria-label={t('كاميرا السكان', 'Scanner camera')} />
-          <p className="mtg-help">{t('وجّه الكاميرا ناحية كود الـQR — التسجيل تلقائي.', 'Point the camera at the QR code — check-in is automatic.')}</p>
-        </div>
-      )}
+      <div className="mtg-scan-camera" hidden={!cameraOn} aria-hidden={!cameraOn}>
+        <video ref={videoRef} autoPlay muted playsInline aria-label={t('كاميرا السكان', 'Scanner camera')} />
+        <p className="mtg-help">{t('وجّه الكاميرا ناحية كود الـQR — التسجيل تلقائي.', 'Point the camera at the QR code — check-in is automatic.')}</p>
+      </div>
     </section>
   );
 }
