@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Check, ClipboardList, ListPlus, Pencil, PencilRuler, Send, Trash2, Undo2 } from 'lucide-react';
+import { Check, ClipboardList, Eye, ListPlus, Pencil, PencilRuler, Send, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Modal } from '../../../components/ui/Modal';
@@ -10,6 +10,7 @@ import { useLocale } from '../../../i18n/useLocale';
 import type { TeamConsole, TeamConsoleTask } from '../../../types/db';
 import { useCreateTeamTask, useDeleteTeamTask, useNotifyTeamTask, useReviewTeamTask, useUpdateTeamTask } from './api';
 import { PanelShell, StateChip, TASK_STATE_COPY } from './shared';
+import { TeamTaskReviewModal, type TeamReviewTarget } from './TeamTaskReviewModal';
 
 const MAX_BONUS = 50;
 
@@ -34,6 +35,7 @@ export function TasksPanel({ teamId, data }: { teamId: string; data: TeamConsole
   const [editBonus, setEditBonus] = useState(0);
   const [editAudience, setEditAudience] = useState<'ALL' | number[]>('ALL');
   const [notifyingTaskId, setNotifyingTaskId] = useState<number | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<TeamReviewTarget | null>(null);
 
   const members = data.members;
   const selected = useMemo(() => (audience === 'ALL' ? [] : audience), [audience]);
@@ -289,6 +291,8 @@ export function TasksPanel({ teamId, data }: { teamId: string; data: TeamConsole
                         {task.assignees.map((assignee) => {
                           const needsReview = assignee.status === 'under_review';
                           const isRevision = assignee.status === 'revision';
+                          const hasSubmission = Boolean(assignee.submission_url || assignee.note);
+                          const canInspect = needsReview || isRevision || assignee.status === 'approved' || hasSubmission;
                           return (
                             <li key={assignee.member_id}>
                               <span className="tmc-assignee-name">{assignee.full_name}</span>
@@ -298,14 +302,26 @@ export function TasksPanel({ teamId, data }: { teamId: string; data: TeamConsole
                                     : isRevision ? t('تعديل', 'Revision')
                                       : t('مستني', 'Pending')}
                               </StateChip>
-                              {needsReview && (
+                              {canInspect && (
                                 <span className="tmc-assignee-actions">
-                                  <button type="button" className="tmc-mini-btn is-ok" onClick={() => void review(task, assignee.member_id, 'approve')} disabled={reviewTask.isPending}>
-                                    <Check size={12} aria-hidden="true" />{t('اعتماد', 'Approve')}
+                                  <button
+                                    type="button"
+                                    className="tmc-mini-btn"
+                                    onClick={() => setReviewTarget({ task, assignee })}
+                                    title={t('عرض التسليم والمراجعة', 'View submission & review')}
+                                  >
+                                    <Eye size={12} aria-hidden="true" />{t('مراجعة', 'Review')}
                                   </button>
-                                  <button type="button" className="tmc-mini-btn" onClick={() => void review(task, assignee.member_id, 'revision')} disabled={reviewTask.isPending}>
-                                    <Undo2 size={12} aria-hidden="true" />{t('تعديل', 'Revision')}
-                                  </button>
+                                  {needsReview && (
+                                    <>
+                                      <button type="button" className="tmc-mini-btn is-ok" onClick={() => void review(task, assignee.member_id, 'approve')} disabled={reviewTask.isPending}>
+                                        <Check size={12} aria-hidden="true" />{t('اعتماد', 'Approve')}
+                                      </button>
+                                      <button type="button" className="tmc-mini-btn" onClick={() => setReviewTarget({ task, assignee, focusReason: true })} disabled={reviewTask.isPending}>
+                                        <Undo2 size={12} aria-hidden="true" />{t('تعديل', 'Revision')}
+                                      </button>
+                                    </>
+                                  )}
                                 </span>
                               )}
                             </li>
@@ -385,6 +401,12 @@ export function TasksPanel({ teamId, data }: { teamId: string; data: TeamConsole
           </div>
         </form>
       </Modal>
+
+      <TeamTaskReviewModal
+        teamId={teamId}
+        target={reviewTarget}
+        onClose={() => setReviewTarget(null)}
+      />
 
       <ConfirmDialog
         isOpen={pendingDelete !== null}

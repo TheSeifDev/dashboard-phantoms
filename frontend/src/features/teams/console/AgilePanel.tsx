@@ -1,17 +1,19 @@
-import { useMemo } from 'react';
-import { Check, KanbanSquare, Undo2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, Eye, KanbanSquare, Undo2 } from 'lucide-react';
 import { toast } from '../../../store/toast';
 import { toAppError } from '../../../lib/supabase/errors';
 import { useLocale } from '../../../i18n/useLocale';
 import type { TeamConsole, TeamConsoleTask, TeamConsoleTaskState } from '../../../types/db';
 import { useReviewTeamTask } from './api';
 import { PanelShell, StateChip, TASK_STATE_COPY } from './shared';
+import { TeamTaskReviewModal, type TeamReviewTarget } from './TeamTaskReviewModal';
 
 const COLUMNS: TeamConsoleTaskState[] = ['open', 'review', 'revision', 'approved'];
 
 export function AgilePanel({ teamId, data }: { teamId: string; data: TeamConsole }) {
   const { t, locale, number, date } = useLocale();
   const reviewTask = useReviewTeamTask(teamId);
+  const [reviewTarget, setReviewTarget] = useState<TeamReviewTarget | null>(null);
 
   const columns = useMemo(() => {
     const buckets = new Map<TeamConsoleTaskState, TeamConsoleTask[]>(COLUMNS.map((state) => [state, []]));
@@ -65,10 +67,13 @@ export function AgilePanel({ teamId, data }: { teamId: string; data: TeamConsole
                               {assignee.full_name.split(' ')[0]}
                               {assignee.status === 'under_review' && (
                                 <span className="tmc-kcard-actions">
+                                  <button type="button" aria-label={t('مراجعة', 'Review')} onClick={() => setReviewTarget({ task, assignee })} disabled={reviewTask.isPending}>
+                                    <Eye size={12} aria-hidden="true" />
+                                  </button>
                                   <button type="button" aria-label={t('اعتماد', 'Approve')} onClick={() => void review(task, assignee.member_id, 'approve')} disabled={reviewTask.isPending}>
                                     <Check size={12} aria-hidden="true" />
                                   </button>
-                                  <button type="button" aria-label={t('طلب تعديل', 'Request revision')} onClick={() => void review(task, assignee.member_id, 'revision')} disabled={reviewTask.isPending}>
+                                  <button type="button" aria-label={t('طلب تعديل', 'Request revision')} onClick={() => setReviewTarget({ task, assignee, focusReason: true })} disabled={reviewTask.isPending}>
                                     <Undo2 size={12} aria-hidden="true" />
                                   </button>
                                 </span>
@@ -85,6 +90,11 @@ export function AgilePanel({ teamId, data }: { teamId: string; data: TeamConsole
           );
         })}
       </div>
+      <TeamTaskReviewModal
+        teamId={teamId}
+        target={reviewTarget}
+        onClose={() => setReviewTarget(null)}
+      />
     </PanelShell>
   );
 }

@@ -321,6 +321,9 @@ export interface TeamConsoleAssignee {
   member_id: number;
   full_name: string;
   status: string;
+  submission_url?: string | null;
+  note?: string | null;
+  updated_at?: string | null;
 }
 
 export interface TeamConsoleTask {

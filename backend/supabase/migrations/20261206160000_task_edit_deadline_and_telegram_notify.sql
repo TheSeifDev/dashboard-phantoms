@@ -418,4 +418,28 @@ $$;
 REVOKE ALL ON FUNCTION public.admin_notify_task(BIGINT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_notify_task(BIGINT, TEXT) TO authenticated;
 
+-- 5) Include submission_url, note, and updated_at in owner_team_console task assignees
+--    so team managers can inspect member submissions before approving or requesting revision.
+DO $migration$
+DECLARE
+  v_def TEXT;
+  v_old TEXT := $sql$            'status', COALESCE(t.tracking -> tm2.member_id::TEXT ->> 'status', 'pending')$sql$;
+  v_new TEXT := $sql$            'status', COALESCE(t.tracking -> tm2.member_id::TEXT ->> 'status', 'pending'),
+            'submission_url', COALESCE(t.tracking -> tm2.member_id::TEXT ->> 'submission_url', ''),
+            'note', COALESCE(t.tracking -> tm2.member_id::TEXT ->> 'note', ''),
+            'updated_at', t.tracking -> tm2.member_id::TEXT ->> 'updated_at'$sql$;
+BEGIN
+  SELECT pg_catalog.pg_get_functiondef(p.oid) INTO v_def
+  FROM pg_catalog.pg_proc AS p
+  JOIN pg_catalog.pg_namespace AS n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = 'owner_team_console'
+    AND pg_catalog.pg_get_function_identity_arguments(p.oid) = 'p_team_id uuid';
+  IF v_def IS NOT NULL AND position('submission_url' IN v_def) = 0 AND position(v_old IN v_def) > 0 THEN
+    v_def := replace(v_def, v_old, v_new);
+    EXECUTE v_def;
+  END IF;
+END;
+$migration$;
+
 COMMIT;
