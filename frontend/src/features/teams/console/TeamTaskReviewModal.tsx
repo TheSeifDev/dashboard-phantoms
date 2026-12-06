@@ -3,6 +3,7 @@ import { CheckCircle2, ClipboardCheck, ExternalLink, Gift, RotateCcw } from 'luc
 import { Modal } from '../../../components/ui/Modal';
 import { Button } from '../../../components/ui/Button';
 import { toast } from '../../../store/toast';
+import { supabase } from '../../../lib/supabase/client';
 import { toAppError } from '../../../lib/supabase/errors';
 import { safeHref } from '../../../lib/validators';
 import { formatDateTime, formatDeadline, parseDeadline } from '../../../lib/dateUtils';
@@ -30,24 +31,46 @@ export function TeamTaskReviewModal({
   const { t, locale, number, date } = useLocale();
   const reviewTask = useReviewTeamTask(teamId);
   const [reason, setReason] = useState('');
+  const [fallbackEntry, setFallbackEntry] = useState<{
+    submission_url?: string | null;
+    note?: string | null;
+    updated_at?: string | null;
+  } | null>(null);
 
   const itemKey = target ? `${target.task.id}:${target.assignee.member_id}` : '';
   useEffect(() => {
     setReason('');
+    setFallbackEntry(null);
     if (target?.focusReason) {
       setTimeout(() => document.getElementById('team-task-review-reason')?.focus(), 50);
     }
-  }, [itemKey, target?.focusReason]);
+    if (!target) return;
+    // Fallback when owner_team_console hasn't been migrated yet to include submission_url/note.
+    if (target.assignee.submission_url === undefined && target.assignee.note === undefined) {
+      let active = true;
+      void supabase.rpc('team_list_tasks', { p_team_id: teamId }).then(({ data }) => {
+        if (!active || !Array.isArray(data)) return;
+        const found = (data as Array<{ id?: number; tracking?: Record<string, { submission_url?: string; note?: string; updated_at?: string }> }>)
+          .find((row) => Number(row.id) === target.task.id);
+        const entry = found?.tracking?.[String(target.assignee.member_id)];
+        if (entry) setFallbackEntry(entry);
+      });
+      return () => { active = false; };
+    }
+  }, [itemKey, target?.focusReason, teamId, target]);
 
   const task = target?.task;
   const assignee = target?.assignee;
-  const href = assignee?.submission_url ? safeHref(assignee.submission_url) : null;
-  const hasSubmission = Boolean(href || assignee?.note);
+  const submissionUrl = assignee?.submission_url ?? fallbackEntry?.submission_url ?? '';
+  const submissionNote = assignee?.note ?? fallbackEntry?.note ?? '';
+  const submissionUpdatedAt = assignee?.updated_at ?? fallbackEntry?.updated_at ?? null;
+  const href = submissionUrl ? safeHref(submissionUrl) : null;
+  const hasSubmission = Boolean(href || submissionNote);
   const isApproved = assignee?.status === 'approved';
   const bonus = task?.bonus_points ?? 0;
   const deadline = task?.has_deadline ? task.deadline_date : null;
   const deadlineAt = parseDeadline(deadline);
-  const submittedAt = assignee?.updated_at ? new Date(assignee.updated_at) : null;
+  const submittedAt = submissionUpdatedAt ? new Date(submissionUpdatedAt) : null;
   const submittedLate = Boolean(deadlineAt && submittedAt && submittedAt.getTime() > deadlineAt.getTime());
 
   const runAction = async (action: 'approve' | 'revision' | 'revoke') => {
@@ -145,12 +168,12 @@ export function TeamTaskReviewModal({
             </StateChip>
           </div>
 
-          {assignee.updated_at && (
+          {submissionUpdatedAt && (
             <p className="text-xs text-[var(--text-muted)]">
               {t('آخر تحديث:', 'Last updated:')}{' '}
               {locale === 'ar'
-                ? formatDateTime(assignee.updated_at)
-                : date(assignee.updated_at, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                ? formatDateTime(submissionUpdatedAt)
+                : date(submissionUpdatedAt, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
             </p>
           )}
 
@@ -193,14 +216,14 @@ export function TeamTaskReviewModal({
             </a>
           )}
 
-          {assignee.note && (
+          {submissionNote && (
             <div className="rounded-xl border border-[var(--border)] p-3">
               <p className="mb-1 text-xs font-bold text-[var(--text-muted)]">
                 {assignee.status === 'revision'
                   ? t('آخر ملاحظة تعديل', 'Latest revision note')
                   : t('ملاحظة / تفاصيل تسليم العضو', 'Member submission note')}
               </p>
-              <p className="whitespace-pre-line leading-7">{assignee.note}</p>
+              <p className="whitespace-pre-line leading-7">{submissionNote}</p>
             </div>
           )}
 
