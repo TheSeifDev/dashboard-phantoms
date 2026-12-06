@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckSquare, Layers, List, Plus, Search, X } from 'lucide-react';
 import type { Task, TaskTrackingEntry } from '../../types/db';
-import { useTasks, useDeleteTask } from './api';
+import { useTasks, useDeleteTask, useNotifyTask } from './api';
 import { useMemberTeamDirectory, useMembers } from '../members/api';
 import { useAdminAccess } from '../admin/access/api';
 import { authorizedTeamEntries } from '../teams/access';
@@ -32,7 +32,10 @@ export default function TasksPage() {
   const accessQuery = useAdminAccess(userId);
   const teamDirectory = useMemberTeamDirectory();
   const deleteTask = useDeleteTask();
+  const notifyTask = useNotifyTask();
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [notifyingTaskId, setNotifyingTaskId] = useState<number | null>(null);
   const [view, setView] = useState<'cards' | 'table'>('cards');
   const [review, setReview] = useState<ReviewItem | null>(null);
   const [remove, setRemove] = useState<Task | null>(null);
@@ -91,6 +94,33 @@ export default function TasksPage() {
     catch (cause) { toast.error(handleSupabaseError(cause).message || 'معرفناش نمسح المهمة.'); }
   };
 
+  const handleNotifyTask = async (task: Task) => {
+    const memberIds = task.assigned_to === 'ALL'
+      ? members.map((member) => member.id)
+      : Array.isArray(task.assigned_to)
+        ? task.assigned_to.map(Number).filter((id) => Number.isInteger(id) && id > 0)
+        : Object.keys(task.tracking ?? {}).map(Number).filter((id) => Number.isInteger(id) && id > 0);
+    if (memberIds.length === 0) {
+      toast.warning(t('مفيش أعضاء مسندين للمهمة دي.', 'No members are assigned to this task.'));
+      return;
+    }
+    setNotifyingTaskId(task.id);
+    try {
+      const res = await notifyTask.mutateAsync({ task, memberIds });
+      const tgText = res.telegramBotEnabled
+        ? t(`تليجرام: ${number(res.telegramQueued)}`, `Telegram: ${number(res.telegramQueued)}`)
+        : t('بوت تليجرام مقفول', 'Telegram bot off');
+      const pushText = res.pushError
+        ? t('إشعار التطبيق فشل', 'Push failed')
+        : t(`إشعارات: ${number(res.pushSent)}`, `Push: ${number(res.pushSent)}`);
+      toast.success(`${t('تم الإرسال', 'Notification sent')} (${tgText} · ${pushText})`);
+    } catch (cause) {
+      toast.error(handleSupabaseError(cause).message || t('معرفناش نبعت الإشعار وتليجرام.', 'Could not send Telegram & notification.'));
+    } finally {
+      setNotifyingTaskId(null);
+    }
+  };
+
   return (
     <section className="grid grid-cols-1 gap-4" id="page-tasks" dir={dir}>
       <header className="grid gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] sm:flex sm:items-center sm:justify-between sm:p-6">
@@ -143,10 +173,17 @@ export default function TasksPage() {
         : tasksQuery.isError ? <ErrorState message={t('معرفناش نحمّل المهام والتكليفات.', 'Could not load tasks and assignments.')} onRetry={() => { void tasksQuery.refetch(); }} />
           : tasks.length === 0 ? <EmptyState title={t('مفيش مهام دلوقتي', 'No tasks yet')} description={t('اعمل أول تكليف للفريق عشان تتابع الإنجاز وتراجع التسليمات.', "Create the team's first assignment to track progress and review submissions.")} action={<Button onClick={() => setCreateOpen(true)} icon={<Plus size={17} />} fullOnMobile>{t('اعمل أول مهمة', 'Create the first task')}</Button>} />
             : filteredTasks.length === 0 ? <EmptyState title={t('مفيش نتائج مطابقة', 'No matching tasks')} description={t('جرّب كلمات بحث مختلفة أو غيّر التصفية عشان تلاقي المهمة.', 'Try another search or change the filters to find a task.')} action={<Button variant="secondary" onClick={clearFilters} icon={<X size={16} />} fullOnMobile>{t('مسح البحث والتصفية', 'Clear search and filters')}</Button>} />
-              : view === 'cards' ? <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">{filteredTasks.map(({ task }) => <TaskCard key={task.id} task={task} members={members} onReview={setReview} onDelete={setRemove} />)}</div>
-                : <TaskTable tasks={filteredTasks.map(({ task }) => task)} members={members} onReview={setReview} onDelete={setRemove} />}
+              : view === 'cards' ? <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">{filteredTasks.map(({ task }) => <TaskCard key={task.id} task={task} members={members} onReview={setReview} onEdit={setEditingTask} onNotify={(item) => void handleNotifyTask(item)} notifying={notifyingTaskId === task.id} onDelete={setRemove} />)}</div>
+                : <TaskTable tasks={filteredTasks.map(({ task }) => task)} members={members} onReview={setReview} onEdit={setEditingTask} onNotify={(item) => void handleNotifyTask(item)} notifyingTaskId={notifyingTaskId} onDelete={setRemove} />}
 
-      <TaskAssignmentModal isOpen={createOpen} members={members} membersLoading={membersQuery.isLoading || (managerTeams.length > 0 && teamDirectory.isLoading)} teamId={managerTeamId} onClose={() => setCreateOpen(false)} />
+      <TaskAssignmentModal
+        isOpen={createOpen || editingTask !== null}
+        members={members}
+        membersLoading={membersQuery.isLoading || (managerTeams.length > 0 && teamDirectory.isLoading)}
+        teamId={managerTeamId}
+        editingTask={editingTask}
+        onClose={() => { setCreateOpen(false); setEditingTask(null); }}
+      />
       <TaskReviewModal item={review} members={members} onClose={() => setReview(null)} />
       <TaskDeleteModal task={remove} isDeleting={deleteTask.isPending} onClose={() => setRemove(null)} onConfirm={() => void confirmDelete()} />
     </section>

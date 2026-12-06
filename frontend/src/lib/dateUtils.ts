@@ -8,11 +8,11 @@ import { ar } from 'date-fns/locale';
  */
 export function formatDate(dateString: string | null | undefined, formatStr = 'd MMMM yyyy'): string {
   if (!dateString) return '—';
-  
+
   try {
     const date = typeof dateString === 'string' ? parseISO(dateString) : new Date(dateString);
     if (!isValid(date)) return dateString;
-    
+
     return format(date, formatStr, { locale: ar });
   } catch {
     return dateString;
@@ -31,14 +31,14 @@ export function formatDateTime(dateString: string | null | undefined): string {
  */
 export function formatRelativeTime(dateString: string | null | undefined): string {
   if (!dateString) return '—';
-  
+
   try {
     const date = typeof dateString === 'string' ? parseISO(dateString) : new Date(dateString);
     if (!isValid(date)) return dateString;
-    
-    return formatDistance(date, new Date(), { 
-      locale: ar, 
-      addSuffix: true 
+
+    return formatDistance(date, new Date(), {
+      locale: ar,
+      addSuffix: true
     });
   } catch {
     return dateString;
@@ -154,4 +154,51 @@ export function formatDeadline(
   const datePart = format(deadline, `${weekday ? 'EEEE ' : ''}d MMMM${showYear ? ' yyyy' : ''}`, { locale: ar });
   const timePart = formatDeadlineTime(deadlineString);
   return timePart ? `${datePart}، ${timePart}` : datePart;
+}
+
+/** يحوّل تاريخ YYYY-MM-DD إلى نهاية ذلك اليوم بتوقيت القاهرة (23:59) بصيغة ISO بإزاحة القاهرة. */
+export function toCairoEndOfDayISO(dateStr: string): string {
+  const probe = new Date(`${dateStr}T12:00:00Z`);
+  if (Number.isNaN(probe.getTime())) return dateStr;
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Africa/Cairo',
+    timeZoneName: 'shortOffset',
+  }).formatToParts(probe);
+  const tz = parts.find((p) => p.type === 'timeZoneName')?.value ?? 'GMT+2';
+  const match = tz.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/);
+  const sign = match?.[1] ?? '+';
+  const hh = pad2(Number(match?.[2] ?? 2));
+  const mm = pad2(Number(match?.[3] ?? 0));
+  return `${dateStr}T23:59:00${sign}${hh}:${mm}`;
+}
+
+/** يستخرج YYYY-MM-DD بتوقيت القاهرة لتعبئة input[type=date] عند تعديل مهمة. */
+export function toCairoDateInput(deadlineString: string | null | undefined): string {
+  if (!deadlineString) return '';
+  if (DATE_ONLY.test(deadlineString)) return deadlineString;
+  const parsed = parseISO(deadlineString);
+  if (!isValid(parsed)) return '';
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(parsed);
+}
+
+/** يستخرج HH:mm بتوقيت القاهرة إن كان للموعد ساعة محددة (غير 23:59). */
+export function toCairoTimeInput(deadlineString: string | null | undefined): string {
+  if (!deadlineString || DATE_ONLY.test(deadlineString)) return '';
+  const parsed = parseISO(deadlineString);
+  if (!isValid(parsed)) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(parsed);
+  const hour = parts.find((p) => p.type === 'hour')?.value ?? '';
+  const minute = parts.find((p) => p.type === 'minute')?.value ?? '';
+  if (!hour || !minute || (hour === '23' && minute === '59')) return '';
+  return `${hour}:${minute}`;
 }

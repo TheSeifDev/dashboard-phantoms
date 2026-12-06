@@ -529,6 +529,9 @@ export interface Database {
       team_list_roster: { Args: { p_team_id: string; p_feature: TeamPermission }; Returns: unknown };
       team_list_tasks: { Args: { p_team_id: string }; Returns: unknown };
       team_create_task: { Args: { p_team_id: string; p_title: string; p_description: string | null; p_assigned_to: unknown; p_has_deadline: boolean; p_deadline_date: string | null; p_bonus_points: number }; Returns: number };
+      team_update_task: { Args: { p_team_id: string; p_task_id: number; p_title: string; p_description: string | null; p_assigned_to: unknown; p_has_deadline: boolean; p_deadline_date: string | null; p_bonus_points: number }; Returns: boolean };
+      team_notify_task: { Args: { p_team_id: string; p_task_id: number; p_message?: string | null }; Returns: { queued: number; bot_enabled: boolean } };
+      admin_notify_task: { Args: { p_task_id: number; p_message?: string | null }; Returns: { queued: number; bot_enabled: boolean } };
       team_delete_task: { Args: { p_team_id: string; p_task_id: number }; Returns: boolean };
       team_review_task: { Args: { p_team_id: string; p_task_id: number; p_member_id: number; p_action: string; p_reason: string | null }; Returns: unknown };
       get_team_task_contributions: { Args: { p_team_id: string; p_year: number; p_member_id?: number | null }; Returns: unknown };

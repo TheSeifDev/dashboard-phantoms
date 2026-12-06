@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase/client';
 import { toAppError } from '../../../lib/supabase/errors';
+import { toCairoEndOfDayISO } from '../../../lib/dateUtils';
+import { sendTaskPushNotification, sendTaskTelegramAndPush } from '../../tasks/taskNotifications';
 import { useAuthStore } from '../../../store/auth';
 import type { TeamConsole, TeamGoal, TeamGoalStatus, TeamPlan } from '../../../types/db';
 
@@ -108,15 +110,16 @@ export function useSaveTeamPlan(teamId: string) {
 export function useCreateTeamTask(teamId: string) {
   const invalidate = useInvalidateConsole(teamId);
   return useMutation({
-    mutationFn: (input: {
+    mutationFn: async (input: {
       title: string;
       description: string | null;
       assignedTo: string[] | 'ALL';
       deadlineDate: string | null;
       bonusPoints: number;
+      pushMemberIds?: number[];
     }) => {
-      const deadline = input.deadlineDate ? `${input.deadlineDate}T23:59:59.999Z` : null;
-      return unwrapRpc<number>(supabase.rpc('team_create_task', {
+      const deadline = input.deadlineDate ? toCairoEndOfDayISO(input.deadlineDate) : null;
+      const taskId = await unwrapRpc<number>(supabase.rpc('team_create_task', {
         p_team_id: teamId,
         p_title: input.title,
         p_description: input.description,
@@ -125,8 +128,67 @@ export function useCreateTeamTask(teamId: string) {
         p_deadline_date: deadline,
         p_bonus_points: input.bonusPoints,
       }), 'معرفناش نضيف مهمة الفريق.');
+      if (input.pushMemberIds && input.pushMemberIds.length > 0) {
+        void sendTaskPushNotification({
+          title: input.title,
+          description: input.description,
+          deadlineDate: deadline,
+          memberIds: input.pushMemberIds,
+          teamId,
+          prefix: 'مهمة جديدة',
+        }).catch(() => {});
+      }
+      return taskId;
     },
     onSuccess: invalidate,
+  });
+}
+
+export function useUpdateTeamTask(teamId: string) {
+  const invalidate = useInvalidateConsole(teamId);
+  return useMutation({
+    mutationFn: (input: {
+      taskId: number;
+      title: string;
+      description: string | null;
+      assignedTo: string[] | 'ALL';
+      deadlineDate: string | null;
+      bonusPoints: number;
+    }) => {
+      const deadline = input.deadlineDate ? toCairoEndOfDayISO(input.deadlineDate) : null;
+      return unwrapRpc<boolean>(supabase.rpc('team_update_task', {
+        p_team_id: teamId,
+        p_task_id: input.taskId,
+        p_title: input.title,
+        p_description: input.description,
+        p_assigned_to: input.assignedTo,
+        p_has_deadline: deadline !== null,
+        p_deadline_date: deadline,
+        p_bonus_points: input.bonusPoints,
+      }), 'معرفناش نعدل مهمة الفريق.');
+    },
+    onSuccess: invalidate,
+  });
+}
+
+export function useNotifyTeamTask(teamId: string) {
+  return useMutation({
+    mutationFn: (input: {
+      taskId: number;
+      title: string;
+      description: string | null;
+      deadlineDate: string | null;
+      memberIds: number[];
+      message?: string | null;
+    }) => sendTaskTelegramAndPush({
+      taskId: input.taskId,
+      teamId,
+      title: input.title,
+      description: input.description,
+      deadlineDate: input.deadlineDate,
+      memberIds: input.memberIds,
+      message: input.message,
+    }),
   });
 }
 

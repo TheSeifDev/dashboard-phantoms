@@ -2,7 +2,7 @@ import { supabase } from '../supabase/client';
 import { sendPushNotificationWithClient } from './push-dispatch';
 import { getConfiguredVapidPublicKey } from './vapid';
 
-export function sendPushNotification(title: string, body: string, memberIds: number[], url: string = '/') {
+export function sendPushNotification(title: string, body: string, memberIds: number[], url: string = '/', teamId?: string | null) {
   return sendPushNotificationWithClient(
     supabase,
     getConfiguredVapidPublicKey(),
@@ -10,5 +10,6 @@ export function sendPushNotification(title: string, body: string, memberIds: num
     body,
     memberIds,
     url,
+    teamId,
   );
 }

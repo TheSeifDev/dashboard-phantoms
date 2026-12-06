@@ -9,6 +9,7 @@ export async function sendPushNotificationWithClient(
   body: string,
   memberIds: number[],
   url: string = '/',
+  teamId?: string | null,
 ) {
   if (!isVapidPublicKeyReady(vapidPublicKey)) return null;
 
@@ -23,6 +24,7 @@ export async function sendPushNotificationWithClient(
       memberIds,
       url,
       icon: '/branding/phantoms-mark-192.png',
+      ...(teamId ? { teamId } : {}),
     },
   });
 

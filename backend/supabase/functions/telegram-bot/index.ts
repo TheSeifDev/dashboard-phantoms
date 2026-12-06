@@ -45,6 +45,31 @@ const cairoTime = (value: unknown) => {
   }).format(date);
 };
 
+const cairoDeadline = (value: unknown) => {
+  if (!value) return '—';
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [y, m, d] = raw.split('-').map(Number);
+    const dateOnly = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    return new Intl.DateTimeFormat('ar-EG', {
+      timeZone: 'Africa/Cairo', dateStyle: 'medium',
+    }).format(dateOnly);
+  }
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(date);
+  const hour = parts.find((p) => p.type === 'hour')?.value;
+  const minute = parts.find((p) => p.type === 'minute')?.value;
+  if (hour === '23' && minute === '59') {
+    return new Intl.DateTimeFormat('ar-EG', {
+      timeZone: 'Africa/Cairo', dateStyle: 'medium',
+    }).format(date);
+  }
+  return cairoTime(date);
+};
+
 type BotConfig = {
   enabled: boolean;
   token: string | null;
@@ -229,7 +254,7 @@ async function renderTasks(ctx: Context) {
   const buttons: Json[][] = [];
   rows.forEach((task, index) => {
     lines.push('', `${index + 1}. ${esc(task.title)}`);
-    if (task.deadline) lines.push(`   الموعد: ${esc(task.deadline)}`);
+    if (task.deadline) lines.push(`   الموعد: ${esc(cairoDeadline(task.deadline))}`);
     lines.push(`   الحالة: ${esc(task.status)}`);
     if (index < 5) buttons.push([{ text: `أنهيت: ${String(task.title).slice(0, 22)}`, callback_data: `done:${task.id}` }]);
   });

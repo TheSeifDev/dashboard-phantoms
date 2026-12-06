@@ -12,6 +12,7 @@ import { getDeviceToken, useAuthStore } from '../../store/auth';
 import { isPositiveId, safeHref } from '../../lib/validators';
 import { EVAL_CARRIER_PREFIX } from '../evaluations/api';
 import { sendPushNotification } from '../../lib/api/push';
+import { sendTaskTelegramAndPush } from './taskNotifications';
 
 /** الحالات المسموحة من بوابة الأعضاء — approved لا تمر من هنا أبداً */
 const MEMBER_WRITABLE_STATUSES: TaskStatus[] = ['pending', 'in_progress', 'under_review', 'revision_requested'];
@@ -114,6 +115,75 @@ export const useCreateTask = () => {
       qc.invalidateQueries({ queryKey: ['tasks'] }),
       qc.invalidateQueries({ queryKey: ['member-tasks'] }),
     ]),
+  });
+};
+
+export const useUpdateTask = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      task: Task;
+      title: string;
+      description: string | null;
+      has_deadline: boolean;
+      deadline_date: string | null;
+      assigned_to: string[] | 'ALL';
+      tracking: Record<string, TaskTrackingEntry>;
+      bonus_points: number;
+    }): Promise<void> => {
+      if (input.task.team_id) {
+        const deadline = input.has_deadline && input.deadline_date
+          ? (/^\d{4}-\d{2}-\d{2}$/.test(input.deadline_date)
+            ? `${input.deadline_date}T23:59:00+02:00`
+            : input.deadline_date)
+          : null;
+        const { error } = await supabase.rpc('team_update_task', {
+          p_team_id: input.task.team_id,
+          p_task_id: input.task.id,
+          p_title: input.title,
+          p_description: input.description,
+          p_assigned_to: input.assigned_to,
+          p_has_deadline: input.has_deadline && deadline !== null,
+          p_deadline_date: deadline,
+          p_bonus_points: input.bonus_points,
+        });
+        if (error) throw toAppError(error, 'معرفناش نعدّل المهمة.');
+        return;
+      }
+
+      const { error } = await supabase
+        .from(TABLES.tasks)
+        .update({
+          title: input.title,
+          description: input.description,
+          has_deadline: input.has_deadline,
+          deadline_date: input.deadline_date,
+          assigned_to: input.assigned_to,
+          tracking: input.tracking,
+          bonus_points: input.bonus_points,
+        })
+        .eq('id', input.task.id);
+      if (error) throw toAppError(error, 'معرفناش نعدّل المهمة.');
+    },
+    onSettled: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['tasks'] }),
+      qc.invalidateQueries({ queryKey: ['member-tasks'] }),
+    ]),
+  });
+};
+
+export const useNotifyTask = () => {
+  return useMutation({
+    mutationFn: (input: { task: Task; memberIds: number[]; message?: string | null }) =>
+      sendTaskTelegramAndPush({
+        taskId: input.task.id,
+        teamId: input.task.team_id ?? null,
+        title: input.task.title,
+        description: input.task.description,
+        deadlineDate: input.task.has_deadline ? input.task.deadline_date : null,
+        memberIds: input.memberIds,
+        message: input.message,
+      }),
   });
 };
 

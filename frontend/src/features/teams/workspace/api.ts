@@ -1,4 +1,5 @@
 import { supabase } from '../../../lib/supabase/client';
+import { toCairoEndOfDayISO } from '../../../lib/dateUtils';
 import { toAppError } from '../../../lib/supabase/errors';
 import type {
   AnnouncementPriority,
@@ -299,7 +300,7 @@ export function createWorkspaceTask(input: {
   assignedTo: string[] | 'ALL';
   bonusPoints: number;
 }) {
-  const deadline = input.deadlineDate ? `${input.deadlineDate}T23:59:59.999Z` : null;
+  const deadline = input.deadlineDate ? toCairoEndOfDayISO(input.deadlineDate) : null;
   return mutationResult(
     supabase.rpc('team_create_task', {
       p_team_id: input.teamId,

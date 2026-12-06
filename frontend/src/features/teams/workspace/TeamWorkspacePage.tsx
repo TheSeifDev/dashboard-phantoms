@@ -28,6 +28,7 @@ import { ErrorState } from '../../../components/ui/ErrorState';
 import { PageHeader } from '../../../components/ui/PageHeader';
 import { CardSkeletons } from '../../../components/ui/Skeleton';
 import { LanguageToggle } from '../../../i18n/LanguageToggle';
+import { toISODate } from '../../../lib/dateUtils';
 import { useLocale } from '../../../i18n/useLocale';
 import { toAppError } from '../../../lib/supabase/errors';
 import { supabase } from '../../../lib/supabase/client';
@@ -362,7 +363,7 @@ function TeamTasksSection({ userId, teamId }: { userId: string; teamId: string }
       toast.warning(t('اكتب عنوانًا من 3 أحرف، واختر عضوًا نشطًا واحدًا على الأقل، وحدد بونصًا صحيحًا من 0 إلى 50.', 'Enter a title of at least 3 characters, select at least one active member, and choose a whole bonus from 0 to 50.'));
       return;
     }
-    if (deadline && deadline < new Date().toISOString().slice(0, 10)) {
+    if (deadline && deadline < toISODate(new Date())) {
       toast.warning(t('اختار النهارده أو تاريخًا لاحقًا للموعد النهائي.', 'Choose today or a future deadline.'));
       return;
     }

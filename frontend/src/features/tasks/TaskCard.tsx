@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Eye, Loader2, RotateCcw, Trash2, Users } from 'lucide-react';
+import { CheckCircle2, Eye, Loader2, Pencil, RotateCcw, Send, Trash2, Users } from 'lucide-react';
 import type { Member, Task, TaskStatus, TaskTrackingEntry } from '../../types/db';
 import { toast } from '../../store/toast';
 import { handleSupabaseError } from '../../lib/errorHandler';
@@ -12,7 +12,23 @@ type ReviewItem = { task: Task; memberId: number; entry: TaskTrackingEntry };
 /** ترتيب العرض: ما يحتاج تدخل الإدارة أولاً */
 const STATUS_ORDER: Record<TaskStatus, number> = { under_review: 0, revision_requested: 1, in_progress: 2, pending: 3, approved: 4 };
 
-export function TaskCard({ task, members, onReview, onDelete }: { task: Task; members: Member[]; onReview: (item: ReviewItem) => void; onDelete: (task: Task) => void }) {
+export function TaskCard({
+  task,
+  members,
+  onReview,
+  onEdit,
+  onNotify,
+  notifying = false,
+  onDelete,
+}: {
+  task: Task;
+  members: Member[];
+  onReview: (item: ReviewItem) => void;
+  onEdit: (task: Task) => void;
+  onNotify: (task: Task) => void;
+  notifying?: boolean;
+  onDelete: (task: Task) => void;
+}) {
   const { t, number, date, locale } = useLocale();
   const updateStatus = useUpdateTaskStatus();
   const [busyMember, setBusyMember] = useState<number | null>(null);
@@ -49,15 +65,36 @@ export function TaskCard({ task, members, onReview, onDelete }: { task: Task; me
       <header className="grid gap-2.5">
         <div className="flex items-start justify-between gap-3">
           <h3 className="min-w-0 break-words text-base font-black leading-7">{task.title}</h3>
-          <button
-            type="button"
-            className="grid size-10 min-h-0 min-w-0 shrink-0 place-items-center rounded-lg border border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] dark:hover:border-[var(--danger-border)] dark:hover:bg-[var(--danger-soft)]"
-            aria-label={t(`امسح مهمة ${task.title}`, `Delete task ${task.title}`)}
-            title={t('امسح المهمة', 'Delete task')}
-            onClick={() => onDelete(task)}
-          >
-            <Trash2 size={17} aria-hidden="true" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              className="grid size-10 min-h-0 min-w-0 shrink-0 place-items-center rounded-lg border border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--border)] hover:bg-[var(--surface-2)] hover:text-[var(--link)] disabled:opacity-60"
+              aria-label={t(`إرسال إشعار وتليجرام لمهمة ${task.title}`, `Send Telegram and notification for ${task.title}`)}
+              title={t('إرسال إشعار وتليجرام', 'Send notification & Telegram')}
+              disabled={notifying}
+              onClick={() => onNotify(task)}
+            >
+              {notifying ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Send size={17} aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
+              className="grid size-10 min-h-0 min-w-0 shrink-0 place-items-center rounded-lg border border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--border)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]"
+              aria-label={t(`تعديل مهمة ${task.title}`, `Edit task ${task.title}`)}
+              title={t('تعديل المهمة', 'Edit task')}
+              onClick={() => onEdit(task)}
+            >
+              <Pencil size={17} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="grid size-10 min-h-0 min-w-0 shrink-0 place-items-center rounded-lg border border-transparent text-[var(--text-muted)] transition-colors hover:border-[var(--danger-border)] hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] dark:hover:border-[var(--danger-border)] dark:hover:bg-[var(--danger-soft)]"
+              aria-label={t(`امسح مهمة ${task.title}`, `Delete task ${task.title}`)}
+              title={t('امسح المهمة', 'Delete task')}
+              onClick={() => onDelete(task)}
+            >
+              <Trash2 size={17} aria-hidden="true" />
+            </button>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <DeadlineChip task={task} summary={summary} />

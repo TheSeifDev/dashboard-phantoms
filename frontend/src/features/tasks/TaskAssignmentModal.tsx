@@ -1,13 +1,13 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { AlertCircle, CheckSquare, Layers, Search, ShieldCheck, Star, UserCheck, Users, X } from 'lucide-react';
-import type { Member, TaskInsert, TaskTrackingEntry } from '../../types/db';
+import type { Member, Task, TaskInsert, TaskTrackingEntry } from '../../types/db';
 import { Modal } from '../../components/ui/Modal';
 import { Button } from '../../components/ui/Button';
 import { toast } from '../../store/toast';
 import { handleSupabaseError } from '../../lib/errorHandler';
-import { addDaysISO, combineLocalDateTime, daysRemaining, formatDeadline, hoursRemaining } from '../../lib/dateUtils';
+import { addDaysISO, combineLocalDateTime, daysRemaining, formatDeadline, hoursRemaining, toCairoDateInput, toCairoEndOfDayISO, toCairoTimeInput } from '../../lib/dateUtils';
 import { AR, arCount, arDaysPhrase, arDurationPhrase, formatSigned, normalizeArabic } from '../../lib/arabic';
-import { useCreateTask, useTaskAudienceGroups } from './api';
+import { useCreateTask, useTaskAudienceGroups, useUpdateTask } from './api';
 import { POINTS_PER_STAR, STAR_MAX, audienceCount, resolveAudienceIds, starsLabel, starsToBonusPoints, type TaskAssignMode } from './taskAudience';
 
 import { useLocale } from '../../i18n/useLocale';
@@ -44,9 +44,9 @@ function initialsOf(name: string, locale: 'ar' | 'en'): string {
   return (parts[0]?.[0] ?? (locale === 'ar' ? '؟' : '?')) + (parts[1]?.[0] ?? '');
 }
 
-/** القيمة المخزنة: تاريخ فقط (= نهاية اليوم) أو تاريخ + ساعة بإزاحة المنطقة */
+/** القيمة المخزنة: نهاية اليوم بتوقيت القاهرة أو تاريخ + ساعة بإزاحة المنطقة */
 function deadlineValue(date: string, time: string): string {
-  return time ? combineLocalDateTime(date, time) : date;
+  return time ? combineLocalDateTime(date, time) : toCairoEndOfDayISO(date);
 }
 
 function deadlineHint(dateValue: string, time: string, locale: 'ar' | 'en', t: (arabic: string, english: string) => string, formatDate: (value: string) => string, number: (value: number) => string): string {
@@ -67,6 +67,7 @@ export function TaskAssignmentModal({
   members,
   membersLoading = false,
   teamId = null,
+  editingTask = null,
   onClose,
 }: {
   isOpen: boolean;
@@ -74,10 +75,14 @@ export function TaskAssignmentModal({
   membersLoading?: boolean;
   /** Head/Monitor seats create tasks for their own team only. */
   teamId?: string | null;
+  editingTask?: Task | null;
   onClose: () => void;
 }) {
   const { t, number, date, locale } = useLocale();
   const create = useCreateTask();
+  const update = useUpdateTask();
+  const isEditing = Boolean(editingTask);
+  const isSaving = create.isPending || update.isPending;
   const groups = useTaskAudienceGroups(isOpen);
   const formId = useId();
   const ids = {
@@ -105,10 +110,27 @@ export function TaskAssignmentModal({
   const [attempted, setAttempted] = useState(false);
   const [serverError, setServerError] = useState('');
 
-  // فتح جديد = رسائل نظيفة (المسودة نفسها تبقى حتى لا يضيع ما كُتب بإغلاق عرضي)
+  // فتح جديد = رسائل نظيفة أو تعبئة بيانات المهمة عند التعديل
   useEffect(() => {
-    if (isOpen) { setAttempted(false); setServerError(''); }
-  }, [isOpen]);
+    if (!isOpen) return;
+    setAttempted(false);
+    setServerError('');
+    if (editingTask) {
+      setTitle(editingTask.title);
+      setDescription(editingTask.description ?? '');
+      setDeadline(editingTask.has_deadline ? toCairoDateInput(editingTask.deadline_date) : '');
+      setDeadlineTime(editingTask.has_deadline ? toCairoTimeInput(editingTask.deadline_date) : '');
+      setStars(Math.min(STAR_MAX, Math.max(0, Math.round((editingTask.bonus_points ?? 0) / POINTS_PER_STAR))));
+      if (editingTask.assigned_to === 'ALL') {
+        setMode('all');
+        setSelected([]);
+      } else {
+        setMode('specific');
+        setSelected(Array.isArray(editingTask.assigned_to) ? editingTask.assigned_to.map(String) : []);
+      }
+      setQuery('');
+    }
+  }, [isOpen, editingTask]);
 
   // أعضاء حُذفوا من الفريق لا يبقون مختارين
   const memberIds = useMemo(() => new Set(members.map((member) => String(member.id))), [members]);
@@ -135,8 +157,12 @@ export function TaskAssignmentModal({
     const cleanTitle = title.trim();
     if (!cleanTitle) errors.title = t('اكتب عنوان واضح للمهمة.', 'Enter a clear task title.');
     else if (cleanTitle.length < TITLE_MIN) errors.title = t(`العنوان قصير قوي — ${TITLE_MIN} حروف على الأقل.`, `The title is too short — at least ${TITLE_MIN} characters are required.`);
-    if (deadline && deadline < today) errors.deadline = t('مينفعش تختار تاريخ فات — اختار النهارده أو تاريخ بعد كده.', 'Choose today or a future date. Past dates are not allowed.');
-    else if (deadline && deadlineTime && (hoursRemaining(deadlineValue(deadline, deadlineTime)) ?? 1) <= 0) errors.deadline = t('الساعة دي عدّت — اختار وقت بعد كده النهارده أو يوم تاني.', 'That time has passed — choose a later time today or another day.');
+    const originalDate = editingTask?.has_deadline ? toCairoDateInput(editingTask.deadline_date) : '';
+    if (deadline && deadline < today && (!isEditing || deadline !== originalDate)) {
+      errors.deadline = t('مينفعش تختار تاريخ فات — اختار النهارده أو تاريخ بعد كده.', 'Choose today or a future date. Past dates are not allowed.');
+    } else if (deadline && deadlineTime && (hoursRemaining(deadlineValue(deadline, deadlineTime)) ?? 1) <= 0 && (!isEditing || deadline !== originalDate)) {
+      errors.deadline = t('الساعة دي عدّت — اختار وقت بعد كده النهارده أو يوم تاني.', 'That time has passed — choose a later time today or another day.');
+    }
     if (!membersLoading && members.length === 0) errors.assignees = t('مفيش أعضاء في الفريق لسه — ضيف أعضاء من صفحة الأعضاء الأول.', 'There are no team members yet — add members from the Members page first.');
     else if (mode === 'specific' && selectedValid.length === 0) errors.assignees = t('اختار عضو واحد على الأقل، أو ادّي المهمة لكل الفريق.', 'Select at least one member or assign the task to the whole team.');
     else if ((mode === 'leads' || mode === 'heads') && groupsUnavailable) errors.assignees = t('معرفناش نحمّل المجموعة دي — اقفل النافذة وجرّب تاني.', 'Could not load this audience group — close and try again.');
@@ -179,7 +205,7 @@ export function TaskAssignmentModal({
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (create.isPending) return;
+    if (isSaving) return;
     setAttempted(true);
     setServerError('');
     const found = validate();
@@ -192,9 +218,35 @@ export function TaskAssignmentModal({
     const cleanTitle = title.trim();
     const bonus = starsToBonusPoints(stars);
     const now = new Date().toISOString();
+    const existingTracking = editingTask?.tracking ?? {};
     const tracking: Record<string, TaskTrackingEntry> = Object.fromEntries(
-      (audience === 'ALL' ? members.map((member) => String(member.id)) : audience).map((id) => [id, { status: 'pending', updated_at: now, note: '', submission_url: '' }]),
+      (audience === 'ALL' ? members.map((member) => String(member.id)) : audience).map((id) => [
+        id,
+        existingTracking[id] ?? { status: 'pending', updated_at: now, note: '', submission_url: '' },
+      ]),
     );
+
+    if (editingTask) {
+      try {
+        await update.mutateAsync({
+          task: editingTask,
+          title: cleanTitle,
+          description: description.trim() || null,
+          has_deadline: Boolean(deadline),
+          deadline_date: deadline ? deadlineValue(deadline, deadlineTime) : null,
+          assigned_to: audience,
+          tracking,
+          bonus_points: bonus,
+        });
+        toast.success(t(`اتعدّلت «${cleanTitle}» بنجاح.`, `“${cleanTitle}” was updated.`));
+        resetForm();
+        onClose();
+      } catch (cause) {
+        setServerError(handleSupabaseError(cause).message || t('معرفناش نعدّل المهمة، ومفيش حاجة اتحفظت. جرّب تاني.', 'Could not update the task; nothing was saved. Try again.'));
+      }
+      return;
+    }
+
     const payload: TaskInsert = {
       team_id: teamId ?? null,
       title: cleanTitle,
@@ -236,8 +288,8 @@ export function TaskAssignmentModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={t("تكليف مهمة جديدة", "Assign a new task")}
-      subtitle={t("حدّد المهمة وموعدها واختار مين هينفذها.", "Set the task and deadline, then choose who will complete it.")}
+      title={isEditing ? t('تعديل المهمة', 'Edit task') : t("تكليف مهمة جديدة", "Assign a new task")}
+      subtitle={isEditing ? t('عدّل تفاصيل المهمة أو موعدها أو الأعضاء المسند لهم.', 'Update the task details, deadline, or assignees.') : t("حدّد المهمة وموعدها واختار مين هينفذها.", "Set the task and deadline, then choose who will complete it.")}
       icon={<CheckSquare size={20} />}
       maxWidth="xl"
       footer={
@@ -245,7 +297,9 @@ export function TaskAssignmentModal({
           <p className={`text-xs font-bold leading-5 ${!membersLoading && assigneeCount === 0 ? 'text-[var(--danger)]' : 'text-[var(--text-muted)]'}`} aria-live="polite">{summary}</p>
           <div className="grid grid-cols-[auto_1fr] gap-2 sm:flex sm:shrink-0">
             <Button type="button" variant="secondary" onClick={onClose}>{t("إلغاء", "Cancel")}</Button>
-            <Button type="submit" form={formId} isLoading={create.isPending} loadingText={t("بنعمل...", "Creating...")} disabled={membersLoading}>{t("اعمل المهمة", "Create task")}</Button>
+            <Button type="submit" form={formId} isLoading={isSaving} loadingText={isEditing ? t("بنحفظ...", "Saving...") : t("بنعمل...", "Creating...")} disabled={membersLoading}>
+              {isEditing ? t("حفظ التعديلات", "Save changes") : t("اعمل المهمة", "Create task")}
+            </Button>
           </div>
         </div>
       }

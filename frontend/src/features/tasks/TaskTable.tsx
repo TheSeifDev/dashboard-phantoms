@@ -1,11 +1,27 @@
-import { Eye, RotateCcw, Trash2 } from 'lucide-react';
+import { Eye, Loader2, Pencil, RotateCcw, Send, Trash2 } from 'lucide-react';
 import type { Member, Task, TaskTrackingEntry } from '../../types/db';
 import { BonusChip, DeadlineChip, STATUS_META, TaskProgress, summarizeTask, taskBonus } from './taskMeta';
 
 import { useLocale } from '../../i18n/useLocale';
 type ReviewItem = { task: Task; memberId: number; entry: TaskTrackingEntry };
 
-export function TaskTable({ tasks, members, onReview, onDelete }: { tasks: Task[]; members: Member[]; onReview: (item: ReviewItem) => void; onDelete: (task: Task) => void }) {
+export function TaskTable({
+  tasks,
+  members,
+  onReview,
+  onEdit,
+  onNotify,
+  notifyingTaskId = null,
+  onDelete,
+}: {
+  tasks: Task[];
+  members: Member[];
+  onReview: (item: ReviewItem) => void;
+  onEdit: (task: Task) => void;
+  onNotify: (task: Task) => void;
+  notifyingTaskId?: number | null;
+  onDelete: (task: Task) => void;
+}) {
   const { t, number } = useLocale();
   return (
     <div className="overflow-x-clip rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
@@ -59,6 +75,25 @@ export function TaskTable({ tasks, members, onReview, onDelete }: { tasks: Task[
                         </ul>
                       </div>
                     )}
+                    <button
+                      type="button"
+                      className="grid size-11 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--link)] transition-colors hover:bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)] disabled:opacity-60"
+                      aria-label={t(`إرسال إشعار وتليجرام لمهمة ${task.title}`, `Send Telegram and notification for ${task.title}`)}
+                      title={t('إرسال إشعار وتليجرام', 'Send notification & Telegram')}
+                      disabled={notifyingTaskId === task.id}
+                      onClick={() => onNotify(task)}
+                    >
+                      {notifyingTaskId === task.id ? <Loader2 size={17} className="animate-spin" aria-hidden="true" /> : <Send size={17} aria-hidden="true" />}
+                    </button>
+                    <button
+                      type="button"
+                      className="grid size-11 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--text)] transition-colors hover:bg-[var(--surface-2)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+                      aria-label={t(`تعديل مهمة ${task.title}`, `Edit task ${task.title}`)}
+                      title={t('تعديل المهمة', 'Edit task')}
+                      onClick={() => onEdit(task)}
+                    >
+                      <Pencil size={17} aria-hidden="true" />
+                    </button>
                     <button type="button" className="grid size-11 shrink-0 place-items-center rounded-lg border border-[var(--border)] text-[var(--danger)] transition-colors hover:bg-[var(--danger-soft)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)] dark:hover:bg-[var(--danger-soft)]" aria-label={t(`امسح مهمة ${task.title}`, `Delete task ${task.title}`)} onClick={() => onDelete(task)}>
                       <Trash2 size={17} aria-hidden="true" />
                     </button>
