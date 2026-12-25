@@ -23,6 +23,35 @@ async function signIn(page: Page, role: Role) {
 const teamPath = (id = data.teams.software) => `/team/${id}/tasks`;
 const memberTask = (name: 'direct' | 'revision') => `/member/tasks/${data.assignments[name]}`;
 
+test('owner team profile and ledger edits retain authorization boundaries', async ({ page }) => {
+  await signIn(page, 'owner');
+  await page.goto(`/admin/teams/${data.teams.software}`);
+  await page.getByText('Update team details', { exact:true }).click();
+  await page.getByLabel('Action').selectOption('team-profile');
+  const profile = page.locator('form').filter({has:page.getByRole('button',{name:'Update team profile'})});
+  await profile.getByLabel('Tagline').fill('Disposable team profile');
+  await profile.getByRole('button',{name:'Update team profile'}).click();
+  await expect(profile.getByRole('status')).toHaveText('Saved successfully.');
+  const post = (section:string, command:string, values:object, teamId?:string) => page.request.post('/api/product/commands',{
+    headers:{Origin:origin},data:{kind:'admin',section,command,values,teamId}});
+  expect((await post('ledger','expense',{title:'Fixture expense',amount:'12.50',occurred_on:'2026-12-25',note:''})).status()).toBe(200);
+  await page.goto('/admin/ledger');
+  await page.getByText('Record expense', { exact:true }).click();
+  await page.getByLabel('Action').selectOption('expense-edit');
+  const expense = page.getByLabel('Expense', { exact:true });
+  const expenseId = await expense.locator('option').filter({hasText:'Fixture expense'}).getAttribute('value');
+  expect(expenseId).toBeTruthy();
+  await expense.selectOption(expenseId!);
+  await page.getByLabel('Amount').fill('13.50');
+  await page.getByRole('button',{name:'Edit expense'}).click();
+  await expect(page.getByRole('status')).toHaveText('Saved successfully.');
+  await signIn(page, 'head');
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',teamId:data.teams.software,section:'team-detail',command:'team-profile',
+    values:{tagline:'Unauthorized',accent:'primary',focus:''}}});
+  expect(denied.status()).toBe(403);
+});
+
 test('task editing is scoped, versioned and replay safe', async ({ page }) => {
   await signIn(page, 'head');
   await page.goto(`/team/${data.teams.software}/tasks/${data.assignments.direct}`);

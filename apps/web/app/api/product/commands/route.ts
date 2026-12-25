@@ -131,6 +131,8 @@ export async function POST(request: Request) {
       }
       case 'team-create': name = 'owner_create_team'; args = {p_name:v.name,p_slug:v.slug}; break;
       case 'team-update': name = 'owner_update_team_details'; args = {p_team_id:input.teamId,p_name:v.name,p_slug:v.slug}; break;
+      case 'team-profile': name = 'owner_team_profile_set'; args = {p_team_id:input.teamId,p_tagline:v.tagline ?? '',
+        p_accent:v.accent,p_focus_areas:String(v.focus ?? '').split(',').map(x => x.trim()).filter(Boolean)}; break;
       case 'team-seat': {
         const keys = teamPermissionKeys;
         const selected = String(v.permissions).split(',').map(s => s.trim()).filter(Boolean);
@@ -188,7 +190,15 @@ export async function POST(request: Request) {
           rank:v.rank,rating_delta:v.rating_delta,...(command.id === 'icpc-admin-result' ? {user_id:v.user} : {})}}; break;
       case 'project': name = 'web_create_project'; args = { p_name: v.name, p_slug: v.slug, p_owner_member_id: v.owner, p_lead_member_id: v.lead }; break;
       case 'expense': name = 'admin_ledger_save_entry'; args = {p_payload:{...v,kind:'expense'}}; break;
+      case 'expense-edit': {
+        const ledger = await rpc('admin_ledger_overview',{p_unit:null},token) as {entries?:Array<{id:number;kind:string}>};
+        if (!ledger.entries?.some(e => e.id === v.expenseId && e.kind === 'expense')) throw new GatewayError(403);
+        name = 'admin_ledger_save_entry'; args = {p_payload:{id:v.expenseId,kind:'expense',title:v.title,
+          amount:v.amount,occurred_on:v.occurred_on,note:v.note,category:v.category}}; break;
+      }
       case 'due': name = 'admin_ledger_save_due'; args = {p_payload:{member_id:v.member,label:v.label,amount:v.amount,due_on:v.due_on}}; break;
+      case 'due-edit': name = 'admin_ledger_save_due'; args = {p_payload:{id:v.dueId,member_id:v.member,
+        label:v.label,amount:v.amount,due_on:v.due_on}}; break;
       case 'payment-decision': {
         const ledger = await productPage(workspace.kind,'ledger',workspace.teamId);
         if (!ledger.choices.payment?.some(p => p.value === String(v.payment))) throw new GatewayError(403);

@@ -127,6 +127,9 @@ export async function productTeam(id: string) {
   const team = teams.find(t => t.team_id === id);
   if (!team) throw new GatewayError(404);
   const panels = [panel('Team', [team], {title:['name'],meta:['slug']})];
+  const profile = owner ? object(await rpc('team_profile_get',{p_team_id:id},token)) : {};
+  if (owner) panels.push(panel('Team profile',[{...profile,focus:Array.isArray(profile.focus_areas) ? profile.focus_areas.join(', ') : ''}],
+    {title:['tagline'],meta:['accent']}));
   if (owner) panels.push(panel('Leadership', team.assignments, {title:['email'],meta:['role'],date:'created_at'}));
   if (team.is_active || !owner) {
     const roster = await rpc('owner_list_team_members', {p_team_id:id}, token);
@@ -138,7 +141,9 @@ export async function productTeam(id: string) {
   }
   const candidates = owner ? rows(await rpc('owner_list_team_admin_candidates', {}, token)) : [];
   const members = owner && team.is_active ? rows(await rpc('owner_list_team_member_candidates',{p_team_id:id},token)) : [];
-  return { title:string(team.name), workspace, panels, initial:{name:string(team.name),slug:string(team.slug)},
+  return { title:string(team.name), workspace, panels, initial:{name:string(team.name),slug:string(team.slug),
+    tagline:string(profile.tagline),accent:string(profile.accent) || 'primary',
+    focus:Array.isArray(profile.focus_areas) ? profile.focus_areas.join(', ') : ''},
     editable:owner, choices:{user:candidates.map(c => ({value:string(c.user_id),label:string(c.email)})),
       member:members.filter(m => m.work_status === 'active').map(m => ({value:string(m.member_id),label:string(m.full_name)}))} };
 }
@@ -249,6 +254,15 @@ export async function productPage(kind: string, section: string, teamId?: string
     choices.receiver_user_id = rows(s.receivers).map(r => ({ value:string(r.user_id), label:string(r.display_name ?? r.email ?? r.user_id) }));
     if (kind !== 'member') choices.payment = rows(s.entries).filter(r => r.kind === 'payment' && r.status === 'pending')
       .map(r => ({value:string(r.id),label:`${string(r.member_name)} · ${string(r.amount)}`}));
+    if (kind === 'admin') {
+      const expenses = rows(s.entries).filter(r => r.kind === 'expense');
+      choices.expenseId = expenses.map(r => ({value:string(r.id),label:`${string(r.title)} · ${string(r.amount)}`}));
+      choices.dueId = rows(s.dues).map(r => ({value:string(r.id),label:`${string(r.full_name)} · ${string(r.label)}`}));
+      for (const r of expenses) initialByChoice[`expenseId:${string(r.id)}`] = {expenseId:string(r.id),
+        title:string(r.title),amount:string(r.amount),occurred_on:string(r.occurred_on),note:string(r.note),category:string(r.category) || 'other'};
+      for (const r of rows(s.dues)) initialByChoice[`dueId:${string(r.id)}`] = {dueId:string(r.id),member:string(r.member_id),
+        label:string(r.label),amount:string(r.amount),due_on:string(r.due_on)};
+    }
     for (const key of ['entries','dues','payments','expenses']) if (Array.isArray(s[key]))
       add(key, s[key], { title: ['title','label','kind'], detail: ['note'], meta: ['status','amount'], date: 'occurred_on' });
   } else if (section === 'meetings') {

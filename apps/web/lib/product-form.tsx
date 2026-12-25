@@ -49,7 +49,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
           onChange: (event: { target: { value: string } }) => {
             const value = event.target.value;
             setValues(old => ['meetingId','milestoneId','resourceId','integrationId','deliverableId','problemId','contestId','sessionId','noteId'].includes(field.key) && !value ? { ...initial }
-              : ({...old,...initialByChoice[value],[field.key]:value}));
+              : ({...old,...(initialByChoice[`${field.key}:${value}`] ?? initialByChoice[value]),[field.key]:value}));
             setStatus('idle');
           } };
         if (field.type === 'permissions') return <fieldset key={field.key}><legend>{field.label}</legend>
