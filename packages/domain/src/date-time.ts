@@ -3,7 +3,7 @@ export const PHANTOMS_TIME_ZONE = 'Africa/Cairo';
 export type Instant = string & { readonly __brand: 'Instant' };
 export type LocalDate = string & { readonly __brand: 'LocalDate' };
 
-const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+const INSTANT_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function asInstant(value: string): Instant {
@@ -11,6 +11,11 @@ export function asInstant(value: string): Instant {
     throw new TypeError('PHANTOMS_INVALID_INSTANT');
   }
   return value as Instant;
+}
+
+/** PostgreSQL can return microseconds. JavaScript dates use milliseconds. */
+function instantDate(value: string): Date {
+  return new Date(value.replace(/(\.\d{3})\d+(?=Z|[+-]\d{2}:?\d{2}$)/, '$1'));
 }
 
 export function asLocalDate(value: string): LocalDate {
@@ -26,7 +31,7 @@ export function formatCairoDateTime(value: Instant | string, locale = 'en-GB'): 
     timeZone: PHANTOMS_TIME_ZONE,
     dateStyle: 'medium',
     timeStyle: 'short',
-  }).format(new Date(instant));
+  }).format(instantDate(instant));
 }
 
 export function cairoDateInput(value: Instant | string): LocalDate {
@@ -36,7 +41,7 @@ export function cairoDateInput(value: Instant | string): LocalDate {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(new Date(instant));
+  }).formatToParts(instantDate(instant));
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value;
   return asLocalDate(`${part('year')}-${part('month')}-${part('day')}`);
 }

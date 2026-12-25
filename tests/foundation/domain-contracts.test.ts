@@ -39,5 +39,6 @@ test('date-time policy rejects floating timestamps and preserves Cairo display p
   assert.equal(asLocalDate('2026-12-25'), '2026-12-25');
   assert.throws(() => asInstant('2026-12-25T10:00:00'));
   assert.match(formatCairoDateTime('2026-12-25T10:00:00Z', 'en-GB'), /25 Dec 2026/);
+  assert.match(formatCairoDateTime('2026-12-25T10:00:00.123456+00:00', 'en-GB'), /25 Dec 2026/);
 });
 
