@@ -3,7 +3,7 @@ name: Rebuild Database and Phase 4 Gate
 on:
   workflow_dispatch:
   push:
-    branches: ['rebuild/phase-3-database-gate*']
+    branches: ['rebuild/**']
 
 permissions:
   contents: read
