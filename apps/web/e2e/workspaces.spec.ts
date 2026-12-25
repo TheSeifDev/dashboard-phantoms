@@ -427,3 +427,11 @@ test('targeted announcements are visible only to their recipients', async ({page
   await page.goto('/member/notifications');
   await expect(page.getByText(values.title,{exact:true})).toBeVisible();
 });
+
+test('members cannot assign ICPC problems through a forged admin workspace', async ({page}) => {
+  await signIn(page,'member');
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'icpc',command:'icpc-assign',values:{problem:'1',user:randomUUID(),due:''},
+  }});
+  expect(denied.status()).toBe(403);
+});

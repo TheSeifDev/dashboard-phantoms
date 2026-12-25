@@ -110,6 +110,21 @@ export async function POST(request: Request) {
       case 'icpc-topic': name = 'icpc_set_topic'; args = {p_topic_id:v.id,p_status:v.status}; break;
       case 'icpc-problem': name = 'icpc_save_problem'; args = {p_payload:v}; break;
       case 'icpc-contest': name = 'icpc_save_contest'; args = {p_payload:v}; break;
+      case 'icpc-link': name = 'icpc_link_platform'; args = {p_payload:v}; break;
+      case 'icpc-rating':
+        if (Number(v.rating) < 0 || Number(v.rating) > 10000) throw new GatewayError(400);
+        name = 'icpc_add_rating'; args = {p_payload:v}; break;
+      case 'icpc-session':
+        name = 'icpc_save_session'; args = {p_payload:v}; break;
+      case 'icpc-assign':
+        if (!uuid.test(String(v.user)) || Number(v.problem) <= 0) throw new GatewayError(400);
+        name = 'icpc_assign_problem'; args = {p_problem_id:v.problem,p_user_ids:[v.user],p_due:v.due}; break;
+      case 'icpc-result':
+      case 'icpc-admin-result':
+        if (Number(v.contest) <= 0 || Number(v.solved) < 0 || Number(v.penalty) < 0
+          || (command.id === 'icpc-admin-result' && !uuid.test(String(v.user)))) throw new GatewayError(400);
+        name = 'icpc_contest_record'; args = {p_payload:{contest_id:v.contest,solved:v.solved,penalty:v.penalty,
+          rank:v.rank,rating_delta:v.rating_delta,...(command.id === 'icpc-admin-result' ? {user_id:v.user} : {})}}; break;
       case 'project': name = 'web_create_project'; args = { p_name: v.name, p_slug: v.slug, p_owner_member_id: v.owner, p_lead_member_id: v.lead }; break;
       case 'expense': name = 'admin_ledger_save_entry'; args = {p_payload:{...v,kind:'expense'}}; break;
       case 'due': name = 'admin_ledger_save_due'; args = {p_payload:{member_id:v.member,label:v.label,amount:v.amount,due_on:v.due_on}}; break;

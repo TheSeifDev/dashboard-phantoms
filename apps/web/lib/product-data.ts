@@ -115,6 +115,7 @@ export async function productPage(kind: string, section: string, teamId?: string
   const snapshot = async () => object(await call('product_member_snapshot'));
   const panels: ProductPanel[] = [];
   const initial: Record<string,string> = {};
+  let icpcCanManage = false;
   const choices: Record<string,Array<{value:string;label:string}>> = {};
   const initialByChoice: Record<string,Record<string,string>> = {};
   const add = (title: string, value: unknown, fields: RecordFields = names) => panels.push(panel(title, value, fields));
@@ -227,6 +228,13 @@ export async function productPage(kind: string, section: string, teamId?: string
   } else if (section === 'icpc') {
     const allowed = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
     const chosen = allowed.includes(tab ?? '') ? tab : 'overview';
+    if (kind === 'admin') {
+      icpcCanManage = object(await call('icpc_context')).can_manage === true;
+      if (icpcCanManage && (chosen === 'problems' || chosen === 'contests')) {
+        choices.user = rows(await call('icpc_directory')).filter(u => uuid.test(string(u.user_id)))
+          .map(u => ({value:string(u.user_id),label:string(u.full_name)}));
+      }
+    }
     const calls: Record<string, [string, object]> = {
       overview: ['icpc_overview', { p_days: 180, p_scope: null }], training: ['icpc_training', {}],
       problems: ['icpc_problems', { p_filters: {} }], contests: ['icpc_contests', {}], team: ['icpc_team', { p_days: 90 }],
@@ -251,9 +259,15 @@ export async function productPage(kind: string, section: string, teamId?: string
         meta: ['status','solved','total'], date: 'starts_at', url: 'url',
       });
     }
-    if (chosen === 'problems') choices.id = rows(s.problems).flatMap(p => rows(p.assignments)
-      .map(a => ({value:string(a.id),label:`${string(p.title)} · ${string(a.member)}`})));
-    if (chosen === 'contests') choices.id = rows(s.contests).map(c => ({value:string(c.id),label:string(c.name)}));
+    if (chosen === 'problems') {
+      choices.id = rows(s.problems).flatMap(p => rows(p.assignments)
+        .map(a => ({value:string(a.id),label:`${string(p.title)} · ${string(a.member)}`})));
+      if (kind === 'admin') choices.problem = rows(s.problems).map(p => ({value:string(p.id),label:string(p.title)}));
+    }
+    if (chosen === 'contests') {
+      choices.id = rows(s.contests).map(c => ({value:string(c.id),label:string(c.name)}));
+      choices.contest = choices.id;
+    }
     if (chosen === 'overview' && Array.isArray(object(s.workout).items)) add('Today’s workout', object(s.workout).items,
       {title:['title'],meta:['status'],url:'url'});
     if (!panels.length) add('Overview', [s], { title: ['title','name'], meta: ['streak','weekly'] });
@@ -316,5 +330,5 @@ export async function productPage(kind: string, section: string, teamId?: string
   if (kind === 'admin' && (section === 'performance' || section === 'ledger' || section === 'members')) {
     choices.member = (await table('members','id,full_name',token)).map(r => ({value:string(r.id),label:string(r.full_name)}));
   }
-  return { workspace, panels, initial, choices, initialByChoice };
+  return { workspace, panels, initial, choices, initialByChoice, icpcCanManage };
 }
