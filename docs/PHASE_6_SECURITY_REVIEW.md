@@ -15,11 +15,11 @@
 
 ## Database and migration review
 
-Six additive migrations introduce member projections, task target lookup, inbox support, announcement publishing and atomic performance evaluations. Their functions revoke public and anonymous execution and grant authenticated execution. Existing migrations and legacy data are preserved. The migration manifest and disposable database suite verify the chain.
+Seven additive migrations introduce member projections, task target lookup, inbox support, announcement publishing, atomic performance evaluations and versioned task editing. Task edits independently check live workspace access, retain prior values and use idempotency receipts. Functions revoke public and anonymous execution and grant authenticated execution. Existing migrations and legacy data are preserved. The migration manifest and disposable database suite verify the chain.
 
 ## Regression coverage
 
-Foundation tests cover all roles, cross-team and cross-member denial, revoked sessions, forged projections and password validation. Browser tests cover origin denial, invalid identifiers, workspace denial, session revocation, temporary-password denial and scoped command access. SQL tests 47–52 cover the new RPCs and their grants. The project invitation test checks denial for a different member.
+Foundation tests cover all roles, cross-team and cross-member denial, revoked sessions, forged projections and password validation. Browser tests cover origin denial, invalid identifiers, workspace denial, session revocation, temporary-password denial and scoped command access. SQL tests 47–53 cover the new RPCs and their grants. The task edit test covers cross-team denial, revoked grants, stale versions and replay. The project invitation test checks denial for a different member.
 
 ## Remaining risks
 

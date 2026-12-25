@@ -44,14 +44,14 @@ The Phase 5 legacy migration plan remains authoritative for conflicts, ranking, 
 | --- | --- | --- |
 | `/login`, `/`, workspace shell | One cookie-backed session, live workspace projection, switching, sign-out and member invitation onboarding | Full administrator recovery parity |
 | `/member`, `/admin/dashboard`, `/team/:teamId` | Responsive workspace summaries and authorized links | Full dashboard metric comparison and visual sign-off |
-| `/{member,admin}/tasks`, `/team/:teamId/tasks` and detail | Task lifecycle, assignment creation, scoped search and review | Legacy task editing and notification controls |
-| `/admin/teams`, `/admin/teams/:teamId`, `/team/:teamId/members`, `/team/:teamId/plan` | Team list, roster, owner details, leadership seats, membership review, custom fields, scoped plans and goals | Full legacy field administration and team profile parity |
+| `/{member,admin}/tasks`, `/team/:teamId/tasks` and detail | Task lifecycle, assignment creation, scoped search, review and versioned metadata editing with audit history | Legacy notification controls |
+| `/admin/teams`, `/admin/teams/:teamId`, `/team/:teamId/members`, `/team/:teamId/plan` | Team list, roster, owner details and profile, leadership seats, membership review, custom fields, scoped plans and goals | Full legacy field administration |
 | `/admin/members` | Member directory, invitation issuance and revocation, join review and approval, deletion-request listing and rejection | Controlled account deletion |
 | `/{member,admin}/performance`, `/team/:teamId/performance`, `/team/:teamId/notes` | Ranking, evaluation and note presentation, scoped evaluation and rating actions, atomic admin evaluation with linked ranking note | Complete historical provenance and all moderation actions |
 | `/admin/web-projects`, `/member/projects` and project detail | Projects, ideas, invitations, agreements, consent, membership, milestones and dependencies, resources, integrations, deliverables, task creation and assignment, task status and report review | Full project editing and advanced planning controls |
 | `/{member,admin}/icpc` | Section navigation, scoped reads, problem and contest editing, assignment, contest results, training session editing, platform ratings and knowledge editing | Remaining moderation and advanced management controls |
-| `/{member,admin}/ledger`, `/team/:teamId/ledger` | Scoped summaries, payment declaration and review, expense and due creation | Historical management controls |
-| `/{member,admin}/meetings`, `/{member,admin}/references` | Read views, scheduling, editing, audience targeting, attendance marking and reference creation | Full attendance management |
+| `/{member,admin}/ledger`, `/team/:teamId/ledger` | Scoped summaries, payment declaration and review, expense and due creation and editing | Remaining historical management controls |
+| `/{member,admin}/meetings`, `/{member,admin}/references` | Read views, scheduling, editing, audience targeting, attendance marking and scoped reference creation and editing | Full attendance management |
 | `/admin/announcements`, `/member/notifications`, `/team/:teamId/announcements` | Global and team publishing with selected recipients, global editing, team visibility, member inbox and read receipts | Team content editing and full audience management |
 | `/admin/communications`, `/admin/assistant`, `/admin/access` | Delivery status, authorized assistant requests and owner permission controls | Telegram administration and capability request workflows |
 | `/member/settings`, `/forgot-password`, `/member/recovery`, `/admin/members/experience` | Profile editing, local validation preview, guarded password change and PKCE recovery | Controlled provider success verification |

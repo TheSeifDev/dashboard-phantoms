@@ -7,6 +7,7 @@ The Vite Main Dashboard remains unchanged. The Next workspace uses the shared PH
 - A shared responsive shell provides workspace selection, contextual navigation, breadcrumbs, page search, keyboard shortcut, notification access and sign-out.
 - The workspace dashboard presents Cairo dates, assignment summaries and links to authorized actions.
 - Task cards support text and state filters. Task detail retains the existing lifecycle controls.
+- Authorized workspace managers can edit task metadata with Cairo deadlines and conflict feedback. Team profile, ledger and reference editing use scoped forms.
 - Feature panels support record filtering, empty states, status labels and scoped action forms. The shared loading, error and not-found boundaries cover server rendering failures.
 - Forms expose save progress and success or failure feedback. Workspace denial and expired-session views link back to a safe entry point.
 - The member notification center includes task and announcement read receipts.
