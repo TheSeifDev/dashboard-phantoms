@@ -22,7 +22,7 @@ test('contribution hive renders daily GitHub counts, intensity legend and monthl
   await page.goto('/admin/dashboard');
   await expect(panel(page).getByRole('heading',{name:'Team contributions'})).toBeVisible();
   await expect(panel(page).getByTestId('github-total')).toHaveText('6');
-  await expect(panel(page).getByRole('status').first()).toContainText('1 accounts synced');
+  await expect(panel(page).getByRole('status').first()).toContainText('1 account synced');
   expect(await panel(page).locator('.gh-cell[data-level="2"]').count()).toBeGreaterThan(0);
   await expect(panel(page).getByLabel('Contribution intensity: less to more')).toBeVisible();
   await panel(page).getByText('Monthly contribution statistics').click();
@@ -64,6 +64,10 @@ test('calendar failure is contained and offers retry', async ({page}) => {
 
 test('hive supports keyboard movement and a Cairo-local day disclosure', async ({page}) => {
   await signIn(page); await page.goto('/admin/dashboard');
+  await panel(page).getByRole('button',{name:/3D/}).click();
+  await expect(panel(page).locator('.gh-grid')).toHaveAttribute('data-view','3d');
+  await panel(page).getByRole('button',{name:/Hive/}).click();
+  await expect(panel(page).locator('.gh-grid')).toHaveAttribute('data-view','hex');
   const active = panel(page).locator('.gh-cell[tabindex="0"]');
   await active.focus();
   await page.keyboard.press('ArrowLeft');
@@ -72,13 +76,13 @@ test('hive supports keyboard movement and a Cairo-local day disclosure', async (
   await expect(panel(page).locator('.gh-day')).toBeVisible();
   await panel(page).getByRole('button',{name:'Close contribution day'}).click();
   await expect(panel(page).locator('.gh-day')).toHaveCount(0);
-  await panel(page).getByRole('button',{name:/3D/}).click();
-  await expect(panel(page).locator('.gh-grid')).toHaveAttribute('data-view','3d');
 });
 
 test('desktop and mobile GitHub panels preserve the approved hierarchy without page overflow', async ({page}) => {
   await scenario(page,'normal'); await signIn(page); await page.setViewportSize({width:1440,height:1000});
   await page.goto('/admin/dashboard');
+  await expect(panel(page).getByTestId('github-total')).toHaveText('6');
+  await expect(page.getByRole('heading',{name:'Team dashboard'})).toBeVisible();
   const directory = resolve(process.cwd(),'../../audit/phase6-evidence/next');
   mkdirSync(directory,{recursive:true});
   await page.screenshot({path:resolve(directory,'main-dashboard-1440.png'),fullPage:true});

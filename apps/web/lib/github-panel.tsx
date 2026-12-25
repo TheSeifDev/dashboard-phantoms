@@ -26,7 +26,7 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
     : snapshot.state === 'error' ? 'GitHub calendar unavailable'
     : snapshot.failed.length ? `${snapshot.calendars.length} synced · ${snapshot.failed.length} unavailable`
     : snapshot.state === 'empty' ? `${snapshot.calendars.length} connected · no contributions yet`
-    : `${snapshot.calendars.length} accounts synced`;
+    : `${snapshot.calendars.length} ${snapshot.calendars.length === 1 ? 'account' : 'accounts'} synced`;
   const statusTone = !snapshot || snapshot.state === 'error' || snapshot.failed.length ? 'error'
     : snapshot.state === 'disconnected' || !enabled ? 'idle' : 'ok';
   const calendar = stats?.calendar;
