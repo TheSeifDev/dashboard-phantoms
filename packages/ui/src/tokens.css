@@ -80,3 +80,19 @@
 .phantoms-status-badge--warning { color: var(--ph-warning); }
 .phantoms-status-badge--danger { color: var(--ph-danger); }
 
+.phantoms-task-detail { display: grid; gap: var(--ph-space-4); font-family: var(--ph-font-sans); }
+.phantoms-task-detail header { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ph-space-3); }
+.phantoms-task-detail form, .phantoms-task-detail label { display: grid; gap: var(--ph-space-2); }
+.phantoms-task-detail input, .phantoms-task-detail textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--ph-touch-target);
+  padding: var(--ph-space-3);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-sm);
+  background: var(--ph-surface-muted);
+  color: var(--ph-text);
+  font: inherit;
+}
+.phantoms-task-detail :focus-visible { outline: 2px solid var(--ph-accent); outline-offset: 2px; }
+

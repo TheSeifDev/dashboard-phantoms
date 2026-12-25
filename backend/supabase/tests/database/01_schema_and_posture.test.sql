@@ -41,6 +41,8 @@ SELECT tables_are('public', ARRAY[
   'teams', 'team_memberships', 'team_admin_assignments', 'team_access_audit',
   'team_member_metrics', 'team_member_custom_field_values', 'announcement_recipients', 'team_profiles',
   'team_performance_goals',
+  'work_tasks', 'work_assignments', 'work_submissions', 'work_reviews', 'work_domain_events',
+  'work_performance_events', 'work_notification_outbox', 'work_command_receipts', 'work_in_app_notifications',
   'web_idea_contributors', 'web_idea_reviews', 'web_ideas', 'web_program_admin_audit',
   'web_project_activity_logs', 'web_project_agreement_acceptances', 'web_project_agreements',
   'web_project_consents', 'web_project_deliverables', 'web_project_integrations',
@@ -48,7 +50,7 @@ SELECT tables_are('public', ARRAY[
   'web_project_milestones', 'web_project_resource_refs', 'web_project_sprints',
   'web_project_task_assignees', 'web_project_task_attachments', 'web_project_task_checklist_items',
   'web_project_task_comments', 'web_project_tasks', 'web_project_updates', 'web_projects', 'web_resources'
-], 'public schema contains exactly the application tables including internal teams and Web Projects');
+], 'public schema contains exactly the application tables including the work task slice');
 SELECT hasnt_table('public', 'member_info_fields', '0019 member_info_fields was removed by 0020');
 SELECT hasnt_table('public', 'member_info_submissions', '0019 member_info_submissions was removed by 0020');
 SELECT hasnt_table('public', 'admin_permissions', 'no separate admin_permissions table exists');

@@ -38,6 +38,9 @@ backend/whatsapp-bridge/data/
 
 # --- 2. Dependencies & Package Managers ---
 node_modules/
+apps/web/.next/
+apps/web/next-env.d.ts
+*.tsbuildinfo
 .pnpm-store/
 
 # --- 3. Build & Distribution Artifacts ---
