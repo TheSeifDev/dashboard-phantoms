@@ -17,7 +17,7 @@ test('delivery failure is recorded independently and can be retried', async () =
     async (_subscription, message) => { assert.equal(message.tag, job.dedupKey); if (attempts === 1) throw new Error('temporary'); });
   assert.deepEqual(await processOutbox(store, adapters), { delivered: 0, failed: 1, lostLease: 0 });
   assert.deepEqual(await processOutbox(store, adapters), { delivered: 1, failed: 0, lostLease: 0 });
-  assert.deepEqual(finishes, ['temporary', null]);
+  assert.deepEqual(finishes, ['PUSH_DELIVERY_FAILED', null]);
 });
 test('in-app and Telegram use leased RPCs and a lost lease is reported', async () => {
   const calls: string[] = [];
