@@ -35,7 +35,7 @@ try {
     fixtures.teams[slug] = rows[0].id;
   }
   const permissions = Object.fromEntries(['dashboard','members','tasks','ranking','notes','announcements','whatsapp','ai_assistant'].map(k => [k, true]));
-  for (const role of ['owner','admin','head','monitor','member','other']) {
+  for (const role of ['owner','admin','head','monitor','member','other','temporary']) {
     const email = `${role}-${randomUUID()}@phantoms-test.example`;
     const password = randomBytes(32).toString('base64url');
     const response = await fetch(`${env.API_URL}/auth/v1/admin/users`, { method: 'POST',
@@ -45,6 +45,7 @@ try {
     const user = await response.json();
     const { rows: [member] } = await db.query('insert into public.members(email,full_name,completion_rank) values($1,$2,0) returning id', [email, `Fixture ${role}`]);
     await db.query('insert into public.member_auth_bindings(member_id,auth_user_id,normalized_email,password_ready) values($1,$2,$3,true)', [member.id,user.id,email]);
+    if (role === 'temporary') await db.query('update public.member_auth_bindings set must_change_password=true where member_id=$1',[member.id]);
     const team = role === 'other' ? fixtures.teams.hardware : fixtures.teams.software;
     await db.query("insert into public.team_memberships(team_id,member_id,status) values($1,$2,'active')", [team,member.id]);
     if (['owner','admin'].includes(role)) await db.query('insert into public.admin_accounts(user_id,role,permissions) values($1,$2,$3)', [user.id,role,{ ...permissions, web_projects: false }]);

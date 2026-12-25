@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
-type Role = 'owner' | 'admin' | 'head' | 'monitor' | 'member' | 'other';
+type Role = 'owner' | 'admin' | 'head' | 'monitor' | 'member' | 'other' | 'temporary';
 interface Fixtures {
   users: Record<Role, { email: string; password: string; memberId: number }>;
   teams: { software: string; hardware: string };
@@ -22,6 +22,15 @@ async function signIn(page: Page, role: Role) {
 }
 const teamPath = (id = data.teams.software) => `/team/${id}/tasks`;
 const memberTask = (name: 'direct' | 'revision') => `/member/tasks/${data.assignments[name]}`;
+
+test('temporary passwords cannot open the workspace session', async ({page}) => {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(data.users.temporary.email);
+  await page.getByLabel('Password').fill(data.users.temporary.password);
+  await page.getByRole('button',{name:'Sign in'}).click();
+  await expect(page.getByRole('alert')).toContainText('temporary password');
+  expect((await page.context().cookies()).some(c => c.name === 'phantoms_access')).toBe(false);
+});
 const teamTask = (name: 'direct' | 'revision') => `${teamPath()}/${data.assignments[name]}`;
 async function command(page: Page, payload: object, key = randomUUID()) {
   return page.request.post('/api/work/tasks', {

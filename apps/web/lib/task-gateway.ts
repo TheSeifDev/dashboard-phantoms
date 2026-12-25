@@ -16,6 +16,8 @@ export function workspaceFromPath(kind: string, teamId?: string): WorkspaceRef {
 export async function sessionToken(): Promise<string> {
   const token = (await cookies()).get('phantoms_access')?.value;
   if (!token) throw new GatewayError(401);
+  const access = await rpc('get_member_password_access', {}, token) as {must_change_password?:boolean} | null;
+  if (access?.must_change_password) throw new GatewayError(403);
   return token;
 }
 export async function rpc(name: string, args: object, token: string): Promise<unknown> {
