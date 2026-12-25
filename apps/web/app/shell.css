@@ -107,11 +107,23 @@
 .dashboard-welcome p, .dashboard-welcome time { color: var(--shell-muted); }
 .dashboard-welcome nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .dashboard-welcome nav a { color: var(--shell-accent); background: var(--shell-panel); border: 1px solid var(--shell-line); padding: 10px 14px; border-radius: 10px; text-decoration: none; }
+.dashboard-welcome nav a:first-child { color: white; background: var(--shell-accent); border-color: var(--shell-accent); }
+.dashboard-live-dot { display: inline-block; width: 8px; height: 8px; margin-inline-end: 8px; border-radius: 50%; background: #32a77a; box-shadow: 0 0 0 4px rgb(50 167 122 / .12); }
+.dashboard-status { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.dashboard-status span { padding: 5px 10px; border: 1px solid currentColor; border-radius: 999px; font-size: .8rem; }
+.dashboard-status [data-tone="amber"] { color: #a5650b; background: rgb(245 158 11 / .09); }
+.dashboard-status [data-tone="red"] { color: #b54453; background: rgb(244 63 94 / .08); }
 .dashboard-hive { width: clamp(90px, 18vw, 200px); flex: 0 0 auto; }
 .dashboard-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); gap: 12px; }
 .dashboard-metrics article { display: grid; gap: 8px; padding: 16px; background: var(--shell-panel); border: 1px solid var(--shell-line); border-radius: 16px; }
 .dashboard-metrics span { color: var(--shell-muted); text-transform: capitalize; }
 .dashboard-metrics strong { font-size: 1.8rem; color: var(--shell-accent); }
+.dashboard-metric-label { display: flex; align-items: center; gap: 8px; }
+.dashboard-metric-label svg { flex: 0 0 auto; color: var(--metric-tone, var(--shell-accent)); }
+.dashboard-metrics article[data-state="in_progress"] { --metric-tone: #1684a0; }
+.dashboard-metrics article[data-state="submitted"] { --metric-tone: #b97713; }
+.dashboard-metrics article[data-state="approved"] { --metric-tone: #2c916c; }
+.dashboard-metrics strong { color: var(--metric-tone, var(--shell-accent)); }
 .task-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
 .task-filters label { display: grid; gap: 4px; color: var(--shell-muted); font-size: .85rem; }
 .task-filters input, .task-filters select { min-height: 42px; background: var(--shell-panel); color: var(--shell-ink); border: 1px solid var(--shell-line); border-radius: 10px; padding: 8px 12px; font: inherit; }
