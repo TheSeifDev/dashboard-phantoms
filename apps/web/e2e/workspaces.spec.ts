@@ -454,7 +454,7 @@ test('targeted announcements are visible only to their recipients', async ({page
   await expect(page.getByText(values.title,{exact:true})).toBeVisible();
   await signIn(page,'admin');
   await page.goto('/admin/announcements');
-  const editor = page.locator('details').filter({has:page.locator('summary',{hasText:'Publish announcement'})});
+  const editor = page.locator('details.product-editor').filter({has:page.getByLabel('Action')});
   await editor.locator('summary').click();
   await editor.getByLabel('Action').selectOption('announcement-update');
   await editor.getByLabel('Announcement ID').selectOption({label:values.title});
@@ -480,8 +480,9 @@ test('team fields remain scoped to the authorized team', async ({page}) => {
   }});
   expect(create.status()).toBe(200);
   await page.goto(`/team/${data.teams.software}/members`);
-  const editor = page.locator('details').filter({has:page.locator('summary',{hasText:'Save member field'})});
+  const editor = page.locator('details.product-editor').filter({has:page.getByLabel('Action')});
   await editor.locator('summary').click();
+  await editor.getByLabel('Action').selectOption('custom-field-value');
   await editor.getByLabel('Member',{exact:true}).selectOption(String(data.users.member.memberId));
   await editor.getByLabel('Field',{exact:true}).selectOption({label:'Synthetic field'});
   await editor.getByLabel('Value').fill('yes');
