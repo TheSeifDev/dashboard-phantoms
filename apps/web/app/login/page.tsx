@@ -24,5 +24,6 @@ export default function Login() {
   return <main style={{ maxWidth: 400, margin: '40px auto', padding: 16 }}><h1>Sign in</h1>
     <form onSubmit={submit}><p><label>Email <input name="email" type="email" required autoComplete="username" /></label></p>
       <p><label>Password <input name="password" type="password" required autoComplete="current-password" /></label></p>
-      <button type="submit">Sign in</button>{error && <p role="alert">{error}</p>}</form></main>;
+      <button type="submit">Sign in</button>{error && <p role="alert">{error}</p>}</form>
+    <p><a href="/forgot-password">Forgot password?</a></p></main>;
 }

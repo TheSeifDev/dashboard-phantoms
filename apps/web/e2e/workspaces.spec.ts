@@ -41,6 +41,16 @@ test('password change rejects invalid input and foreign origins before invoking 
   const crossOrigin = await page.request.post('/api/account/password',{headers:{Origin:'https://untrusted.example'},data:{}});
   expect(crossOrigin.status()).toBe(403);
 });
+
+test('recovery rejects malformed links and foreign origins without sending email', async ({page}) => {
+  await page.goto('/forgot-password');
+  await expect(page.getByRole('heading',{name:'Account recovery'})).toBeVisible();
+  const invalid = await page.request.post('/api/account/recovery',{headers:{Origin:origin},data:{action:'verify',code:'invalid'}});
+  expect(invalid.status()).toBe(400);
+  const foreign = await page.request.post('/api/account/recovery',{headers:{Origin:'https://untrusted.example'},
+    data:{action:'request',email:'fixture@example.test'}});
+  expect(foreign.status()).toBe(403);
+});
 const teamTask = (name: 'direct' | 'revision') => `${teamPath()}/${data.assignments[name]}`;
 async function command(page: Page, payload: object, key = randomUUID()) {
   return page.request.post('/api/work/tasks', {
