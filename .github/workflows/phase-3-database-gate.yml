@@ -32,7 +32,7 @@ jobs:
       - name: Verify migration inventory
         run: |
           node backend/scripts/migration-manifest.mjs
-          node --test backend/scripts/migration-manifest.test.mjs backend/scripts/forward-migrations.test.mjs
+          node --test backend/scripts/migration-manifest.test.mjs backend/scripts/forward-migrations.test.mjs backend/scripts/product-migration-dry-run.test.mjs
       - name: Check web application
         run: |
           npm run typecheck --prefix apps/web

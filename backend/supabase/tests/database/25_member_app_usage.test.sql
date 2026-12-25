@@ -33,10 +33,10 @@ BEGIN
 END $$;
 
 -- Verify the complete current canonical migration chain.
-SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations), 101,
-  'local disposable migration history records all 101 canonical files');
-SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261225120000',
-  'local disposable migration history ends at the work task slice');
+SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations), 102,
+  'local disposable migration history records all 102 canonical files');
+SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261226120000',
+  'local disposable migration history ends at the product member snapshot');
 SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations
            WHERE version <= '20261114164006'), 24,
   'historical migration cohort remains exactly 24 migrations');

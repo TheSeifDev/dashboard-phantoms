@@ -1,0 +1,20 @@
+import { notFound } from 'next/navigation';
+import { GatewayError } from './task-gateway';
+import { productPage } from './product-data';
+import { ProductView } from './product-view';
+
+const tabs = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
+export async function ProductRoute({ kind, section, teamId, tab }: { kind: string; section: string; teamId?: string; tab?: string }) {
+  try {
+    const result = await productPage(kind, section, teamId, tab);
+    const title = section ? section.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Overview';
+    return <ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
+      projectBase={section === 'projects' || section === 'web-projects' ? (kind === 'member' ? '/member' : '/admin/web-projects') : undefined}
+      tabs={section === 'icpc' ? tabs : undefined} activeTab={tabs.includes(tab ?? '') ? tab : 'overview'} />;
+  } catch (error) {
+    if (error instanceof GatewayError && error.status === 404) notFound();
+    if (error instanceof GatewayError && error.status === 401) return <main className="product-page"><h1>Session expired</h1><a href="/login">Sign in again</a></main>;
+    if (error instanceof GatewayError && error.status === 403) return <main className="product-page"><h1>Access denied</h1><a href="/">Workspaces</a></main>;
+    throw error;
+  }
+}
