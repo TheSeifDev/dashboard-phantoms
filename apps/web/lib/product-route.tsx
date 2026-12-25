@@ -4,6 +4,7 @@ import { productPage } from './product-data';
 import { ProductView } from './product-view';
 import { DashboardView } from './product-dashboard';
 import { PasswordForm } from './password-form';
+import { JoinReview } from './join-review';
 
 const tabs = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
 export async function ProductRoute({ kind, section, teamId, tab }: { kind: string; section: string; teamId?: string; tab?: string }) {
@@ -21,6 +22,8 @@ export async function ProductRoute({ kind, section, teamId, tab }: { kind: strin
       recordBase={section === 'projects' ? '/member/projects' : section === 'web-projects' ? '/admin/web-projects/projects'
         : kind === 'admin' && section === 'teams' ? '/admin/teams' : undefined}
       tabs={section === 'icpc' ? tabs : undefined} activeTab={tabs.includes(tab ?? '') ? tab : 'overview'} />
+      {kind === 'admin' && section === 'members' && result.workspace.permissions.includes('members') &&
+        <div className="product-page"><JoinReview /></div>}
       {kind === 'member' && section === 'settings' && <div className="product-page"><PasswordForm /></div>}</>;
   } catch (error) {
     if (error instanceof GatewayError && error.status === 404) notFound();

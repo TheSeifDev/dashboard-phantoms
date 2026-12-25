@@ -374,3 +374,11 @@ test('invitation links keep tokens out of requests and reject forged submissions
   }});
   expect(invalid.status()).toBe(400);
 });
+
+test('members cannot review join requests', async ({page}) => {
+  await signIn(page,'member');
+  const denied = await page.request.post('/api/account/join-review',{headers:{Origin:origin},data:{action:'list'}});
+  expect(denied.status()).toBe(403);
+  const approve = await page.request.post('/api/account/join-review',{headers:{Origin:origin},data:{action:'approve',memberId:data.users.other.memberId}});
+  expect(approve.status()).toBe(403);
+});
