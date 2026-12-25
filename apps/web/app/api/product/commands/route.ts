@@ -2,7 +2,7 @@ import { productCommands, parseCommand, teamPermissionKeys, adminPermissionKeys 
 import { shellData } from '../../../../lib/shell-data';
 import { navigationItems, workspaceBase } from '../../../../lib/workspace-navigation';
 import { productPage, productProject, productTeam } from '../../../../lib/product-data';
-import { saveProjectRecord, submitProjectDeliverable } from '../../../../lib/project-storage';
+import { assignProjectTask, saveProjectRecord, submitProjectDeliverable } from '../../../../lib/project-storage';
 import { failure, GatewayError, requireSameOrigin, rpc, sessionToken, uuid } from '../../../../lib/task-gateway';
 
 export async function POST(request: Request) {
@@ -201,6 +201,17 @@ export async function POST(request: Request) {
         if (!project || input.kind !== 'admin' || !project.choices.report.some(r => r.value === v.report)) throw new GatewayError(403);
         name = 'web_review_member_report'; args = {p_report_id:v.report,p_status:v.status,p_review_notes:v.notes ?? '',
           p_blocker_escalated:v.escalate === 'yes'}; break;
+      case 'project-task-create':
+        if (!project || input.kind !== 'admin' || !input.projectId
+          || !project.choices.reporter.some(m => m.value === String(v.reporter))) throw new GatewayError(403);
+        await saveProjectRecord(input.projectId,token,'web_project_tasks',null,{title:v.title,description:v.description ?? '',
+          priority:v.priority,reporter_member_id:v.reporter,due_date:v.due,status:'backlog'});
+        return Response.json({ok:true});
+      case 'project-task-assign':
+        if (!project || input.kind !== 'admin' || !input.projectId || !project.choices.task.some(t => t.value === v.task)
+          || !project.choices.assignee.some(m => m.value === String(v.assignee))) throw new GatewayError(403);
+        await assignProjectTask(input.projectId,String(v.task),Number(v.assignee),token);
+        return Response.json({ok:true});
       case 'project-dependency': {
         if (!project || input.kind !== 'admin' || !input.projectId || v.milestoneId === v.dependsOn
           || !project.choices.milestoneId.some(m => m.value === v.milestoneId)

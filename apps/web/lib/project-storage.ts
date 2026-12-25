@@ -2,7 +2,7 @@ import 'server-only';
 import { GatewayError, rpc, uuid } from './task-gateway';
 
 /** Narrow user-token writes. The existing project RLS policies remain authoritative. */
-export async function saveProjectRecord(projectId: string, token: string, table: 'web_project_milestones' | 'web_resources' | 'web_project_integrations' | 'web_project_deliverables' | 'web_project_milestone_dependencies',
+export async function saveProjectRecord(projectId: string, token: string, table: 'web_project_milestones' | 'web_resources' | 'web_project_integrations' | 'web_project_deliverables' | 'web_project_milestone_dependencies' | 'web_project_tasks',
   id: string | null, fields: Record<string, unknown>) {
   if (!uuid.test(projectId) || (id && !uuid.test(id))) throw new GatewayError(400);
   if (await rpc('web_is_project_lead', { p_project_id: projectId }, token) !== true) throw new GatewayError(403);
@@ -24,6 +24,23 @@ export async function saveProjectRecord(projectId: string, token: string, table:
   });
   const rows = await response.json().catch(() => null) as unknown;
   if (!response.ok || !Array.isArray(rows) || rows.length !== 1) throw new GatewayError(response.status === 403 ? 403 : 400);
+}
+
+export async function assignProjectTask(projectId: string, taskId: string, memberId: number, token: string) {
+  if (!uuid.test(projectId) || !uuid.test(taskId) || !Number.isSafeInteger(memberId) || memberId <= 0
+    || await rpc('web_is_project_lead',{p_project_id:projectId},token) !== true) throw new GatewayError(403);
+  const base = process.env.SUPABASE_URL?.replace(/\/$/, '');
+  const key = process.env.SUPABASE_ANON_KEY;
+  if (!base || !key) throw new GatewayError(503);
+  const headers = {apikey:key,Authorization:`Bearer ${token}`,'Content-Type':'application/json',Prefer:'return=representation'};
+  const userResponse = await fetch(`${base}/auth/v1/user`,{headers,cache:'no-store',signal:AbortSignal.timeout(10000)});
+  const user = await userResponse.json().catch(() => null) as {id?:string} | null;
+  if (!userResponse.ok || !user?.id || !uuid.test(user.id)) throw new GatewayError(401);
+  const response = await fetch(`${base}/rest/v1/web_project_task_assignees`,{method:'POST',headers,cache:'no-store',
+    signal:AbortSignal.timeout(15000),body:JSON.stringify({project_id:projectId,task_id:taskId,member_id:memberId,
+      assigned_by_auth_user_id:user.id,is_primary:true})});
+  const result = await response.json().catch(() => null) as unknown;
+  if (!response.ok || !Array.isArray(result) || result.length !== 1) throw new GatewayError(response.status === 403 ? 403 : 400);
 }
 
 export async function submitProjectDeliverable(projectId: string, token: string, id: string | null, fields: Record<string, unknown>) {

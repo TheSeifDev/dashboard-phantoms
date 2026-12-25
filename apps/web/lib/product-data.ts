@@ -88,6 +88,10 @@ export async function productProject(kind: string, id: string) {
     deliverableId:deliverables.filter(d => d.submitted_by_member_id === memberId && ['draft','revision_requested','rejected'].includes(string(d.status)))
       .map(d => ({value:string(d.id),label:string(d.title)})),
     rosterMember:roster.map(m => ({value:string(m.member_id),label:`${string(m.full_name)} · ${string(m.role)}`})),
+    reporter:roster.filter(m => m.status === 'active' && ['lead','contributor'].includes(string(m.role)))
+      .map(m => ({value:string(m.member_id),label:string(m.full_name)})),
+    assignee:roster.filter(m => m.status === 'active' && ['lead','contributor'].includes(string(m.role)))
+      .map(m => ({value:string(m.member_id),label:string(m.full_name)})),
     report:reports.map(r => ({value:string(r.id),label:`${string(r.completed_this_week)} · ${string(r.status)}`})),
     member:kind === 'admin' ? rows(await rpc('web_list_member_candidates',{p_project_id:id},token))
       .map(m => ({value:string(m.member_id),label:string(m.full_name)})) : []};

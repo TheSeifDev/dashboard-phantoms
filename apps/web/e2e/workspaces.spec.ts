@@ -370,6 +370,22 @@ test('project invitations require the invited member and current agreement', asy
   expect(accepted.status()).toBe(200);
   await page.goto(`/member/projects/${id}`);
   await expect(page.getByRole('heading',{name:'E2E project',level:1})).toBeVisible();
+  await signIn(page,'owner');
+  const task = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'project-detail',projectId:id,command:'project-task-create',
+    values:{title:'Fixture project task',description:'',priority:'normal',reporter:String(data.users.member.memberId),due:''},
+  }});
+  expect(task.status()).toBe(200);
+  await page.goto(`/admin/web-projects/projects/${id}`);
+  const taskEditor = page.locator('details.product-editor').filter({has:page.getByLabel('Action')});
+  await taskEditor.locator('summary').click();
+  await taskEditor.getByLabel('Action').selectOption('project-task-assign');
+  const taskId = await taskEditor.getByLabel('Task',{exact:true}).getByRole('option',{name:'Fixture project task'}).getAttribute('value');
+  const assignment = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'project-detail',projectId:id,command:'project-task-assign',
+    values:{task:taskId,assignee:String(data.users.member.memberId)},
+  }});
+  expect(assignment.status()).toBe(200);
 });
 
 test('member payment is reviewed within the authorized team', async ({page}) => {
