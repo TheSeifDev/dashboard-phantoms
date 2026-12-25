@@ -28,8 +28,9 @@ export async function rpc(name: string, args: object, token: string): Promise<un
     body: JSON.stringify(args),
   });
   if (!response.ok) {
-    const error = await response.json().catch(() => ({})) as { code?: string };
-    const status = error.code === '42501' ? 403 : error.code === 'P0002' ? 404
+    const error = await response.json().catch(() => ({})) as { code?: string; message?: string };
+    const status = error.message?.includes('MEMBER_SESSION_REQUIRED') ? 401
+      : error.code === '42501' ? 403 : error.code === 'P0002' ? 404
       : ['40001', '23505'].includes(error.code ?? '') ? 409 : response.status === 401 ? 401 : 400;
     throw new GatewayError(status);
   }

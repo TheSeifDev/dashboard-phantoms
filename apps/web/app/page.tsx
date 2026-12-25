@@ -1,4 +1,22 @@
-export default function Home() {
-  return <main style={{ maxWidth: 800, margin: '24px auto', padding: 16 }}><h1>PHANTOMS Tasks</h1>
-    <p>Open a task assignment link from your workspace.</p><a href="/login">Sign in</a></main>;
+import { GatewayError, rpc, sessionToken, uuid } from '../lib/task-gateway';
+export default async function Home() {
+  try {
+    const token = await sessionToken();
+    const member = await rpc('get_member_password_access', {}, token) as { active?: boolean } | null;
+    const access = await rpc('get_admin_access', {}, token) as {
+      role?: string; permissions?: { tasks?: boolean };
+      teams?: Array<{ team_id: string; name: string; role: string | null; permissions?: { tasks?: boolean } }>;
+    };
+    return <main style={{ maxWidth: 800, margin: '24px auto', padding: 16 }}><h1>PHANTOMS Tasks</h1>
+      <nav aria-label="Task workspaces"><ul>
+        {member?.active && <li><a href="/member/tasks">Member Portal</a></li>}
+        {(access.role === 'owner' || (access.role === 'admin' && access.permissions?.tasks)) &&
+          <li><a href="/admin/tasks">Admin Workspace</a></li>}
+        {access.teams?.filter(t => uuid.test(t.team_id) && (t.role === 'head' || t.role === 'monitor') && t.permissions?.tasks)
+          .map(t => <li key={t.team_id}><a href={`/team/${t.team_id}/tasks`}>{t.name} Team Console</a></li>)}
+      </ul></nav></main>;
+  } catch (error) {
+    if (error instanceof GatewayError && error.status === 401) return <main><h1>PHANTOMS Tasks</h1><a href="/login">Sign in</a></main>;
+    throw error;
+  }
 }

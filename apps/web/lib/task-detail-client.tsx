@@ -21,6 +21,7 @@ export function TaskDetailClient({ detail, workspace }: { detail: TaskDetailReco
   return <TaskDetail task={detail.task} assignment={detail.assignment} submissions={detail.submissions}
     reviews={detail.reviews} events={detail.events} canSubmit={workspace.kind === 'member'}
     canReview={workspace.kind !== 'member'}
+    onStart={() => send({ action: 'start' })}
     onSubmit={(note, url) => send({ action: 'submit', note, url })}
     onReview={(submissionId: string, decision: WorkReview['decision'], feedback: string) => send({ action: 'review', submissionId, decision, feedback })} />;
 }

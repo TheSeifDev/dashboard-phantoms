@@ -7,7 +7,7 @@ export async function TaskList({ kind, teamId }: { kind: string; teamId?: string
     const rows = await rpc('work_task_list', { p_workspace: workspace.kind, p_team: workspace.teamId ?? null }, await sessionToken()) as
       Array<{ assignmentId: string; title: string; state: string }>;
     const base = workspace.kind === 'team' ? `/team/${workspace.teamId}/tasks` : `/${workspace.kind}/tasks`;
-    return <main style={{ maxWidth: 800, margin: '24px auto', padding: 16 }}><h1>Tasks</h1>
+    return <main style={{ maxWidth: 800, margin: '24px auto', padding: 16 }}><a href="/">Workspaces</a><h1>Tasks</h1>
       {rows.length === 0 && <p>No tasks available.</p>}
       <ul>{rows.map(row => <li key={row.assignmentId}><a href={`${base}/${row.assignmentId}`}>{row.title}</a> · {row.state.replaceAll('_', ' ')}</li>)}</ul>
     </main>;

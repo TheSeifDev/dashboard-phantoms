@@ -15,11 +15,12 @@ export interface TaskDetailProps {
   /** Presentation hints from the server. Commands must independently authorize. */
   canSubmit: boolean;
   canReview: boolean;
+  onStart: () => Promise<void>;
   onSubmit: (note: string, url: string | null) => Promise<void>;
   onReview: (submissionId: string, decision: WorkReview['decision'], feedback: string) => Promise<void>;
 }
 
-export function TaskDetail({ task, assignment, submissions, reviews, events, canSubmit, canReview, onSubmit, onReview }: TaskDetailProps) {
+export function TaskDetail({ task, assignment, submissions, reviews, events, canSubmit, canReview, onStart, onSubmit, onReview }: TaskDetailProps) {
   const [note, setNote] = useState('');
   const [url, setUrl] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -44,6 +45,7 @@ export function TaskDetail({ task, assignment, submissions, reviews, events, can
     <header><h2>{task.title}</h2><StatusBadge tone={assignment.state === 'approved' ? 'success' : 'info'}>{assignment.state.replaceAll('_', ' ')}</StatusBadge></header>
     <p>{task.description}</p>
     {task.deadline && <p>Deadline (Cairo) <time dateTime={task.deadline}>{formatCairoDateTime(task.deadline)}</time></p>}
+    {canSubmit && assignment.state === 'assigned' && <Button loading={busy} onClick={() => void run(onStart)}>Start task</Button>}
     <section aria-label="Submission history">
       <h3>Submission history</h3>
       {submissions.length === 0 && <p>No submissions yet.</p>}

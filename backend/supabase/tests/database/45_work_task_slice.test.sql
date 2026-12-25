@@ -37,7 +37,12 @@ SELECT throws_like($$SELECT public.work_task_command('00000000-0000-4000-8000-00
 SELECT throws_like($$SELECT public.work_task_command(gen_random_uuid(),'team',phantoms_test.var('blue')::uuid,
   jsonb_build_object('action','create','title','Other','points',0,'memberIds',jsonb_build_array(phantoms_test.mid('work-other'))))$$,
   '%WORK_FORBIDDEN%','head cannot create in another team');
+SELECT throws_like($$SELECT public.work_task_command(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','create','title','Invalid targets','points',0,
+    'memberIds',jsonb_build_array(phantoms_test.mid('work-member'),phantoms_test.mid('work-other'))))$$,
+  '%WORK_INVALID_TARGETS%','cross-team target rolls back the whole creation');
 RESET ROLE;
+SELECT is((SELECT count(*)::int FROM public.work_tasks),1,'failed creation left no task');
 INSERT INTO phantoms_test.vars SELECT 'assignment',id::text FROM public.work_assignments
   WHERE task_id=(phantoms_test.var('create')::jsonb ->> 'taskId')::uuid;
 SELECT is((SELECT count(*)::int FROM public.work_notification_outbox),3,'creation emits three channel jobs once');
@@ -102,6 +107,24 @@ UPDATE public.team_admin_assignments SET permissions=phantoms_test.perms() WHERE
 SELECT phantoms_test.login_as('work-head');
 SELECT throws_like($$SELECT public.work_task_detail(phantoms_test.var('assignment')::uuid,'team',phantoms_test.var('red')::uuid)$$,
   '%WORK_FORBIDDEN%','revoked grant denied');
+RESET ROLE;
+UPDATE public.team_memberships SET status='removed'
+  WHERE team_id=phantoms_test.var('red')::uuid AND member_id=phantoms_test.mid('work-member');
+SELECT phantoms_test.login_as('work-member');
+SELECT throws_like($$SELECT public.work_task_detail(phantoms_test.var('assignment')::uuid,'member',NULL)$$,
+  '%WORK_FORBIDDEN%','removed member cannot read the team assignment');
+RESET ROLE;
+SELECT phantoms_test.login_as('work-admin');
+INSERT INTO phantoms_test.vars VALUES ('revoked_session',current_setting('request.jwt.claim.session_id'));
+RESET ROLE;
+DELETE FROM auth.sessions WHERE id=phantoms_test.var('revoked_session')::uuid;
+SELECT phantoms_test.login_as('work-admin');
+SELECT set_config('request.jwt.claim.session_id',phantoms_test.var('revoked_session'),true);
+SELECT set_config('request.jwt.claims',jsonb_set(current_setting('request.jwt.claims')::jsonb,'{session_id}',
+  to_jsonb(phantoms_test.var('revoked_session')))::text,true);
+SELECT set_config('request.jwt.claim',current_setting('request.jwt.claims'),true);
+SELECT throws_like($$SELECT public.work_task_detail(phantoms_test.var('assignment')::uuid,'admin',NULL)$$,
+  '%MEMBER_SESSION_REQUIRED%','revoked admin session cannot read');
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;

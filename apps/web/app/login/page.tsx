@@ -10,7 +10,7 @@ export default function Login() {
       body: JSON.stringify({ email: form.get('email'), password: form.get('password') }) });
     if (response.ok) {
       const target = new URLSearchParams(window.location.search).get('returnTo');
-      window.location.assign(target && /^\/(member|admin|team\/[0-9a-f-]+)\/tasks(?:\/[0-9a-f-]+)?$/i.test(target) ? target : '/member/tasks');
+      window.location.assign(target && /^\/(member|admin|team\/[0-9a-f-]+)\/tasks(?:\/[0-9a-f-]+)?$/i.test(target) ? target : '/');
     }
     else setError('Sign in failed. Check your credentials and try again.');
   };

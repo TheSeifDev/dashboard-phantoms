@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint app lib",
+    "lint": "oxlint app lib worker",
     "build": "next build",
     "outbox:once": "tsx worker/run-outbox.ts"
   },
