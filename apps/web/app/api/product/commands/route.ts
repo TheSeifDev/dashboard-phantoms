@@ -70,7 +70,21 @@ export async function POST(request: Request) {
             location:v.location,status:v.status,audience } }; break;
         }
       case 'attendance': name = 'admin_mark_attendance'; args = {p_meeting_id:v.meeting,p_code:v.code}; break;
-      case 'publish': name = 'product_publish_announcement'; args = {p_title:v.title,p_content:v.content,p_priority:v.priority}; break;
+      case 'publish':
+      case 'announcement': {
+        const raw = String(v.recipients ?? '').split(',').map(s => s.trim()).filter(Boolean);
+        if (raw.length > 500 || raw.some(s => !/^[1-9]\d{0,14}$/.test(s)) || new Set(raw).size !== raw.length)
+          throw new GatewayError(400);
+        const recipients = raw.length ? raw.map(Number) : null;
+        if (command.id === 'announcement') {
+          name = 'team_create_announcement'; args = {p_team_id:workspace.teamId,p_title:v.title,p_content:v.content,
+            p_priority:v.priority,p_member_ids:recipients};
+        } else {
+          name = recipients ? 'product_publish_targeted_announcement' : 'product_publish_announcement';
+          args = {p_title:v.title,p_content:v.content,p_priority:v.priority,...(recipients ? {p_members:recipients} : {})};
+        }
+        break;
+      }
       case 'team-create': name = 'owner_create_team'; args = {p_name:v.name,p_slug:v.slug}; break;
       case 'team-update': name = 'owner_update_team_details'; args = {p_team_id:input.teamId,p_name:v.name,p_slug:v.slug}; break;
       case 'team-seat': {
@@ -89,8 +103,6 @@ export async function POST(request: Request) {
         if (!uuid.test(String(v.user))) throw new GatewayError(400);
         name = 'admin_set_capability'; args = {p_user_id:v.user,p_capability:v.capability,p_granted:v.granted==='yes'}; break;
       case 'reference': name = 'admin_save_reference'; args = { p_payload: v }; break;
-      case 'announcement': name = 'team_create_announcement'; args = { p_team_id: workspace.teamId,
-        p_title: v.title, p_content: v.content, p_priority: v.priority, p_member_ids: null }; break;
       case 'payment': name = 'member_ledger_declare_payment'; args = { p_payload: v }; break;
       case 'icpc-note': name = 'icpc_save_note'; args = { p_payload: v }; break;
       case 'icpc-join': name = 'icpc_contest_join'; args = { p_id: v.id }; break;

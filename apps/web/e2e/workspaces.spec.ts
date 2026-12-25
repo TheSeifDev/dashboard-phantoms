@@ -411,3 +411,18 @@ test('meeting audience and edits are validated on the server', async ({page}) =>
   await page.getByRole('button',{name:'Save meeting'}).click();
   await expect(page.getByRole('status')).toHaveText('Saved successfully.');
 });
+
+test('targeted announcements are visible only to their recipients', async ({page}) => {
+  await signIn(page,'admin');
+  const values = {title:'Synthetic targeted notice',content:'Fixture content',priority:'normal',recipients:String(data.users.member.memberId)};
+  const publish = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'announcements',command:'publish',values,
+  }});
+  expect(publish.status()).toBe(200);
+  await signIn(page,'other');
+  await page.goto('/member/notifications');
+  await expect(page.getByText(values.title,{exact:true})).toHaveCount(0);
+  await signIn(page,'member');
+  await page.goto('/member/notifications');
+  await expect(page.getByText(values.title,{exact:true})).toBeVisible();
+});

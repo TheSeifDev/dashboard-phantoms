@@ -13,7 +13,7 @@
 
 ## Database and migration review
 
-Five additive migrations introduce member projections, task target lookup, inbox support, announcement publishing and atomic performance evaluations. Their functions revoke public and anonymous execution and grant authenticated execution. Existing migrations and legacy data are preserved. The migration manifest and disposable database suite verify the chain.
+Six additive migrations introduce member projections, task target lookup, inbox support, announcement publishing and atomic performance evaluations. Their functions revoke public and anonymous execution and grant authenticated execution. Existing migrations and legacy data are preserved. The migration manifest and disposable database suite verify the chain.
 
 ## Regression coverage
 
