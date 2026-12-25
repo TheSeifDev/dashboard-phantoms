@@ -6,9 +6,9 @@
 - Session creation, sign-out, product commands, inbox writes and assistant requests enforce the request Origin against the configured public origin. Production must set PHANTOMS_APP_ORIGIN to the exact HTTPS origin.
 - Workspace navigation is derived from live server RPCs. Client selections and permission projections cannot grant access. Task commands and product commands call authenticated database RPCs that independently check current grants and resource scope.
 - Dynamic route IDs are validated as UUIDs before resource access. Command fields and enum values are allowlisted, input sizes are bounded, and external URLs pass the shared HTTP URL validator. Database validation remains authoritative.
-- Project milestone and resource writes use the user token, a live project-lead check, scoped row identifiers and existing RLS. No service-role key is used.
+- Project milestone, resource and integration writes use the user token, a live project-lead check, scoped row identifiers and existing RLS. Deliverable submissions are bound to the authenticated contributor. No service-role key is used.
 - Project agreement acceptance is bound to the authenticated member and current agreement version. Team actions are bound to the selected authorized workspace. Administrative access changes require owner permission and database enforcement.
-- Notification writes use database RPCs and the existing outbox. The assistant proxy requires live admin capability and keeps provider access server-side. Its response is treated as text.
+- Notification writes use database RPCs and the existing outbox. Global announcement updates use a user-token PATCH restricted to global rows and existing RLS. Team visibility changes use the scoped RPC. The assistant proxy requires live admin capability and keeps provider access server-side. Its response is treated as text.
 - Error responses omit SQL details and credentials. Supabase calls use the user token and the public key. Direct table reads rely on existing RLS and return selected columns.
 - Member recovery uses a short-lived HTTP-only PKCE verifier cookie, a one-time code exchange and the existing recovery authorization RPC. The recovery token is restricted to the recovery API path. Temporary-password sessions cannot enter the Next workspace.
 
@@ -18,7 +18,7 @@ Six additive migrations introduce member projections, task target lookup, inbox 
 
 ## Regression coverage
 
-Foundation tests cover all roles, cross-team and cross-member denial, revoked sessions, forged projections and password validation. Browser tests cover origin denial, invalid identifiers, workspace denial, session revocation, temporary-password denial and scoped command access. SQL tests 47–51 cover the new RPCs and their grants. The project invitation test checks denial for a different member.
+Foundation tests cover all roles, cross-team and cross-member denial, revoked sessions, forged projections and password validation. Browser tests cover origin denial, invalid identifiers, workspace denial, session revocation, temporary-password denial and scoped command access. SQL tests 47–52 cover the new RPCs and their grants. The project invitation test checks denial for a different member.
 
 ## Remaining risks
 

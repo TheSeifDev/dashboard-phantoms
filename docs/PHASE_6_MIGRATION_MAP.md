@@ -42,21 +42,21 @@ The Phase 5 legacy migration plan remains authoritative for conflicts, ranking, 
 
 | Destination | Implemented scope | Remaining parity work |
 | --- | --- | --- |
-| `/login`, `/`, workspace shell | One cookie-backed session, live workspace projection, switching and sign-out | Invitation onboarding and full administrator recovery parity |
+| `/login`, `/`, workspace shell | One cookie-backed session, live workspace projection, switching, sign-out and member invitation onboarding | Full administrator recovery parity |
 | `/member`, `/admin/dashboard`, `/team/:teamId` | Responsive workspace summaries and authorized links | Full dashboard metric comparison and visual sign-off |
 | `/{member,admin}/tasks`, `/team/:teamId/tasks` and detail | Task lifecycle, assignment creation, scoped search and review | Legacy task editing and notification controls |
-| `/admin/teams`, `/admin/teams/:teamId`, `/team/:teamId/members`, `/team/:teamId/plan` | Team list, roster, owner details, leadership seats, membership review and assignment, scoped plans and goals | Team profile and custom field management |
-| `/admin/members` | Member directory, invitation issuance and revocation, join review and approval, deletion-request listing and rejection | Custom fields and controlled account deletion |
+| `/admin/teams`, `/admin/teams/:teamId`, `/team/:teamId/members`, `/team/:teamId/plan` | Team list, roster, owner details, leadership seats, membership review, custom fields, scoped plans and goals | Full legacy field administration and team profile parity |
+| `/admin/members` | Member directory, invitation issuance and revocation, join review and approval, deletion-request listing and rejection | Controlled account deletion |
 | `/{member,admin}/performance`, `/team/:teamId/performance`, `/team/:teamId/notes` | Ranking, evaluation and note presentation, scoped evaluation and rating actions, atomic admin evaluation with linked ranking note | Complete historical provenance and all moderation actions |
-| `/admin/web-projects`, `/member/projects` and project detail | Projects, ideas, invitations, agreements, consent, membership, milestones, resources, task status and report review | Deliverable, dependency and integration management |
+| `/admin/web-projects`, `/member/projects` and project detail | Projects, ideas, invitations, agreements, consent, membership, milestones, resources, integrations, deliverables, task status and report review | Dependency management and full project editing |
 | `/{member,admin}/icpc` | Section navigation, scoped reads, problem assignment, contest results, training sessions, platform ratings and knowledge actions | Full editing and moderation parity |
 | `/{member,admin}/ledger`, `/team/:teamId/ledger` | Scoped summaries, payment declaration and review, expense and due creation | Historical management controls |
 | `/{member,admin}/meetings`, `/{member,admin}/references` | Read views, scheduling, editing, audience targeting, attendance marking and reference creation | Full attendance management |
-| `/admin/announcements`, `/member/notifications`, `/team/:teamId/announcements` | Global and team publishing with selected recipients, member inbox and read receipts | Announcement editing and deactivation |
+| `/admin/announcements`, `/member/notifications`, `/team/:teamId/announcements` | Global and team publishing with selected recipients, global editing, team visibility, member inbox and read receipts | Team content editing and full audience management |
 | `/admin/communications`, `/admin/assistant`, `/admin/access` | Delivery status, authorized assistant requests and owner permission controls | Telegram administration and capability request workflows |
 | `/member/settings`, `/forgot-password`, `/member/recovery` | Profile editing, guarded password change and PKCE recovery | Controlled provider success verification |
 | `/join`, `/reset` | `/join`, `/reset` | Fragment-token invitation and reset forms use the existing enrollment service. Path-token links remain unsupported as in Vite |
-| `/account/settings`, `/download` | Legacy routes retained | Next destinations pending |
+| `/account/settings`, `/download` | Current session, member settings and recovery links, official APK link and iOS installation instructions | Native download progress and install detection remain in the legacy app |
 
 The Next routes are available for review. The Vite routes remain unchanged and are not cut over.
 
