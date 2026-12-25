@@ -58,6 +58,7 @@ export function AppShell({ children, workspaces, email }: { children: ReactNode;
     <a className="shell-skip" href="#shell-content">Skip to content</a>
     <aside className={`shell-sidebar ${mobile ? 'shell-sidebar--open' : ''}`}>
       <a href="/" onClick={() => setMobile(false)} aria-label="PHANTOMS home"><Brand /></a>
+      <button className="shell-close" type="button" aria-label="Close navigation" onClick={() => setMobile(false)}>×</button>
       <details className="shell-switcher"><summary><span>Workspace</span><strong>{current?.label ?? 'Choose workspace'}</strong></summary>
         <nav aria-label="Switch workspace">{workspaces.map(workspace => <a key={workspaceBase(workspace)}
           href={workspace.kind === 'member' ? '/member' : navigationItems(workspace)[0]?.href ?? '/'}>
@@ -66,7 +67,7 @@ export function AppShell({ children, workspaces, email }: { children: ReactNode;
       {links}
       <div className="shell-account"><span>{email ?? 'Signed in'}</span><a href="/account/settings">Account settings</a><SignOut /></div>
     </aside>
-    {mobile && <button className="shell-overlay" aria-label="Close navigation" onClick={() => setMobile(false)} />}
+    {mobile && <button className="shell-overlay" aria-label="Dismiss navigation backdrop" tabIndex={-1} onClick={() => setMobile(false)} />}
     <div className="shell-body"><header className="shell-header">
       <button className="shell-menu" type="button" aria-label="Open navigation" aria-expanded={mobile} onClick={() => setMobile(!mobile)}>☰</button>
       <nav aria-label="Breadcrumb" className="shell-crumbs"><a href="/">Workspaces</a>

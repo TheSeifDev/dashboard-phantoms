@@ -49,7 +49,7 @@
 .shell-search kbd { font-size: .7rem; border: 1px solid var(--shell-line); border-radius: 5px; padding: 2px 5px; }
 .shell-notifications { display: grid; place-items: center; min-width: 42px; min-height: 42px; border: 1px solid var(--shell-line); border-radius: 12px; }
 .shell-content { padding: 0 12px 24px; }
-.shell-menu, .shell-overlay { display: none; }
+.shell-menu, .shell-overlay, .shell-close { display: none; }
 .shell-dialog { width: min(520px, calc(100% - 24px)); max-height: 75dvh; background: var(--shell-panel); color: var(--shell-ink); border: 1px solid var(--shell-line); border-radius: 18px; padding: 20px; }
 .shell-dialog::backdrop { background: rgb(8 12 24 / .55); }
 .shell-dialog-head { display: flex; align-items: center; justify-content: space-between; }
@@ -63,6 +63,7 @@
   .app-shell { grid-template-columns: minmax(0, 1fr); }
   .shell-sidebar { position: fixed; inset-block: 0; inset-inline-start: 0; width: min(280px, 85vw); z-index: 4; visibility: hidden; transform: translateX(-100%); }
   .shell-sidebar--open { visibility: visible; transform: none; }
+  .shell-close { display: block; position: absolute; inset-block-start: 20px; inset-inline-end: 14px; width: 34px; height: 34px; border: 1px solid var(--shell-line); border-radius: 10px; background: var(--shell-panel); color: var(--shell-ink); font-size: 1.3rem; }
   .shell-overlay { display: block; position: fixed; inset: 0; z-index: 3; border: 0; background: rgb(8 12 24 / .5); }
   .shell-menu { display: block; min-width: 42px; }
   .shell-header { padding: 10px 14px; }
