@@ -62,7 +62,7 @@ export function JoinReview() {
     {!busy && !error && !reviews.length && <p>No requests awaiting review.</p>}
     {reviews.map(review => <article className="product-editor" key={review.invitation_id}>
       <h3>{review.full_name}</h3><p>{review.email}</p>
-      <p>{formatCairoDateTime(review.submitted_at)}</p>
+      <p>{formatCairoDateTime(new Date(review.submitted_at).toISOString())}</p>
       {review.phone && <p>{review.phone}</p>}{review.residence && <p>{review.residence}</p>}
       {review.bio && <p>{review.bio}</p>}
       {!review.email_identity_matches && <p role="alert">The account and invitation emails do not match.</p>}

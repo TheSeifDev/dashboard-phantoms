@@ -386,3 +386,23 @@ test('members cannot review join requests', async ({page}) => {
   }});
   expect(issue.status()).toBe(403);
 });
+
+test('meeting audience and edits are validated on the server', async ({page}) => {
+  await signIn(page,'admin');
+  const values = {meetingId:'',title:'Synthetic meeting',description:'Fixture meeting',mode:'offline',
+    starts_at:'2026-12-25T14:00',duration_minutes:'60',online_url:'',location:'Room 1',
+    audienceType:'members',audienceTargets:String(data.users.member.memberId),status:'scheduled'};
+  const command = (v: typeof values) => page.request.post('/api/product/commands',{headers:{Origin:origin},
+    data:{kind:'admin',section:'meetings',command:'meeting',values:v}});
+  expect((await command({...values,audienceTargets:'invalid'})).status()).toBe(400);
+  expect((await command(values)).status()).toBe(200);
+  await page.goto('/admin/meetings');
+  await page.getByText('Save meeting',{exact:true}).click();
+  const meeting = page.getByLabel('Existing meeting');
+  const meetingId = await meeting.locator('option').filter({hasText:'Synthetic meeting'}).getAttribute('value');
+  expect(meetingId).toBeTruthy();
+  await meeting.selectOption(meetingId!);
+  await page.getByLabel('Status',{exact:true}).selectOption('cancelled');
+  await page.getByRole('button',{name:'Save meeting'}).click();
+  await expect(page.getByRole('status')).toHaveText('Saved successfully.');
+});

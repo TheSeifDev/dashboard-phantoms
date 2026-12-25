@@ -61,7 +61,7 @@ export function Invitations({ members }: { members: Array<{ value: string; label
     {!invites.length && <p>No invitations to display.</p>}
     {invites.map(invite => <article className="product-editor" key={invite.id}>
       <p>{invite.email ?? 'Unassigned email'} · {invite.purpose} · {invite.status}</p>
-      <p>Expires {formatCairoDateTime(invite.expires_at)}</p>
+      <p>Expires {formatCairoDateTime(new Date(invite.expires_at).toISOString())}</p>
       {invite.status === 'pending' && <button disabled={busy} onClick={() => void revoke(invite.id)}>Revoke invitation</button>}
     </article>)}
   </section>;

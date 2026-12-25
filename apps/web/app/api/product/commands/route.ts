@@ -58,7 +58,17 @@ export async function POST(request: Request) {
       case 'strike': name = 'admin_issue_strike'; args = { p_member_id: v.member, p_title: v.title, p_feedback: v.feedback }; break;
       case 'meeting':
         if ((v.mode === 'online' && !v.online_url) || (v.mode === 'offline' && !v.location)) throw new GatewayError(400);
-        name = 'admin_save_meeting'; args = { p_payload: { ...v, audience: { type: 'all' } } }; break;
+        {
+          const targets = String(v.audienceTargets ?? '').split(',').map(s => s.trim()).filter(Boolean);
+          if (targets.length > 200 || ((v.audienceType === 'teams' || v.audienceType === 'members') && !targets.length)
+            || (v.audienceType === 'teams' && targets.some(s => !/^[a-z0-9-]{1,80}$/.test(s)))
+            || (v.audienceType === 'members' && targets.some(s => !/^[1-9]\d{0,14}$/.test(s)))) throw new GatewayError(400);
+          const audience = v.audienceType === 'teams' ? {type:'teams',teams:targets}
+            : v.audienceType === 'members' ? {type:'members',member_ids:targets.map(Number)} : {type:v.audienceType};
+          name = 'admin_save_meeting'; args = { p_payload: { id:v.meetingId,title:v.title,description:v.description,
+            mode:v.mode,starts_at:v.starts_at,duration_minutes:v.duration_minutes,online_url:v.online_url,
+            location:v.location,status:v.status,audience } }; break;
+        }
       case 'attendance': name = 'admin_mark_attendance'; args = {p_meeting_id:v.meeting,p_code:v.code}; break;
       case 'publish': name = 'product_publish_announcement'; args = {p_title:v.title,p_content:v.content,p_priority:v.priority}; break;
       case 'team-create': name = 'owner_create_team'; args = {p_name:v.name,p_slug:v.slug}; break;

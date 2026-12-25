@@ -2,7 +2,7 @@ import 'server-only';
 import { GatewayError, rpc, sessionToken, uuid } from './task-gateway';
 import { shellData } from './shell-data';
 import { navigationItems, workspaceBase } from './workspace-navigation';
-import { cairoDateInput } from '../../../packages/domain/src/date-time';
+import { cairoDateInput, formatCairoDateTime, PHANTOMS_TIME_ZONE } from '../../../packages/domain/src/date-time';
 
 type Row = Record<string, unknown>;
 type RecordFields = { title: string[]; detail?: string[]; meta?: string[]; date?: string; url?: string; href?: string };
@@ -196,7 +196,23 @@ export async function productPage(kind: string, section: string, teamId?: string
     const s = object(await call(kind === 'member' ? 'member_meetings' : 'admin_list_meetings', kind === 'member' ? {} : { p_limit: 100, p_offset: 0 }));
     for (const key of ['meetings','upcoming','history']) if (Array.isArray(s[key]))
       add(key, s[key], { title: ['title'], detail: ['description'], meta: ['mode'], date: 'starts_at', url: 'online_url' });
-    if (kind === 'admin') choices.meeting = rows(s.meetings).map(m => ({value:string(m.id),label:`${string(m.title)} · ${string(m.starts_at)}`}));
+    if (kind === 'admin') {
+      choices.meeting = rows(s.meetings).map(m => ({value:string(m.id),label:`${string(m.title)} · ${formatCairoDateTime(new Date(string(m.starts_at)).toISOString())}`}));
+      choices.meetingId = choices.meeting;
+      Object.assign(initial, {audienceType:'all',status:'scheduled',mode:'online'});
+      for (const m of rows(s.meetings)) {
+        const audience = object(m.audience);
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:PHANTOMS_TIME_ZONE,year:'numeric',
+          month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+          .formatToParts(new Date(string(m.starts_at))).map(p => [p.type,p.value]));
+        initialByChoice[string(m.id)] = {meetingId:string(m.id),title:string(m.title),description:string(m.description),
+          mode:string(m.mode),starts_at:`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`,
+          duration_minutes:string(m.duration_minutes),online_url:string(m.online_url),location:string(m.location),
+          audienceType:string(audience.type) || 'all',audienceTargets:
+            (Array.isArray(audience.teams) ? audience.teams : Array.isArray(audience.member_ids) ? audience.member_ids : []).join(','),
+          status:string(m.status)};
+      }
+    }
   } else if (section === 'references') {
     const s = object(await call(kind === 'member' ? 'member_references' : 'admin_list_references'));
     add('Reference library', s.links, { title: ['title'], detail: ['description'], meta: ['category'], url: 'url' });

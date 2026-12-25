@@ -51,7 +51,7 @@ The Phase 5 legacy migration plan remains authoritative for conflicts, ranking, 
 | `/admin/web-projects`, `/member/projects` and project detail | Projects, ideas, invitations, agreement acceptance, task status and weekly reports | Full milestone, resource, deliverable, agreement and integration management |
 | `/{member,admin}/icpc` | Section navigation, scoped reads, selected problem, contest, training and knowledge actions | Full assignment, scoring, calendar and management parity |
 | `/{member,admin}/ledger`, `/team/:teamId/ledger` | Scoped summaries, payment declaration and review, expense and due creation | Historical management controls |
-| `/{member,admin}/meetings`, `/{member,admin}/references` | Read views, scheduling, attendance marking and reference creation | Editing and audience management |
+| `/{member,admin}/meetings`, `/{member,admin}/references` | Read views, scheduling, editing, audience targeting, attendance marking and reference creation | Full attendance management |
 | `/admin/announcements`, `/member/notifications`, `/team/:teamId/announcements` | Publishing, member inbox and read receipts | Full audience targeting and announcement management |
 | `/admin/communications`, `/admin/assistant`, `/admin/access` | Delivery status, authorized assistant requests and owner permission controls | Telegram administration and capability request workflows |
 | `/member/settings`, `/forgot-password`, `/member/recovery` | Profile editing, guarded password change and PKCE recovery | Controlled provider success verification |
