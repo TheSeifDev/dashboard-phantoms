@@ -258,7 +258,13 @@ export async function productPage(kind: string, section: string, teamId?: string
     if (workspace.permissions.includes('notes')) add('Notes', await table('notes','id,text,target_name,created_at',token), { title: ['text'], meta: ['target_name'], date: 'created_at' });
     add('Member ranking', await table('members','id,full_name,completion_rank,bonus_infinite',token),
       { title: ['full_name'], meta: ['completion_rank','bonus_infinite'] });
-  } else if (kind === 'admin' && section === 'members') add('Members', await table('members','id,full_name,email,work_status',token));
+  } else if (kind === 'admin' && section === 'members') {
+    add('Members', await table('members','id,full_name,email,work_status',token));
+    const requests = rows(object(await call('admin_list_member_deletion_requests')).requests);
+    add('Account deletion requests',requests,{title:['member_name'],detail:['member_reason'],meta:['status'],date:'requested_at'});
+    choices.request = requests.filter(r => r.status === 'pending')
+      .map(r => ({value:string(r.request_id),label:string(r.member_name)}));
+  }
   else if (kind === 'admin' && section === 'announcements') add('Announcements', await table('announcements','id,title,content,created_at',token));
   else if (kind === 'admin' && section === 'access') {
     const accounts = rows(await call('admin_list_accounts'));

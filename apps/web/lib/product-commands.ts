@@ -37,6 +37,8 @@ const definitions: Record<string, Command[]> = {
     {id:'attendance',label:'Record attendance',fields:[number('meeting','Meeting'),text('code','Academic number or scanned code')]}],
   'admin/announcements': [{id:'publish',label:'Publish announcement',fields:[text('title','Title'),long('content','Content'),
     select('priority','Priority',['low','normal','high','urgent'])]}],
+  'admin/members': [{id:'reject-deletion',label:'Reject account deletion request',fields:[text('request','Pending request'),
+    {...long('note','Decision note'),optional:true}]}],
   'admin/teams': [{id:'team-create',label:'Create team',fields:[text('name','Team name'),text('slug','Team slug')]}],
   'admin/access': [{id:'admin-permissions',label:'Update admin permissions',fields:[text('user','Admin account'),
     {key:'permissions',label:'Section permissions',type:'permissions'}]},

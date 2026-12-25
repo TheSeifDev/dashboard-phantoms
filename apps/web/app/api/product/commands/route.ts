@@ -52,6 +52,9 @@ export async function POST(request: Request) {
       case 'rating': name = 'admin_add_member_rating'; args = { p_member_id: v.member, p_points: v.points, p_reason: v.reason }; break;
       case 'admin-evaluation': name = 'product_create_evaluation'; args = {p_member_id:v.member,p_title:v.title,
         p_grade:v.grade,p_points:v.points,p_feedback:v.feedback}; break;
+      case 'reject-deletion':
+        if (!uuid.test(String(v.request))) throw new GatewayError(400);
+        name = 'admin_reject_member_deletion'; args = {p_request_id:v.request,p_note:v.note}; break;
       case 'strike': name = 'admin_issue_strike'; args = { p_member_id: v.member, p_title: v.title, p_feedback: v.feedback }; break;
       case 'meeting':
         if ((v.mode === 'online' && !v.online_url) || (v.mode === 'offline' && !v.location)) throw new GatewayError(400);

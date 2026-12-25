@@ -15,13 +15,16 @@ export function ProductView({ title, subtitle, panels, recordBase, tabs, activeT
     choices?: Record<string,FormOptions>; initialByChoice?: Record<string,Record<string,string>> };
 }) {
   const [query, setQuery] = useState('');
+  const availableCommands = editor ? productCommands(editor.kind, editor.section).filter(command =>
+    (!editor.commandIds || editor.commandIds.includes(command.id)) && command.fields.every(field =>
+      field.optional || !Object.hasOwn(editor.choices ?? {},field.key) || !!editor.choices?.[field.key]?.length)) : [];
   return <main className="product-page">
     <header className="product-heading"><div><p className="product-eyebrow">{subtitle}</p><h1>{title}</h1></div>
       <label className="product-filter">Filter records<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
     </header>
-    {editor && productCommands(editor.kind, editor.section).filter(c => !editor.commandIds || editor.commandIds.includes(c.id)).length > 0 &&
+    {editor && availableCommands.length > 0 &&
       <ProductForm key={`${editor.kind}:${editor.teamId}:${editor.projectId}:${editor.section}:${editor.commandIds}`} {...editor}
-        commands={productCommands(editor.kind, editor.section).filter(c => !editor.commandIds || editor.commandIds.includes(c.id))} />}
+        commands={availableCommands} />}
     {tabs && <nav className="product-tabs" aria-label="Sections">{tabs.map(tab =>
       <a key={tab} aria-current={tab === activeTab ? 'page' : undefined} href={`?tab=${tab}`}>{tab}</a>)}</nav>}
     <div className="product-panels">{panels.map(panel => {
