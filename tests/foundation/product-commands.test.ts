@@ -12,6 +12,7 @@ test('command parser rejects extra authority fields and unsafe links', () => {
   const command = productCommands('admin','references')[0];
   const data = {title:'Docs',url:'https://example.org',description:'Guide',category:'docs'};
   assert.equal(parseCommand(command, data).url, 'https://example.org/');
+  assert.equal(parseCommand(command, data).team_slug, null);
   assert.throws(() => parseCommand(command, {...data,member_id:'123'}));
   assert.throws(() => parseCommand(command, {...data,url:'javascript:alert(1)'}));
 });

@@ -180,6 +180,7 @@ export function parseCommand(command: Command, input: unknown): Record<string,st
   const result: Record<string,string | number | null> = {};
   for (const field of command.fields) {
     const raw = data[field.key];
+    if (raw == null && field.optional) { result[field.key] = null; continue; }
     if (typeof raw !== 'string' || raw.length > (field.type === 'long' ? 10000 : 2048)) throw new TypeError('INVALID_INPUT');
     const value = raw.trim();
     if (!value) {
