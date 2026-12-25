@@ -1,0 +1,140 @@
+import { test, expect, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+
+type Role = 'owner' | 'admin' | 'head' | 'monitor' | 'member' | 'other';
+interface Fixtures {
+  users: Record<Role, { email: string; password: string; memberId: number }>;
+  teams: { software: string; hardware: string };
+  assignments: { direct: string; revision: string };
+}
+const fixtures = JSON.parse(process.env.PHANTOMS_E2E_FIXTURES ?? 'null') as Fixtures | null;
+if (!fixtures) throw new Error('Run through the disposable CI fixture runner');
+const data = fixtures;
+const origin = 'http://127.0.0.1:4317';
+async function signIn(page: Page, role: Role) {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(data.users[role].email);
+  await page.getByLabel('Password').fill(data.users[role].password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'PHANTOMS Tasks' })).toBeVisible();
+}
+const teamPath = (id = data.teams.software) => `/team/${id}/tasks`;
+const memberTask = (name: 'direct' | 'revision') => `/member/tasks/${data.assignments[name]}`;
+const teamTask = (name: 'direct' | 'revision') => `${teamPath()}/${data.assignments[name]}`;
+async function command(page: Page, payload: object, key = randomUUID()) {
+  return page.request.post('/api/work/tasks', {
+    headers: { Origin: origin, 'Idempotency-Key': key },
+    data: { workspace: { kind: 'member' }, payload },
+  });
+}
+
+test('workspace access and scope for all roles', async ({ page }) => {
+  for (const role of ['owner', 'admin', 'head', 'monitor', 'member', 'other'] as const) {
+    await signIn(page, role);
+    await expect(page.getByRole('link', { name: 'Member Portal' })).toBeVisible();
+    if (role === 'owner' || role === 'admin') {
+      await expect(page.getByRole('link', { name: 'Admin Workspace' })).toBeVisible();
+      await page.goto('/admin/tasks');
+      await expect(page.getByRole('heading', { name: 'Tasks' })).toBeVisible();
+    } else {
+      await page.goto('/admin/tasks');
+      await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+    }
+    if (role === 'head' || role === 'monitor') {
+      await page.goto('/');
+      await expect(page.getByRole('link', { name: 'Software Team Console' })).toBeVisible();
+      await page.goto(teamPath());
+      await expect(page.getByRole('heading', { name: 'Tasks' })).toBeVisible();
+      await page.goto(teamPath(data.teams.hardware));
+      await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+    }
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  }
+});
+
+test('cross-member, forged projection, invalid UUID, origin and revoked session denied', async ({ page, browser }) => {
+  await signIn(page, 'other');
+  await page.evaluate(() => localStorage.setItem('access', JSON.stringify({ role: 'owner', canReview: true })));
+  await page.goto(memberTask('direct'));
+  await expect(page.getByRole('heading', { name: 'Access denied' })).toBeVisible();
+  const forged = await command(page, { action: 'start', assignmentId: data.assignments.direct, expectedVersion: 0 });
+  expect(forged.status()).toBe(403);
+  await page.goto('/member/tasks/not-a-uuid');
+  await expect(page.getByRole('heading', { name: /not found/i })).toBeVisible();
+  const crossOrigin = await page.request.post('/api/work/tasks', {
+    headers: { Origin: 'https://untrusted.example', 'Idempotency-Key': randomUUID() }, data: {},
+  });
+  expect(crossOrigin.status()).toBe(403);
+  const cookie = (await page.context().cookies()).find(c => c.name === 'phantoms_access');
+  expect(cookie?.httpOnly).toBe(true);
+  expect(cookie?.sameSite).toBe('Strict');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  const replay = await browser.newContext({ baseURL: origin });
+  await replay.addCookies([cookie!]);
+  const revoked = await replay.request.post('/api/work/tasks', {
+    headers: { Origin: origin, 'Idempotency-Key': randomUUID() },
+    data: { workspace: { kind: 'member' }, payload: { action: 'start', assignmentId: data.assignments.direct, expectedVersion: 0 } },
+  });
+  expect([401, 403]).toContain(revoked.status());
+  await replay.close();
+});
+
+test('assigned to approved with duplicate and stale command protection', async ({ page }) => {
+  await signIn(page, 'member');
+  await page.goto(memberTask('direct'));
+  await page.getByRole('button', { name: 'Start task' }).click();
+  await expect(page.getByText('in progress', { exact: true })).toBeVisible();
+  const payload = { action: 'submit', assignmentId: data.assignments.direct, expectedVersion: 1, note: 'Ready' };
+  const key = randomUUID();
+  const first = await command(page, payload, key);
+  expect(first.ok()).toBe(true);
+  const replay = await command(page, payload, key);
+  expect(await replay.json()).toEqual(await first.json());
+  expect((await command(page, payload)).status()).toBe(409);
+  await page.getByRole('button', { name: 'Sign out' }).count();
+  await signIn(page, 'head');
+  await page.goto(teamTask('direct'));
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('approved', { exact: true }).first()).toBeVisible();
+});
+
+test('revision, resubmission and approval across Monitor and Admin', async ({ page }) => {
+  await signIn(page, 'member');
+  await page.goto(memberTask('revision'));
+  await page.getByRole('button', { name: 'Start task' }).click();
+  await expect(page.getByText('in progress', { exact: true })).toBeVisible();
+  await page.getByLabel('Note').fill('First draft');
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(page.getByText('submitted', { exact: true })).toBeVisible();
+  await signIn(page, 'monitor');
+  await page.goto(teamTask('revision'));
+  await page.getByLabel('Feedback').fill('Please revise');
+  await page.getByRole('button', { name: 'Request revision' }).click();
+  await expect(page.getByText('revision requested', { exact: true }).first()).toBeVisible();
+  await signIn(page, 'member');
+  await page.goto(memberTask('revision'));
+  await page.getByLabel('Note').fill('Updated draft');
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(page.getByText('submitted', { exact: true })).toBeVisible();
+  await signIn(page, 'admin');
+  await page.goto(`/admin/tasks/${data.assignments.revision}`);
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('approved', { exact: true }).first()).toBeVisible();
+});
+
+for (const [name, width, height] of [['mobile', 390, 844], ['tablet', 768, 1024], ['desktop', 1280, 800]] as const) {
+  test(`responsive task and notifications on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await signIn(page, 'member');
+    await page.goto(memberTask('revision'));
+    await expect(page.getByRole('heading', { name: 'E2E revision' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.goto('/member/notifications');
+    await expect(page.getByRole('heading', { name: 'My notifications' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

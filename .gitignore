@@ -67,6 +67,8 @@ pnpm-debug.log*
 frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
+apps/web/test-results/
+apps/web/playwright-report/
 .claude/
 .vscode/*
 !.vscode/extensions.json
