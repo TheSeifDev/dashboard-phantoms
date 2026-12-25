@@ -1,14 +1,41 @@
-name: Phase 3 Database Gate
+name: Rebuild Database and Phase 4 Gate
 
 on:
   workflow_dispatch:
   push:
-    branches: ['rebuild/phase-3-database-gate*']
+    branches: ['rebuild/**']
 
 permissions:
   contents: read
 
 jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: |
+          npm ci --prefix frontend --no-audit --no-fund
+          npm ci --prefix apps/web --no-audit --no-fund
+      - name: Typecheck and test shared packages
+        run: |
+          set -euo pipefail
+          cd frontend
+          for package in domain api ui config; do npx tsc -p "../packages/$package/tsconfig.json" --noEmit; done
+          npx tsx --test ../tests/foundation/*.test.ts
+      - name: Check web application
+        run: |
+          npm run typecheck --prefix apps/web
+          npm run lint --prefix apps/web
+          npm run build --prefix apps/web
+      - name: Check Vite compatibility
+        run: |
+          npm run lint --prefix frontend
+          npm run build --prefix frontend
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 45
