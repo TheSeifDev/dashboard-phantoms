@@ -1,0 +1,82 @@
+:root {
+  /* PHANTOMS dashboard anchor: crimson action, indigo signal, frosted surfaces. */
+  --ph-brand: #DC143C;
+  --ph-brand-hover: #B8102F;
+  --ph-accent: #5B5BF7;
+  --ph-bg: #EEF1F7;
+  --ph-surface: #FFFFFF;
+  --ph-surface-muted: #F2F4F9;
+  --ph-text: #0B1020;
+  --ph-text-muted: #525B72;
+  --ph-border: #DDE2EC;
+  --ph-success: #22B8E6;
+  --ph-warning: #B86A05;
+  --ph-danger: #B21031;
+  --ph-radius-sm: 10px;
+  --ph-radius-md: 14px;
+  --ph-radius-lg: 22px;
+  --ph-touch-target: 44px;
+  --ph-space-1: 4px;
+  --ph-space-2: 8px;
+  --ph-space-3: 12px;
+  --ph-space-4: 16px;
+  --ph-space-5: 24px;
+  --ph-shadow-card: 0 10px 28px -12px rgb(17 24 48 / 0.14);
+  --ph-font-sans: "IBM Plex Sans Arabic", "Inter", system-ui, sans-serif;
+}
+
+[data-theme="dark"] {
+  --ph-bg: #090B11;
+  --ph-surface: #12151D;
+  --ph-surface-muted: #181C26;
+  --ph-text: #F3F5FA;
+  --ph-text-muted: #A2AABB;
+  --ph-border: #262B38;
+  --ph-shadow-card: 0 16px 36px -14px rgb(0 0 0 / 0.65);
+}
+
+.phantoms-button {
+  min-height: var(--ph-touch-target);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 8px 20px;
+  font: 700 0.875rem/1.25 var(--ph-font-sans);
+  cursor: pointer;
+}
+
+.phantoms-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.phantoms-button--primary { background: var(--ph-brand); color: #fff; }
+.phantoms-button--secondary { background: var(--ph-surface); border-color: var(--ph-border); color: var(--ph-text); }
+.phantoms-button--ghost { background: transparent; color: var(--ph-accent); }
+.phantoms-button--danger { background: var(--ph-danger); color: #fff; }
+
+.phantoms-card {
+  min-width: 0;
+  padding: var(--ph-space-4);
+  border: 1px solid var(--ph-border);
+  border-radius: var(--ph-radius-md);
+  background: var(--ph-surface);
+  color: var(--ph-text);
+  box-shadow: var(--ph-shadow-card);
+}
+
+.phantoms-status-badge {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--ph-surface-muted);
+  color: var(--ph-text-muted);
+  font: 700 0.75rem/1 var(--ph-font-sans);
+}
+
+.phantoms-status-badge--info { color: var(--ph-accent); }
+.phantoms-status-badge--success { color: var(--ph-success); }
+.phantoms-status-badge--warning { color: var(--ph-warning); }
+.phantoms-status-badge--danger { color: var(--ph-danger); }
+
