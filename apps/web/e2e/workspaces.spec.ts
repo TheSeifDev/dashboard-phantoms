@@ -35,6 +35,17 @@ test('account settings and installation information', async ({page}) => {
   await expect(page.getByRole('heading',{name:'Settings'})).toBeVisible();
 });
 
+test('member experience preview validates locally and requires member administration', async ({page}) => {
+  await signIn(page,'admin');
+  await page.goto('/admin/members/experience');
+  await expect(page.getByRole('heading',{name:'Member experience preview'})).toBeVisible();
+  await page.getByRole('button',{name:'Validate preview'}).click();
+  await expect(page.getByRole('status')).toBeVisible();
+  await signIn(page,'member');
+  await page.goto('/admin/members/experience');
+  await expect(page.getByRole('heading',{name:'Access denied'})).toBeVisible();
+});
+
 test('temporary passwords cannot open the workspace session', async ({page}) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill(data.users.temporary.email);
