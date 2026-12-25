@@ -148,18 +148,35 @@ export async function POST(request: Request) {
         name = 'admin_set_capability'; args = {p_user_id:v.user,p_capability:v.capability,p_granted:v.granted==='yes'}; break;
       case 'reference': name = 'admin_save_reference'; args = { p_payload: v }; break;
       case 'payment': name = 'member_ledger_declare_payment'; args = { p_payload: v }; break;
-      case 'icpc-note': name = 'icpc_save_note'; args = { p_payload: v }; break;
+      case 'icpc-note': {
+        const {noteId,...note} = v;
+        if (noteId != null && Number(noteId) <= 0) throw new GatewayError(400);
+        name = 'icpc_save_note'; args = {p_payload:{...note,id:noteId}}; break;
+      }
       case 'icpc-join': name = 'icpc_contest_join'; args = { p_id: v.id }; break;
       case 'icpc-progress': name = 'icpc_set_progress'; args = { p_assignment_id: v.id, p_status: v.status }; break;
       case 'icpc-topic': name = 'icpc_set_topic'; args = {p_topic_id:v.id,p_status:v.status}; break;
-      case 'icpc-problem': name = 'icpc_save_problem'; args = {p_payload:v}; break;
-      case 'icpc-contest': name = 'icpc_save_contest'; args = {p_payload:v}; break;
+      case 'icpc-problem': {
+        const {problemId,externalId,editorialUrl,topics,...problem} = v;
+        const tags = String(topics ?? '').split(',').map(t => t.trim()).filter(Boolean);
+        if ((problemId != null && Number(problemId) <= 0) || tags.length > 100 || new Set(tags).size !== tags.length)
+          throw new GatewayError(400);
+        name = 'icpc_save_problem'; args = {p_payload:{...problem,id:problemId,external_id:externalId,editorial_url:editorialUrl,topics:tags}}; break;
+      }
+      case 'icpc-contest': {
+        const {contestId,...contest} = v;
+        if (contestId != null && Number(contestId) <= 0) throw new GatewayError(400);
+        name = 'icpc_save_contest'; args = {p_payload:{...contest,id:contestId}}; break;
+      }
       case 'icpc-link': name = 'icpc_link_platform'; args = {p_payload:v}; break;
       case 'icpc-rating':
         if (Number(v.rating) < 0 || Number(v.rating) > 10000) throw new GatewayError(400);
         name = 'icpc_add_rating'; args = {p_payload:v}; break;
-      case 'icpc-session':
-        name = 'icpc_save_session'; args = {p_payload:v}; break;
+      case 'icpc-session': {
+        const {sessionId,...session} = v;
+        if (sessionId != null && Number(sessionId) <= 0) throw new GatewayError(400);
+        name = 'icpc_save_session'; args = {p_payload:{...session,id:sessionId}}; break;
+      }
       case 'icpc-assign':
         if (!uuid.test(String(v.user)) || Number(v.problem) <= 0) throw new GatewayError(400);
         name = 'icpc_assign_problem'; args = {p_problem_id:v.problem,p_user_ids:[v.user],p_due:v.due}; break;

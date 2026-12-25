@@ -522,6 +522,26 @@ test('members cannot assign ICPC problems through a forged admin workspace', asy
   expect(denied.status()).toBe(403);
 });
 
+test('ICPC managers can edit a problem without losing its metadata', async ({page}) => {
+  await signIn(page,'admin');
+  const values = {problemId:'',title:'Fixture problem',url:'https://example.com/problem',platform:'codeforces',
+    difficulty:'medium',description:'Original',externalId:'123A',editorialUrl:'https://example.com/editorial',topics:'graphs, bfs'};
+  const created = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'icpc',command:'icpc-problem',values,
+  }});
+  expect(created.status()).toBe(200);
+  await page.goto('/admin/icpc?tab=problems');
+  const editor = page.locator('details.product-editor').filter({has:page.getByLabel('Action')});
+  await editor.locator('summary').click();
+  await editor.getByLabel('Action').selectOption('icpc-problem');
+  await editor.getByLabel('Existing problem').selectOption({label:values.title});
+  await expect(editor.getByLabel('External ID')).toHaveValue('123A');
+  await editor.getByLabel('Description').fill('Updated');
+  await editor.getByRole('button',{name:'Save problem'}).click();
+  await expect(editor.getByRole('status')).toHaveText('Saved successfully.');
+  await expect(page.getByText('Updated',{exact:true})).toBeVisible();
+});
+
 test('team fields remain scoped to the authorized team', async ({page}) => {
   await signIn(page,'head');
   const create = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{

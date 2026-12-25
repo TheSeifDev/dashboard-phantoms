@@ -11,6 +11,13 @@ export type ProductPanel = { title: string; records: ProductRecord[] };
 const rows = (value: unknown): Row[] => Array.isArray(value) ? value.filter((r): r is Row => !!r && typeof r === 'object' && !Array.isArray(r)) : [];
 const object = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {};
 const string = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+function cairoLocalInput(value: unknown) {
+  const date = new Date(string(value));
+  if (!Number.isFinite(date.getTime())) return '';
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:PHANTOMS_TIME_ZONE,year:'numeric',
+    month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p => [p.type,p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
 function panel(title: string, data: unknown, fields: RecordFields): ProductPanel {
   const pick = (row: Row, keys: string[] = []) => keys.map(key => string(row[key])).find(Boolean) ?? '';
   return { title, records: rows(data).map(row => {
@@ -306,11 +313,34 @@ export async function productPage(kind: string, section: string, teamId?: string
     if (chosen === 'problems') {
       choices.id = rows(s.problems).flatMap(p => rows(p.assignments)
         .map(a => ({value:string(a.id),label:`${string(p.title)} · ${string(a.member)}`})));
-      if (kind === 'admin') choices.problem = rows(s.problems).map(p => ({value:string(p.id),label:string(p.title)}));
+      if (kind === 'admin') {
+        choices.problem = rows(s.problems).map(p => ({value:string(p.id),label:string(p.title)}));
+        choices.problemId = choices.problem;
+        for (const p of rows(s.problems)) initialByChoice[string(p.id)] = {problemId:string(p.id),title:string(p.title),
+          url:string(p.url),platform:string(p.platform),difficulty:string(p.difficulty),description:string(p.description),
+          externalId:string(p.external_id),editorialUrl:string(p.editorial_url),topics:Array.isArray(p.topics) ? p.topics.join(', ') : ''};
+      }
     }
     if (chosen === 'contests') {
       choices.id = rows(s.contests).map(c => ({value:string(c.id),label:string(c.name)}));
       choices.contest = choices.id;
+      if (kind === 'admin') {
+        choices.contestId = choices.id;
+        for (const c of rows(s.contests)) initialByChoice[string(c.id)] = {contestId:string(c.id),name:string(c.name),
+          starts_at:cairoLocalInput(c.starts_at),duration_minutes:string(c.duration_minutes),description:string(c.description)};
+      }
+    }
+    if (chosen === 'calendar' && kind === 'admin') {
+      choices.sessionId = rows(s.sessions).map(s => ({value:string(s.id),label:string(s.title)}));
+      for (const session of rows(s.sessions)) initialByChoice[string(session.id)] = {sessionId:string(session.id),
+        title:string(session.title),kind:string(session.kind),starts_at:cairoLocalInput(session.starts_at),
+        duration_minutes:string(session.duration_minutes),url:string(session.url),location:string(session.location),topic:string(session.topic)};
+    }
+    if (chosen === 'knowledge') {
+      const context = object(await call('icpc_context'));
+      const editable = rows(s.notes).filter(n => context.can_manage === true || n.author_id === context.user_id);
+      choices.noteId = editable.map(n => ({value:string(n.id),label:string(n.title)}));
+      for (const n of editable) initialByChoice[string(n.id)] = {noteId:string(n.id),title:string(n.title),content_md:string(n.content_md)};
     }
     if (chosen === 'overview' && Array.isArray(object(s.workout).items)) add('Today’s workout', object(s.workout).items,
       {title:['title'],meta:['status'],url:'url'});
