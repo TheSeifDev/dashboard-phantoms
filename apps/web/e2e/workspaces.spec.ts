@@ -144,13 +144,13 @@ for (const [name, width, height] of [['mobile', 390, 844], ['tablet', 768, 1024]
 test('product navigation and scoped feature reads', async ({ page }) => {
   await signIn(page, 'member');
   for (const [path, heading] of [
-    ['/member','Overview'], ['/member/performance','Performance'], ['/member/team','Team'],
+    ['/member','Member dashboard'], ['/member/performance','Performance'], ['/member/team','Team'],
     ['/member/projects','Projects'], ['/member/ledger','Ledger'], ['/member/meetings','Meetings'],
     ['/member/references','References'], ['/member/settings','Settings'], ['/member/icpc','Icpc'],
   ]) {
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(200);
-    await expect(page.getByRole('heading', {name:heading,exact:true})).toBeVisible();
+    await expect(page.getByRole('heading', {name:heading,exact:true,level:1})).toBeVisible();
   }
   const denied = await page.request.post('/api/product/commands', {
     headers:{Origin:origin}, data:{kind:'team',teamId:data.teams.software,section:'notes',command:'note',values:{text:'Forged',member:''}},
@@ -166,7 +166,7 @@ test('head and monitor retain both portals and deny other teams', async ({ page 
   for (const role of ['head','monitor'] as const) {
     await signIn(page, role);
     await page.goto('/member');
-    await expect(page.getByRole('heading', {name:'Overview',exact:true})).toBeVisible();
+    await expect(page.getByRole('heading', {name:'Member dashboard',exact:true})).toBeVisible();
     await page.goto(`/team/${data.teams.software}/performance`);
     await expect(page.getByRole('heading', {name:'Performance',exact:true})).toBeVisible();
     await page.goto(`/team/${data.teams.hardware}/notes`);

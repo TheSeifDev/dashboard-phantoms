@@ -60,7 +60,7 @@ export function AppShell({ children, workspaces, email }: { children: ReactNode;
       <a href="/" onClick={() => setMobile(false)} aria-label="PHANTOMS home"><Brand /></a>
       <details className="shell-switcher"><summary><span>Workspace</span><strong>{current?.label ?? 'Choose workspace'}</strong></summary>
         <nav aria-label="Switch workspace">{workspaces.map(workspace => <a key={workspaceBase(workspace)}
-          href={workspace.kind === 'member' ? '/member' : workspace.kind === 'admin' ? '/admin/dashboard' : workspaceBase(workspace)}>
+          href={workspace.kind === 'member' ? '/member' : navigationItems(workspace)[0]?.href ?? '/'}>
           {workspace.label}</a>)}</nav>
       </details>
       {links}
@@ -71,6 +71,7 @@ export function AppShell({ children, workspaces, email }: { children: ReactNode;
       <button className="shell-menu" type="button" aria-label="Open navigation" aria-expanded={mobile} onClick={() => setMobile(!mobile)}>☰</button>
       <nav aria-label="Breadcrumb" className="shell-crumbs"><a href="/">Workspaces</a>
         {crumbs.map((part, index) => <span key={index}> / {part.replaceAll('-', ' ')}</span>)}</nav>
+      {workspaces.some(w => w.kind === 'member') && <a className="shell-notifications" href="/member/notifications" aria-label="Notification center"><Icon name="bell" /></a>}
       <button className="shell-search" type="button" onClick={openSearch}><Icon name="search" /> <span>Search</span> <kbd>⌘ K</kbd></button>
     </header><div id="shell-content" className="shell-content">{children}</div></div>
     <dialog ref={dialog} className="shell-dialog"><div className="shell-dialog-head"><h2>Search workspaces</h2>

@@ -2,11 +2,13 @@ import { notFound } from 'next/navigation';
 import { GatewayError } from './task-gateway';
 import { productPage } from './product-data';
 import { ProductView } from './product-view';
+import { DashboardView } from './product-dashboard';
 
 const tabs = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
 export async function ProductRoute({ kind, section, teamId, tab }: { kind: string; section: string; teamId?: string; tab?: string }) {
   try {
     const result = await productPage(kind, section, teamId, tab);
+    if (!section || section === 'dashboard') return <DashboardView workspace={result.workspace} panels={result.panels} />;
     const title = section ? section.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Overview';
     return <ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
       editor={{ kind, teamId, section, initial: result.initial, choices: result.choices }}

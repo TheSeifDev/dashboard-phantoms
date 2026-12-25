@@ -101,16 +101,19 @@ export async function productPage(kind: string, section: string, teamId?: string
   if (!section || section === 'dashboard') {
     if (kind === 'member') {
       const s = await snapshot();
+      add('Recent assignments', await call('work_task_list', {p_workspace:'member',p_team:null}),
+        {title:['title'],meta:['state'],date:'deadline',href:'assignmentId'});
       add('My teams', s.teams, { title: ['name'], meta: ['status'] });
       add('Recent evaluations', s.evaluations);
     } else if (kind === 'team') {
       add('Team', [{ name: workspace.label }]);
       if (workspace.permissions.includes('members')) add('Members', await call('team_list_roster', { ...teamArgs, p_feature: 'members' }));
-      if (workspace.permissions.includes('tasks')) add('Tasks', await call('work_task_list', { p_workspace: 'team', p_team: teamId }), { title: ['title'], meta: ['state'] });
+      if (workspace.permissions.includes('tasks')) add('Recent assignments', await call('work_task_list', { p_workspace: 'team', p_team: teamId }),
+        { title:['title'],meta:['state'],date:'deadline',href:'assignmentId' });
     } else {
       if (workspace.permissions.includes('tasks')) {
         const tasks = await call('work_task_list', { p_workspace: 'admin', p_team: null });
-        add('Current assignments', tasks, { title: ['title'], meta: ['state'] });
+        add('Recent assignments', tasks, {title:['title'],meta:['state'],date:'deadline',href:'assignmentId'});
       }
     }
   } else if (kind === 'member' && ['performance','team','settings'].includes(section)) {

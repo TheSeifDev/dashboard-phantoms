@@ -17,5 +17,5 @@ export function cairoInputToInstant(input: string): string {
   }
   // Reject skipped and repeated local times so users can choose an unambiguous time.
   if (matches.length !== 1) throw new TypeError('INVALID_CAIRO_TIME');
-  return new Date(matches[0]).toISOString();
+  return new Date(matches[0]!).toISOString();
 }

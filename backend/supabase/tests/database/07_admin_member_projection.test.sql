@@ -21,11 +21,11 @@ BEGIN
   WHERE email = 'alice@phantoms-test.example';
 END $$;
 
--- The disposable chain applies all 103 canonical files; historical provenance remains
+-- The disposable chain applies all 104 canonical files; historical provenance remains
 -- anchored to the original 24 initialization migrations.
-SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations), 103,
-  'local disposable migration history records all 103 canonical files');
-SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261226130000',
+SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations), 104,
+  'local disposable migration history records all 104 canonical files');
+SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261226140000',
   'local disposable migration history ends at the product member snapshot');
 SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations
            WHERE version <= '20261114164006'), 24,
