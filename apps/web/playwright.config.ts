@@ -13,6 +13,8 @@ export default defineConfig({
     command: 'npm run dev -- --hostname 127.0.0.1 --port 4317',
     url: 'http://127.0.0.1:4317',
     reuseExistingServer: false,
+    stdout: 'pipe',
+    stderr: 'pipe',
     timeout: 120000,
   },
 });

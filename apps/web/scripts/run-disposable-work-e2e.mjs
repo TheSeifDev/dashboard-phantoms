@@ -61,7 +61,8 @@ try {
 } finally { await db.end(); }
 const require = createRequire(import.meta.url);
 const childEnv = Object.fromEntries(['PATH','HOME','CI','TMPDIR','SYSTEMROOT'].filter(k => process.env[k]).map(k => [k,process.env[k]]));
-Object.assign(childEnv, { SUPABASE_URL: env.API_URL, SUPABASE_ANON_KEY: env.ANON_KEY, PHANTOMS_E2E_FIXTURES: JSON.stringify(fixtures), NEXT_TELEMETRY_DISABLED: '1' });
+Object.assign(childEnv, { SUPABASE_URL: env.API_URL, SUPABASE_ANON_KEY: env.ANON_KEY, PHANTOMS_APP_ORIGIN: 'http://127.0.0.1:4317',
+  PHANTOMS_E2E_FIXTURES: JSON.stringify(fixtures), NEXT_TELEMETRY_DISABLED: '1' });
 const result = spawnSync(process.execPath, [require.resolve('@playwright/test/cli'), 'test'], {
   cwd: resolve(root,'apps/web'), env: childEnv, stdio: 'inherit',
 });

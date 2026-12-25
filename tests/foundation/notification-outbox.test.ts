@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createDeliveryAdapters, processOutbox } from '../../packages/api/src/notification-outbox.ts';
 import type { NotificationJob, OutboxStore } from '../../packages/api/src/notification-outbox.ts';
+import { cairoDateInput, formatCairoDateTime } from '../../packages/domain/src/date-time.ts';
 
 const job: NotificationJob = { id: 'job', eventId: 'event', assignmentId: 'assignment', memberId: 1,
   channel: 'push', dedupKey: 'event:push', leaseToken: 'lease', attempts: 1, type: 'task_approved' };
@@ -25,4 +26,26 @@ test('in-app and Telegram use leased RPCs and a lost lease is reported', async (
   const store: OutboxStore = { claim: async () => [{ ...job, channel: 'in_app' }, { ...job, channel: 'telegram' }], finish: async () => false };
   assert.deepEqual(await processOutbox(store, adapters), { delivered: 0, failed: 0, lostLease: 2 });
   assert.deepEqual(calls, ['work_deliver_in_app', 'work_deliver_telegram']);
+});
+test('controlled channel failures are redacted and retain distinct deduplication keys', async () => {
+  const channels = ['in_app', 'push', 'telegram'] as const;
+  const jobs = channels.map(channel => ({ ...job, channel, dedupKey: `event:${channel}` }));
+  const finishes: Array<string | null> = [];
+  const store: OutboxStore = {
+    claim: async () => jobs,
+    finish: async (_id, _lease, error) => { finishes.push(error); return true; },
+  };
+  const adapters = createDeliveryAdapters(async name => {
+    if (name === 'work_push_subscription') return { endpoint: 'https://push.example' };
+    throw new Error('sensitive provider detail');
+  }, async () => { throw new Error('sensitive provider detail'); });
+  assert.deepEqual(await processOutbox(store, adapters), { delivered: 0, failed: 3, lostLease: 0 });
+  assert.deepEqual(finishes, ['IN_APP_DELIVERY_FAILED', 'PUSH_DELIVERY_FAILED', 'TELEGRAM_DELIVERY_FAILED']);
+  assert.equal(new Set(jobs.map(item => item.dedupKey)).size, 3);
+});
+test('notification dates use Cairo including seasonal offsets', () => {
+  assert.equal(cairoDateInput('2026-01-01T22:30:00Z'), '2026-01-02');
+  assert.equal(cairoDateInput('2026-07-01T21:30:00Z'), '2026-07-02');
+  assert.match(formatCairoDateTime('2026-01-01T22:30:00Z'), /00:30/);
+  assert.match(formatCairoDateTime('2026-07-01T21:30:00Z'), /00:30/);
 });

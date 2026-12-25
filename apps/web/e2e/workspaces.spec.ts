@@ -15,7 +15,9 @@ async function signIn(page: Page, role: Role) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(data.users[role].email);
   await page.getByLabel('Password').fill(data.users[role].password);
+  const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/work/session') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Sign in' }).click();
+  expect((await responsePromise).status(), `Sign in for ${role}`).toBe(200);
   await expect(page.getByRole('heading', { name: 'PHANTOMS Tasks' })).toBeVisible();
 }
 const teamPath = (id = data.teams.software) => `/team/${id}/tasks`;

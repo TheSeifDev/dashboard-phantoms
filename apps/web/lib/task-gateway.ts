@@ -57,7 +57,10 @@ export async function taskDetail(id: string, workspace: WorkspaceRef): Promise<T
   };
 }
 export function requireSameOrigin(request: Request) {
-  if (request.headers.get('origin') !== new URL(request.url).origin) throw new GatewayError(403);
+  // Next may normalize its internal request URL behind a proxy. A configured
+  // public origin is trusted server configuration, never a forwarded header.
+  const expected = new URL(process.env.PHANTOMS_APP_ORIGIN ?? request.url).origin;
+  if (request.headers.get('origin') !== expected) throw new GatewayError(403);
 }
 export function failure(error: unknown): Response {
   return Response.json({ error: 'Task request could not be completed.' }, { status: error instanceof GatewayError ? error.status : 500 });

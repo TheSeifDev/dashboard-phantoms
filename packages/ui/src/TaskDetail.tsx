@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { formatCairoDateTime } from '../../domain/src/date-time.ts';
+import { safeHttpUrl } from '../../domain/src/safe-url.ts';
 import type { TaskEvent, WorkAssignment, WorkReview, WorkSubmission, WorkTask } from '../../domain/src/task-workflow.ts';
 import { Button } from './Button.tsx';
 import { Card } from './Card.tsx';
@@ -52,7 +53,7 @@ export function TaskDetail({ task, assignment, submissions, reviews, events, can
       <ol>{submissions.map((item) => <li key={item.id}>
         <time dateTime={item.submittedAt}>{formatCairoDateTime(item.submittedAt)}</time>
         <p>{item.note}</p>
-        {item.url && /^https?:\/\//i.test(item.url) && <a href={item.url} target="_blank" rel="noreferrer">Submission link</a>}
+        {item.url && safeHttpUrl(item.url) && <a href={safeHttpUrl(item.url)!} target="_blank" rel="noreferrer">Submission link</a>}
         {reviews.filter((entry) => entry.submissionId === item.id).map((entry) => <p key={entry.id}>{entry.decision.replaceAll('_', ' ')} · {entry.feedback}</p>)}
       </li>)}</ol>
     </section>
