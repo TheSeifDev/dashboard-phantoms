@@ -210,6 +210,9 @@ for (const [name,width,height] of [['mobile',390,844],['tablet',768,1024],['desk
     await page.goto('/member/settings');
     if (width <= 900) await page.getByRole('button',{name:'Open navigation'}).click();
     await expect(page.getByRole('navigation',{name:'Workspace navigation'})).toBeVisible();
+    await page.getByRole('button',{name:/Search/}).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByRole('button',{name:'Close search'}).click();
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByLabel('Search pages').fill('Performance');
@@ -296,6 +299,11 @@ test('project invitations require the invited member and current agreement', asy
     values:{milestoneId:'',title:'Synthetic milestone',description:'Fixture',phase:'',status:'planned',start:'',due:''},
   }});
   expect(milestone.status()).toBe(200);
+  const integration = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'project-detail',projectId:id,command:'project-integration',
+    values:{integrationId:'',label:'Fixture repository',url:'https://example.com/repo',integrationType:'repository'},
+  }});
+  expect(integration.status()).toBe(200);
   await signIn(page,'other');
   const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
     kind:'member',section:'projects',command:'project-accept',values:{invitation:id,version:'1'},
