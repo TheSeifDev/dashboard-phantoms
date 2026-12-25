@@ -180,7 +180,9 @@ export async function productPage(kind: string, section: string, teamId?: string
     const summary = object(s.summary);
     add('Balances', Object.entries(summary).map(([key,value]) => ({ title:key.replaceAll('_',' '), value })),
       { title:['title'], meta:['value'] });
-    choices.receiver_user_id = rows(s.receivers).map(r => ({ value:string(r.user_id), label:string(r.name ?? r.full_name ?? r.email ?? r.user_id) }));
+    choices.receiver_user_id = rows(s.receivers).map(r => ({ value:string(r.user_id), label:string(r.display_name ?? r.email ?? r.user_id) }));
+    if (kind !== 'member') choices.payment = rows(s.entries).filter(r => r.kind === 'payment' && r.status === 'pending')
+      .map(r => ({value:string(r.id),label:`${string(r.member_name)} · ${string(r.amount)}`}));
     for (const key of ['entries','dues','payments','expenses']) if (Array.isArray(s[key]))
       add(key, s[key], { title: ['title','label','kind'], detail: ['note'], meta: ['status','amount'], date: 'occurred_on' });
   } else if (section === 'meetings') {

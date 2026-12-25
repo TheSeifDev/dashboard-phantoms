@@ -1,7 +1,7 @@
 import { productCommands, parseCommand, teamPermissionKeys, adminPermissionKeys } from '../../../../lib/product-commands';
 import { shellData } from '../../../../lib/shell-data';
 import { navigationItems, workspaceBase } from '../../../../lib/workspace-navigation';
-import { productProject, productTeam } from '../../../../lib/product-data';
+import { productPage, productProject, productTeam } from '../../../../lib/product-data';
 import { failure, GatewayError, requireSameOrigin, rpc, sessionToken, uuid } from '../../../../lib/task-gateway';
 
 export async function POST(request: Request) {
@@ -83,6 +83,11 @@ export async function POST(request: Request) {
       case 'project': name = 'web_create_project'; args = { p_name: v.name, p_slug: v.slug, p_owner_member_id: v.owner, p_lead_member_id: v.lead }; break;
       case 'expense': name = 'admin_ledger_save_entry'; args = {p_payload:{...v,kind:'expense'}}; break;
       case 'due': name = 'admin_ledger_save_due'; args = {p_payload:{member_id:v.member,label:v.label,amount:v.amount,due_on:v.due_on}}; break;
+      case 'payment-decision': {
+        const ledger = await productPage(workspace.kind,'ledger',workspace.teamId);
+        if (!ledger.choices.payment?.some(p => p.value === String(v.payment))) throw new GatewayError(403);
+        name = 'admin_ledger_decide'; args = {p_id:v.payment,p_decision:v.decision,p_note:v.note,p_amount:null}; break;
+      }
       case 'project-status':
         if (!project) throw new GatewayError(403);
         name = 'web_set_project_status'; args = {p_project_id:input.projectId,p_status:v.status}; break;
