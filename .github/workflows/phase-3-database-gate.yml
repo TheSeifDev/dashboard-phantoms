@@ -1,9 +1,11 @@
-name: Rebuild Database and Phase 4 Gate
+name: Rebuild Verification Gate
 
 on:
   workflow_dispatch:
   push:
-    branches: ['rebuild/**']
+    branches: ['rebuild/**', main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -27,6 +29,10 @@ jobs:
           cd frontend
           for package in domain api ui config; do npx tsc -p "../packages/$package/tsconfig.json" --noEmit; done
           npx tsx --test ../tests/foundation/*.test.ts
+      - name: Verify migration inventory
+        run: |
+          node backend/scripts/migration-manifest.mjs
+          node --test backend/scripts/migration-manifest.test.mjs backend/scripts/forward-migrations.test.mjs
       - name: Check web application
         run: |
           npm run typecheck --prefix apps/web
