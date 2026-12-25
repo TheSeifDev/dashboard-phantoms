@@ -11,8 +11,10 @@
 ## Evidence and execution
 
 - Local contract suite: `cd frontend && npx tsx --test ../tests/foundation/*.test.ts`.
-- Disposable database suite: `supabase test db --workdir backend`. The new `44_identity_workspace_gate.test.sql` creates fixtures inside a transaction and ends with `ROLLBACK`.
-- This machine has no `docker`, `psql`, or `supabase` executable, so the database suite was not executed here. Its result is pending, and the integration gate is not fully verified until it passes against a disposable Supabase stack.
+- Disposable database suite: `npx --yes supabase@3.8.0 test db --workdir backend`. The new `44_identity_workspace_gate.test.sql` creates fixtures inside a transaction and ends with `ROLLBACK`.
+- [Disposable database run](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51802821800) passed all 1,693 assertions in 45 files, including all 13 assertions in Test 44. The migration list reached `20261206160000`. The first two runs exposed stale migration counts and a JWT fixture issue, which were corrected in tests.
+- [Repeat run using npx](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51803441378) also passed all 1,693 assertions in 45 files.
+- Database gate verified against the disposable stack. Live server wiring and Supabase Auth integration remain separate runtime work.
 
 ## Database/RLS assumptions
 
@@ -27,4 +29,4 @@
 - A trusted SQL executor and command endpoint must be bound in the eventual server runtime before this authorization path protects production mutations.
 - Legacy grants are translated to broader target categories (for example, `ranking` to `performance`). New domain permissions need explicit server contracts before use.
 - Existing Vite dual-client login and member-to-admin handoff remain unchanged.
-- Database suite execution and real Supabase Auth token/RPC integration remain outstanding on this workstation.
+- Real bearer token integration with the new server resolver still requires an end-to-end server test.

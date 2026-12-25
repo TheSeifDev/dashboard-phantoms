@@ -748,5 +748,25 @@
     "remote_applied_timestamp": null,
     "original_source_version": "20261130120000",
     "original_source_filename": "backend/supabase/migrations/20261130120000_security_audit_remediation.sql"
+  },
+  {
+    "version": "20261206160000",
+    "name": "task_edit_deadline_and_telegram_notify",
+    "canonical_repository_filename": "backend/supabase/migrations/20261206160000_task_edit_deadline_and_telegram_notify.sql",
+    "sha256": "d7f3615282a00d85df8e6e248f09470e3bcceadcfd5aef7e6ca0c64d62e0e5fe",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261206160000",
+    "original_source_filename": "backend/supabase/migrations/20261206160000_task_edit_deadline_and_telegram_notify.sql"
+  },
+  {
+    "version": "20261225120000",
+    "name": "work_task_slice",
+    "canonical_repository_filename": "backend/supabase/migrations/20261225120000_work_task_slice.sql",
+    "sha256": "b2a630743e7de910790b30658a0f40e8f72411d62a4e4c297231c60259f12d1a",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261225120000",
+    "original_source_filename": "backend/supabase/migrations/20261225120000_work_task_slice.sql"
   }
 ]

@@ -6,13 +6,13 @@ on:
       - main
     paths:
       - 'frontend/**'
-      - '.github/workflows/build-apk.yml'
+      - '!frontend/scripts/supabase-cli-safety.test.mjs'
   pull_request:
     branches:
       - main
     paths:
       - 'frontend/**'
-      - '.github/workflows/build-apk.yml'
+      - '!frontend/scripts/supabase-cli-safety.test.mjs'
   workflow_dispatch:
 
 permissions:
