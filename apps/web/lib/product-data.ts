@@ -187,6 +187,11 @@ export async function productPage(kind: string, section: string, teamId?: string
     add('Roster',roster,{title:['full_name'],meta:['membership_status']});
     choices.member = roster.filter(m => m.membership_status === 'pending')
       .map(m => ({value:string(m.member_id),label:string(m.full_name)}));
+    const fields = rows(await call('team_list_custom_fields',teamArgs));
+    add('Team fields',fields,{title:['label'],meta:['field_type']});
+    choices.customField = fields.map(f => ({value:string(f.id),label:string(f.label)}));
+    choices.customMember = roster.filter(m => m.membership_status === 'active')
+      .map(m => ({value:string(m.member_id),label:string(m.full_name)}));
   }
   else if (kind === 'team' && section === 'performance') {
     add('Ranking', await call('team_list_ranking', teamArgs), { title: ['full_name'], meta: ['bonus_points'] });

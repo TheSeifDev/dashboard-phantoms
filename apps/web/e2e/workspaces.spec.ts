@@ -448,3 +448,25 @@ test('members cannot assign ICPC problems through a forged admin workspace', asy
   }});
   expect(denied.status()).toBe(403);
 });
+
+test('team fields remain scoped to the authorized team', async ({page}) => {
+  await signIn(page,'head');
+  const create = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'team',teamId:data.teams.software,section:'members',command:'custom-field-create',
+    values:{label:'Synthetic field',fieldType:'yes_no',options:''},
+  }});
+  expect(create.status()).toBe(200);
+  await page.goto(`/team/${data.teams.software}/members`);
+  const editor = page.locator('details').filter({has:page.locator('summary',{hasText:'Save member field'})});
+  await editor.locator('summary').click();
+  await editor.getByLabel('Member',{exact:true}).selectOption(String(data.users.member.memberId));
+  await editor.getByLabel('Field',{exact:true}).selectOption({label:'Synthetic field'});
+  await editor.getByLabel('Value').fill('yes');
+  await editor.getByRole('button',{name:'Save member field'}).click();
+  await expect(editor.getByRole('status')).toHaveText('Saved successfully.');
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'team',teamId:data.teams.hardware,section:'members',command:'custom-field-create',
+    values:{label:'Unauthorized',fieldType:'yes_no',options:''},
+  }});
+  expect(denied.status()).toBe(403);
+});
