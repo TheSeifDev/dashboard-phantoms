@@ -149,6 +149,10 @@ export async function POST(request: Request) {
         if (!uuid.test(String(v.user))) throw new GatewayError(400);
         name = 'admin_set_capability'; args = {p_user_id:v.user,p_capability:v.capability,p_granted:v.granted==='yes'}; break;
       case 'reference': name = 'admin_save_reference'; args = { p_payload: v }; break;
+      case 'reference-edit': {
+        const {referenceId,...reference} = v;
+        name = 'admin_save_reference'; args = {p_payload:{...reference,id:referenceId}}; break;
+      }
       case 'payment': name = 'member_ledger_declare_payment'; args = { p_payload: v }; break;
       case 'icpc-note': {
         const {noteId,...note} = v;

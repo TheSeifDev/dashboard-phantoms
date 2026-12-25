@@ -290,6 +290,11 @@ export async function productPage(kind: string, section: string, teamId?: string
   } else if (section === 'references') {
     const s = object(await call(kind === 'member' ? 'member_references' : 'admin_list_references'));
     add('Reference library', s.links, { title: ['title'], detail: ['description'], meta: ['category'], url: 'url' });
+    if (kind === 'admin') {
+      choices.referenceId = rows(s.links).map(r => ({value:string(r.id),label:string(r.title)}));
+      for (const r of rows(s.links)) initialByChoice[`referenceId:${string(r.id)}`] = {referenceId:string(r.id),
+        title:string(r.title),url:string(r.url),description:string(r.description),category:string(r.category),team_slug:string(r.team_slug)};
+    }
   } else if (section === 'icpc') {
     const allowed = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
     const chosen = allowed.includes(tab ?? '') ? tab : 'overview';

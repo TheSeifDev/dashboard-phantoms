@@ -23,6 +23,28 @@ async function signIn(page: Page, role: Role) {
 const teamPath = (id = data.teams.software) => `/team/${id}/tasks`;
 const memberTask = (name: 'direct' | 'revision') => `/member/tasks/${data.assignments[name]}`;
 
+test('reference editing preserves its team scope', async ({ page }) => {
+  await signIn(page,'owner');
+  await page.goto('/admin/references');
+  await page.locator('details.product-editor > summary').filter({hasText:/^Add reference$/}).click();
+  await page.getByLabel('Title', {exact:true}).fill('Disposable reference');
+  await page.getByLabel('URL', {exact:true}).fill('https://example.invalid/reference');
+  await page.getByLabel('Category').selectOption('docs');
+  await page.getByLabel('Team slug (empty for all)').fill('software');
+  await page.getByRole('button',{name:'Add reference'}).click();
+  await expect(page.getByRole('status')).toHaveText('Saved successfully.');
+  await page.getByLabel('Action').selectOption('reference-edit');
+  const reference = page.getByLabel('Reference', {exact:true});
+  const id = await reference.locator('option').filter({hasText:'Disposable reference'}).getAttribute('value');
+  expect(id).toBeTruthy();
+  await reference.selectOption(id!);
+  await expect(page.getByLabel('URL', {exact:true})).toHaveValue('https://example.invalid/reference');
+  await expect(page.getByLabel('Team slug (empty for all)')).toHaveValue('software');
+  await page.getByLabel('Title', {exact:true}).fill('Updated disposable reference');
+  await page.getByRole('button',{name:'Edit reference'}).click();
+  await expect(page.getByRole('status')).toHaveText('Saved successfully.');
+});
+
 test('owner team profile and ledger edits retain authorization boundaries', async ({ page }) => {
   await signIn(page, 'owner');
   await page.goto(`/admin/teams/${data.teams.software}`);
