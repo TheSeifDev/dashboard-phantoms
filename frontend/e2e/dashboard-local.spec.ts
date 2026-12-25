@@ -872,10 +872,17 @@ test.describe('disposable local dashboard', () => {
     // The disposable member is removed by the fixture cleanup below.
     if (vapidMode === 'missing' && firstMember?.id && process.env.PHANTOMS_PHASE6_SCREENSHOT_DIR) {
       const screenshotsDir = path.resolve(process.env.PHANTOMS_PHASE6_SCREENSHOT_DIR);
+      const memberId = firstMember.id;
+      const memberMatcher = (url: URL) => url.pathname === '/rest/v1/members';
       await mkdir(screenshotsDir, { recursive: true, mode: 0o700 });
-      const linked = await owner.from('members').update({ portfolio_url: 'https://github.com/phantoms-disposable' })
-        .eq('id', firstMember.id).select('id').single();
-      expect(linked.error).toBeNull();
+      const addGithubLink = async (route: Route) => {
+        if (route.request().method() !== 'GET') { await route.continue(); return; }
+        const response = await route.fetch();
+        const members = await response.json() as Array<Record<string, unknown>>;
+        await route.fulfill({ response, body: JSON.stringify(members.map(member => member.id === memberId
+          ? { ...member, portfolio_url: 'https://github.com/phantoms-disposable' } : member)) });
+      };
+      await page.route(memberMatcher, addGithubLink);
       const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       await page.route(/github-contributions-api\.jogruber\.de\/v4\/phantoms-disposable\?y=/, async route => {
         await route.fulfill({ status: 200, contentType: 'application/json',
@@ -896,6 +903,7 @@ test.describe('disposable local dashboard', () => {
       await expect(toggle).toHaveAttribute('aria-pressed', 'false');
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await page.unroute(memberMatcher, addGithubLink);
       await page.unroute(/github-contributions-api\.jogruber\.de\/v4\/phantoms-disposable\?y=/);
     }
 
