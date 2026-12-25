@@ -70,6 +70,15 @@ jobs:
           set -euo pipefail
           npx --yes supabase@3.8.0 migration list --local --workdir backend 2>&1 | tee gate-logs/migrations.log
           npx --yes supabase@3.8.0 test db --workdir backend 2>&1 | tee gate-logs/database-tests.log
+      - name: Install disposable browser test dependencies
+        run: |
+          npm ci --prefix apps/web --no-audit --no-fund
+          cd apps/web
+          npx playwright install --with-deps chromium
+      - name: Run disposable workspace browser tests
+        run: |
+          set -euo pipefail
+          node apps/web/scripts/run-disposable-work-e2e.mjs 2>&1 | tee gate-logs/browser-tests.log
       - name: Stop disposable stack
         if: always()
         run: |

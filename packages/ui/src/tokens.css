@@ -95,4 +95,21 @@
   font: inherit;
 }
 .phantoms-task-detail :focus-visible { outline: 2px solid var(--ph-accent); outline-offset: 2px; }
+.work-page { box-sizing: border-box; width: min(100% - 32px, 800px); margin: 24px auto; }
+.work-page a { overflow-wrap: anywhere; color: var(--ph-accent); }
+.work-page li { padding: var(--ph-space-3) 0; }
+.work-page button, .work-page input { min-height: var(--ph-touch-target); }
+.work-page :focus-visible { outline: 2px solid var(--ph-accent); outline-offset: 2px; }
+.phantoms-task-detail section, .phantoms-task-detail form { min-width: 0; }
+.phantoms-task-detail p, .phantoms-task-detail a { overflow-wrap: anywhere; }
+.phantoms-task-detail ol { padding-inline-start: 24px; }
+.phantoms-task-detail li { padding-block: var(--ph-space-2); }
+.phantoms-task-detail section[aria-label="Review submission"] { display: flex; flex-wrap: wrap; gap: var(--ph-space-2); }
+.phantoms-task-detail section[aria-label="Review submission"] h3,
+.phantoms-task-detail section[aria-label="Review submission"] label { width: 100%; }
+@media (max-width: 600px) {
+  .work-page { width: min(100% - 20px, 800px); margin-block: 12px; }
+  .phantoms-task-detail { padding: var(--ph-space-3); }
+  .phantoms-task-detail .phantoms-button { width: 100%; }
+}
 

@@ -54,7 +54,7 @@ export async function processOutbox(store: OutboxStore, adapters: DeliveryAdapte
   for (const job of jobs) {
     let error: string | null = null;
     try { await adapters[job.channel](job); }
-    catch (cause) { error = cause instanceof Error ? cause.message.slice(0, 1000) : 'Delivery failed'; }
+    catch { error = `${job.channel.toUpperCase()}_DELIVERY_FAILED`; }
     if (!(await store.finish(job.id, job.leaseToken, error))) results.lostLease++;
     else if (error) results.failed++;
     else results.delivered++;

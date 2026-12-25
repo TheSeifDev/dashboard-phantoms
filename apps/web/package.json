@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint app lib worker",
+    "lint": "oxlint app lib worker e2e playwright.config.ts",
     "build": "next build",
     "outbox:once": "tsx worker/run-outbox.ts"
   },
@@ -17,11 +17,13 @@
     "web-push": "^4.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/web-push": "^3.6.4",
     "oxlint": "^1.0.0",
+    "pg": "^8.23.1",
     "tsx": "^4.23.16",
     "typescript": "^5.9.0"
   }
