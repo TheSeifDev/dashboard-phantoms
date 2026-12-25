@@ -51,7 +51,14 @@
 .gh-weekdays { position:sticky; left:0; z-index:2; flex:0 0 var(--label-w); height:calc(6*var(--step-y) + var(--hex-h)); background:var(--gh-bg); color:var(--gh-muted); font-size:10px; }
 .gh-weekdays span { position:absolute; top:calc(var(--r)*var(--step-y)); line-height:var(--hex-h); }
 .gh-grid { position:relative; flex:none; width:calc(var(--weeks)*var(--step-x) + var(--step-x)/2); height:calc(6*var(--step-y) + var(--hex-h)); }
-.gh-grid[data-view="3d"] { transform:perspective(900px) rotateX(14deg); transform-origin:bottom; }
+.gh-scroll[hidden],.gh-view[hidden] { display:none; }
+.gh-panel .hex-3d { position:relative; height:clamp(300px,38vw,440px); overflow:hidden; border:1px solid var(--gh-line); border-radius:18px; background:var(--gh-surface); }
+.gh-panel .hex-3d-host { position:absolute; inset:0; }
+.gh-panel .hex-3d-canvas { display:block; width:100%!important; height:100%!important; cursor:grab; touch-action:none; }
+.gh-panel .hex-3d-canvas:active { cursor:grabbing; }
+.gh-panel .hex-3d-hint { position:absolute; inset-inline:0; bottom:12px; width:max-content; max-width:calc(100% - 24px); margin:0 auto; padding:6px 12px; border:1px solid var(--gh-line); border-radius:999px; background:var(--gh-bg); color:var(--gh-muted); font-size:11px; text-align:center; pointer-events:none; }
+.gh-3d-loading,.gh-panel .hex-3d-fallback { display:grid; place-items:center; min-height:220px; margin:0; border:1px dashed var(--gh-line); border-radius:18px; color:var(--gh-muted); }
+.gh-3d-hover { margin:0; color:var(--gh-muted); font-size:12px; }
 .gh-cell,.gh-future { position:absolute; left:calc(var(--c)*var(--step-x) + var(--o)*var(--step-x)/2); top:calc(var(--r)*var(--step-y)); width:var(--hex-w); height:var(--hex-h); }
 .gh-cell { --tone:var(--gh-blue); --amt:0%; padding:0; border:0; background:transparent; cursor:pointer; }
 .gh-cell span,.gh-future { display:block; clip-path:var(--gh-clip); background:color-mix(in oklab,var(--tone) var(--amt),var(--gh-heat)); }

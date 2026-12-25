@@ -1,6 +1,11 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { contributionStatistics, type GithubSnapshot } from './github-contributions';
+import type { SkylineCell } from './github-skyline-3d';
+
+const GithubSkyline3D = dynamic(() => import('./github-skyline-3d'), {ssr:false,
+  loading:() => <p className="gh-3d-loading" role="status">Preparing the 3D scene…</p>});
 
 const number = (value: number) => new Intl.NumberFormat('en-US').format(value);
 const dateLabel = (value: string) => new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Cairo', weekday:'long', year:'numeric', month:'long', day:'numeric'}).format(new Date(`${value}T12:00:00Z`));
@@ -12,10 +17,18 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
   const [view, setView] = useState<'hex'|'3d'>('hex');
   const [selected, setSelected] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [compact, setCompact] = useState(false);
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try { setEnabled(localStorage.getItem('phantoms_github_sync') !== 'false');
       setView(localStorage.getItem('phantoms_contrib_view') === '3d' ? '3d' : 'hex'); } catch { /* preference is optional */ }
+  }, []);
+  useEffect(() => {
+    const media = window.matchMedia('(max-width:650px)');
+    const update = () => setCompact(media.matches);
+    update(); media.addEventListener('change',update);
+    return () => media.removeEventListener('change',update);
   }, []);
   const insight = snapshot?.insight;
   const stats = useMemo(() => insight ? contributionStatistics(insight, snapshot.calendars, enabled, scope) : null,
@@ -31,6 +44,12 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
     : snapshot.state === 'disconnected' || !enabled ? 'idle' : 'ok';
   const calendar = stats?.calendar;
   const cells = calendar?.weeks.flatMap((week, col) => week.map((day,row) => ({day,col,row}))) ?? [];
+  const skyCells = useMemo<SkylineCell[]>(() => calendar?.weeks.flatMap((week,col) => week.map((day,row) => ({
+    date:day.date,col,row,total:day.count,level:day.level,
+    crew:Math.min(4,stats?.byDate.get(day.date)?.crew.size ?? 0) as SkylineCell['crew'],
+    future:day.isFuture,untracked:day.isUntracked,
+  }))) ?? [], [calendar,stats]);
+  const activeView = compact ? 'hex' : view;
   const selectedDay = selected ? stats?.byDate.get(selected) : null;
   const tabStop = focused ?? (insight?.today.startsWith(`${insight.year}-`) ? insight.today : `${insight?.year}-01-01`);
   const changeView = (next: 'hex'|'3d') => { setView(next); try { localStorage.setItem('phantoms_contrib_view',next); } catch {} };
@@ -58,7 +77,7 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
           onChange={event => setScope(event.currentTarget.value ? Number(event.currentTarget.value) : null)} disabled={!insight}>
           <option value="">Entire team</option>{insight?.links.map(link => <option key={link.memberId} value={link.memberId}>{link.name} · @{link.handle}</option>)}
         </select></label>
-        <div className="gh-view" role="group" aria-label="Contribution view">
+        <div className="gh-view" role="group" aria-label="Contribution view" hidden={compact}>
           <button type="button" aria-pressed={view === 'hex'} onClick={() => changeView('hex')}>⬡ Hive</button>
           <button type="button" aria-pressed={view === '3d'} onClick={() => changeView('3d')}>◇ 3D</button>
         </div>
@@ -86,11 +105,11 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
     {snapshot?.state === 'disconnected' && <p className="gh-state">Link a GitHub account in your member profile to add public contributions.</p>}
     {snapshot?.state === 'error' && <p role="alert" className="gh-state">GitHub calendars are unavailable. Task approvals remain visible. <button type="button" onClick={() => window.location.reload()}>Retry</button></p>}
     {snapshot?.state === 'empty' && <p className="gh-state">Linked accounts have no public contributions in this year yet.</p>}
-    <div className="gh-scroll" dir="ltr" aria-label="Calendar of contributions for the year">
+    <div className="gh-scroll" dir="ltr" aria-label="Calendar of contributions for the year" hidden={activeView === '3d'}>
       <div className="gh-canvas" style={{'--weeks':calendar?.weeks.length ?? 53} as CSSProperties}>
         <div className="gh-months" aria-hidden="true">{calendar?.monthLabels.map(({weekIndex,month}) => <span key={month} style={{'--c':weekIndex} as CSSProperties}>{monthLabel(insight!.year,month)}</span>)}</div>
         <div className="gh-body"><div className="gh-weekdays" aria-hidden="true">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((label,row) => <span key={label} style={{'--r':row} as CSSProperties}>{row%2 ? label : ''}</span>)}</div>
-          <div className="gh-grid" data-view={view} ref={grid} onKeyDown={move}>
+          <div className="gh-grid" data-view={activeView} ref={grid} onKeyDown={move}>
             {cells.map(({day,col,row}) => day.inSelectedYear && !day.isFuture
               ? <button type="button" key={day.date} className="gh-cell" data-contribution-date={day.date} data-level={day.level}
                   data-crew={Math.min(4,stats?.byDate.get(day.date)?.crew.size ?? 0) || undefined}
@@ -102,6 +121,12 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
           </div></div>
       </div>
     </div>
+    {activeView === '3d' && calendar && <GithubSkyline3D cells={skyCells} weeks={calendar.weeks.length} theme="dark"
+      label="3D skyline of the year’s contributions. Use Hive view for keyboard navigation."
+      hint="Drag to orbit · scroll to zoom · click a column to open the day"
+      unavailable="WebGL is unavailable in this browser. Use Hive view."
+      onSelect={setSelected} onHover={date => setHovered(date)} />}
+    {activeView === '3d' && hovered && <p className="gh-3d-hover" role="status">{dateLabel(hovered)}</p>}
     {selected && <div className="gh-day" role="status"><strong>{dateLabel(selected)}</strong><span>{selectedDay?.approvals ?? 0} task approvals · {enabled ? selectedDay?.github ?? 0 : 0} GitHub contributions</span>
       <button type="button" onClick={() => setSelected(null)} aria-label="Close contribution day">×</button></div>}
     <footer className="gh-footer"><div className="gh-legend" aria-label="Contribution intensity: less to more">Less {[0,1,2,3,4].map(level => <span key={level} data-level={level} aria-label={`Intensity ${level}`} />)} More</div>

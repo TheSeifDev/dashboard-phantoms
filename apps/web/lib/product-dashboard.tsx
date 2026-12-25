@@ -54,7 +54,7 @@ export function DashboardView({ workspace, panels, github }: { workspace: ShellW
         <StateIcon state={state} />{state.replaceAll('_',' ')}</span>
       <strong>{assignments.filter(a => a.meta === state).length}</strong></article>)}
     </section>}
-    <GithubContributionPanel snapshot={github} />
+    {workspace.kind !== 'team' && <GithubContributionPanel snapshot={github} />}
     <div className="product-panels">{panels.map(panel => <section className="product-panel" key={panel.title}>
       <header><h2>{panel.title}</h2><span>{panel.records.length}</span></header>
       {panel.records.length ? <ul>{panel.records.map((record,index) => <li key={index}>

@@ -13,7 +13,9 @@ export async function ProductRoute({ kind, section, teamId, tab, year }: { kind:
   try {
     const result = await productPage(kind, section, teamId, tab);
     if (!section || section === 'dashboard') {
-      const github = await githubSnapshot(year).catch(() => null);
+      // The existing insight RPC is global. Team workspaces must never render
+      // that projection until a team-scoped contribution RPC exists.
+      const github = kind === 'team' ? null : await githubSnapshot(year).catch(() => null);
       return <DashboardView workspace={result.workspace} panels={result.panels} github={github} />;
     }
     const icpcActions: Record<string,string[]> = kind === 'admin'

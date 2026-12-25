@@ -66,6 +66,7 @@ test('hive supports keyboard movement and a Cairo-local day disclosure', async (
   await signIn(page); await page.goto('/admin/dashboard');
   await panel(page).getByRole('button',{name:/3D/}).click();
   await expect(panel(page).locator('.gh-grid')).toHaveAttribute('data-view','3d');
+  await expect(panel(page).locator('.hex-3d, .hex-3d-fallback')).toBeVisible();
   await panel(page).getByRole('button',{name:/Hive/}).click();
   await expect(panel(page).locator('.gh-grid')).toHaveAttribute('data-view','hex');
   const active = panel(page).locator('.gh-cell[tabindex="0"]');
@@ -76,6 +77,14 @@ test('hive supports keyboard movement and a Cairo-local day disclosure', async (
   await expect(panel(page).locator('.gh-day')).toBeVisible();
   await panel(page).getByRole('button',{name:'Close contribution day'}).click();
   await expect(panel(page).locator('.gh-day')).toHaveCount(0);
+});
+
+test('team workspace does not display the global GitHub roster', async ({page}) => {
+  await signIn(page);
+  const data = JSON.parse(process.env.PHANTOMS_E2E_FIXTURES!) as {teams:{software:string}};
+  await page.goto(`/team/${data.teams.software}`);
+  await expect(page.getByRole('heading',{name:'Team dashboard'})).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
 });
 
 test('desktop and mobile GitHub panels preserve the approved hierarchy without page overflow', async ({page}) => {
