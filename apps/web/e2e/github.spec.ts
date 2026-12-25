@@ -2,12 +2,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const fixtures = JSON.parse(process.env.PHANTOMS_E2E_FIXTURES ?? 'null') as {users:{owner:{email:string;password:string}}} | null;
+const fixtures = JSON.parse(process.env.PHANTOMS_E2E_FIXTURES ?? 'null') as {users:{owner:{email:string;password:string};head:{email:string;password:string}}} | null;
 if (!fixtures) throw new Error('Disposable CI fixture runner required');
-async function signIn(page: Page) {
+async function signIn(page: Page, role: 'owner'|'head' = 'owner') {
   await page.goto('/login');
-  await page.getByLabel('Email').fill(fixtures!.users.owner.email);
-  await page.getByLabel('Password').fill(fixtures!.users.owner.password);
+  await page.getByLabel('Email').fill(fixtures!.users[role].email);
+  await page.getByLabel('Password').fill(fixtures!.users[role].password);
   await page.getByRole('button',{name:'Sign in'}).click();
   await expect(page.getByRole('heading',{name:'PHANTOMS Tasks'})).toBeVisible();
 }
@@ -83,7 +83,7 @@ test('hive supports keyboard movement and a Cairo-local day disclosure', async (
 });
 
 test('team workspace does not display the global GitHub roster', async ({page}) => {
-  await signIn(page);
+  await signIn(page,'head');
   const data = JSON.parse(process.env.PHANTOMS_E2E_FIXTURES!) as {teams:{software:string}};
   await page.goto(`/team/${data.teams.software}`);
   await expect(page.getByRole('heading',{name:'Team dashboard'})).toBeVisible();
