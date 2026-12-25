@@ -29,13 +29,13 @@ function runCheck() {
     encoding: 'utf8',
   });
 }
-test('local inventory retains reconciled forwards and four pending forward migrations', () => {
+test('local inventory retains reconciled forwards and ten pending forward migrations', () => {
   const result = runCheck();
   assert.equal(result.status, 0, result.stderr);
   const entries = JSON.parse(readFileSync(resolve(repoRoot, 'backend/supabase/forward-migration-manifest.json'), 'utf8'));
   const pending = entries.filter((entry) => entry.production_status === 'not_applied').length;
   const applied = entries.length - pending;
-  assert.equal(pending, 4);
+  assert.equal(pending, 10);
   assert.equal(applied, 73);
   const pendingScopeFix = entries.find((entry) => entry.version === '20261126130000');
   assert.equal(pendingScopeFix?.name, 'team_rpc_scope_isolation');
