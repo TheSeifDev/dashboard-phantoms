@@ -109,6 +109,27 @@ export async function POST(request: Request) {
       case 'project-status':
         if (!project) throw new GatewayError(403);
         name = 'web_set_project_status'; args = {p_project_id:input.projectId,p_status:v.status}; break;
+      case 'project-consent':
+        if (!project || input.kind !== 'member') throw new GatewayError(403);
+        name = 'web_record_project_consent'; args = {p_project_id:input.projectId,p_consent_type:v.consent,p_granted:v.granted === 'yes'}; break;
+      case 'project-member-status':
+      case 'project-lead':
+        if (!project || input.kind !== 'admin' || !project.choices.rosterMember.some(m => m.value === String(v.rosterMember)))
+          throw new GatewayError(403);
+        name = command.id === 'project-lead' ? 'web_set_project_leader' : 'web_set_project_member_status';
+        args = {p_project_id:input.projectId,p_member_id:v.rosterMember,...(command.id === 'project-member-status' ? {p_status:v.status} : {})}; break;
+      case 'project-agreement':
+        if (!project || input.kind !== 'admin') throw new GatewayError(403);
+        name = 'web_amend_project_agreement'; args = {p_project_id:input.projectId,p_ownership_model:v.ownership,
+          p_ownership_notes:v.ownershipNotes ?? '',p_license_name:v.license,p_attribution_notes:v.attribution ?? '',p_terms:{}}; break;
+      case 'project-permissions':
+        if (!project || input.kind !== 'admin') throw new GatewayError(403);
+        name = 'web_set_project_permissions'; args = {p_project_id:input.projectId,p_brand_use:v.brand === 'yes',
+          p_public_showcase:v.showcase === 'yes'}; break;
+      case 'project-report-review':
+        if (!project || input.kind !== 'admin' || !project.choices.report.some(r => r.value === v.report)) throw new GatewayError(403);
+        name = 'web_review_member_report'; args = {p_report_id:v.report,p_status:v.status,p_review_notes:v.notes ?? '',
+          p_blocker_escalated:v.escalate === 'yes'}; break;
       case 'project-member':
         if (!project || input.kind !== 'admin') throw new GatewayError(403);
         name = 'web_add_project_member'; args = {p_project_id:input.projectId,p_member_id:v.member,p_role:v.role,

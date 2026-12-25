@@ -299,6 +299,11 @@ test('project invitations require the invited member and current agreement', asy
   await signIn(page,'member');
   await page.goto('/member/projects');
   await expect(page.getByText('E2E project',{exact:true})).toBeVisible();
+  const pendingConsent = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'member',section:'project-detail',projectId:id,command:'project-consent',
+    values:{consent:'public_showcase',granted:'yes'},
+  }});
+  expect(pendingConsent.status()).not.toBe(200);
   const accepted = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
     kind:'member',section:'projects',command:'project-accept',values:{invitation:id,version:'1'},
   }});

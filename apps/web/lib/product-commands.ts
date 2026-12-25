@@ -85,12 +85,26 @@ const definitions: Record<string, Command[]> = {
     long('completed','Completed this week'),long('working','Working on'),long('next','Next week plan'),
     select('complete','Deliverables complete',['yes','no']),{...long('blockers','Blockers'),optional:true},select('support','Support needed',['yes','no'])] },
     {id:'project-task',label:'Update project task',fields:[text('task','Task'),select('status','Status',['backlog','todo','in_progress','in_review','blocked','done','cancelled']),
-      {...long('comment','Comment'),optional:true}]}],
+      {...long('comment','Comment'),optional:true}]},
+    {id:'project-consent',label:'Record project consent',fields:[select('consent','Consent type',['phantoms_brand_assets','public_showcase']),
+      select('granted','Consent',['yes','no'])]}],
   'admin/project-detail': [{id:'project-status',label:'Update project status',fields:[select('status','Status',['proposed','reviewing','approved','planning','active','on_hold','completed','archived','rejected'])]},
     {id:'project-task',label:'Update project task',fields:[text('task','Task'),select('status','Status',['backlog','todo','in_progress','in_review','blocked','done','cancelled']),
       {...long('comment','Comment'),optional:true}]},
     {id:'project-member',label:'Invite project member',fields:[number('member','Member'),select('role','Role',['contributor','viewer']),
-      {...long('responsibility','Responsibility'),optional:true}]}],
+      {...long('responsibility','Responsibility'),optional:true}]},
+    {id:'project-member-status',label:'Update project membership',fields:[number('rosterMember','Project member'),
+      select('status','Status',['suspended','removed'])]},
+    {id:'project-lead',label:'Set project lead',fields:[number('rosterMember','Project member')]},
+    {id:'project-agreement',label:'Amend project agreement',fields:[
+      select('ownership','Ownership model',['undetermined','creator_owned','joint','licensed_to_phantoms','licensed_from_phantoms','other']),
+      {...long('ownershipNotes','Ownership notes'),optional:true},text('license','License name'),
+      {...long('attribution','Attribution notes'),optional:true}]},
+    {id:'project-permissions',label:'Update project permissions',fields:[select('brand','Brand assets',['yes','no']),
+      select('showcase','Public showcase',['yes','no'])]},
+    {id:'project-report-review',label:'Review weekly report',fields:[text('report','Report'),
+      select('status','Decision',['reviewed','needs_clarification']),{...long('notes','Review notes'),optional:true},
+      select('escalate','Escalate blocker',['no','yes'])]}],
 };
 export function productCommands(kind: string, section: string): Command[] {
   return definitions[`${kind}/${section}`] ?? [];

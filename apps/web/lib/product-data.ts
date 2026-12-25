@@ -47,20 +47,28 @@ export async function productProject(kind: string, id: string) {
   if (!project) throw new GatewayError(404);
   const filter = {column:'project_id',value:id};
   const tasks = await table('web_project_tasks','id,title,description,status,priority,due_date',token,filter);
+  const reports = await table('web_project_member_reports','id,member_id,completed_this_week,working_on,next_week_plan,status,submitted_at',token,filter);
+  const agreements = await table('web_project_agreements','version,ownership_model,ownership_notes,license_name,attribution_notes,terms,created_at',token,filter);
   const panels = [
     panel('Project', [project], {title:['name'],detail:['description','short_description'],meta:['status']}),
+    panel('Agreement history', agreements.map(a => ({...a,title:`Agreement version ${string(a.version)}`,
+      detail:[string(a.ownership_model),string(a.ownership_notes),string(a.license_name),string(a.attribution_notes),
+        JSON.stringify(a.terms ?? {})].filter(Boolean).join('\n')})), {title:['title'],detail:['detail'],date:'created_at'}),
     panel('Tasks', tasks,
       {title:['title'],detail:['description'],meta:['status'],date:'due_date'}),
     panel('Milestones', await table('web_project_milestones','title,description,status,due_date',token,filter),
       {title:['title'],detail:['description'],meta:['status'],date:'due_date'}),
     panel('Updates', await table('web_project_updates','title,body,update_type,created_at',token,filter),
       {title:['title'],detail:['body'],meta:['update_type'],date:'created_at'}),
-    panel('Reports', await table('web_project_member_reports','completed_this_week,working_on,next_week_plan,status,submitted_at',token,filter),
+    panel('Reports', reports,
       {title:['completed_this_week','working_on'],detail:['next_week_plan'],meta:['status'],date:'submitted_at'}),
     panel('Resources', await table('web_resources','title,description,external_url,access_status',token,filter),
       {title:['title'],detail:['description'],meta:['access_status'],url:'external_url'}),
   ];
+  const roster = kind === 'admin' ? rows(await rpc('web_list_project_roster',{p_project_id:id},token)) : [];
   const choices = {task:tasks.map(t => ({value:string(t.id),label:string(t.title)})),
+    rosterMember:roster.map(m => ({value:string(m.member_id),label:`${string(m.full_name)} · ${string(m.role)}`})),
+    report:reports.map(r => ({value:string(r.id),label:`${string(r.completed_this_week)} · ${string(r.status)}`})),
     member:kind === 'admin' ? rows(await rpc('web_list_member_candidates',{p_project_id:id},token))
       .map(m => ({value:string(m.member_id),label:string(m.full_name)})) : []};
   return { title:string(project.name), workspace, panels, choices };
