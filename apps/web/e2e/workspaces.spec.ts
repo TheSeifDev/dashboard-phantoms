@@ -26,7 +26,7 @@ const memberTask = (name: 'direct' | 'revision') => `/member/tasks/${data.assign
 test('owner team profile and ledger edits retain authorization boundaries', async ({ page }) => {
   await signIn(page, 'owner');
   await page.goto(`/admin/teams/${data.teams.software}`);
-  await page.getByText('Update team details', { exact:true }).click();
+  await page.locator('details.product-editor > summary').filter({hasText:/^Update team details$/}).click();
   await page.getByLabel('Action').selectOption('team-profile');
   const profile = page.locator('form').filter({has:page.getByRole('button',{name:'Update team profile'})});
   await profile.getByLabel('Tagline').fill('Disposable team profile');
@@ -36,7 +36,7 @@ test('owner team profile and ledger edits retain authorization boundaries', asyn
     headers:{Origin:origin},data:{kind:'admin',section,command,values,teamId}});
   expect((await post('ledger','expense',{title:'Fixture expense',amount:'12.50',occurred_on:'2026-12-25',note:''})).status()).toBe(200);
   await page.goto('/admin/ledger');
-  await page.getByText('Record expense', { exact:true }).click();
+  await page.locator('details.product-editor > summary').filter({hasText:/^Record expense$/}).click();
   await page.getByLabel('Action').selectOption('expense-edit');
   const expense = page.getByLabel('Expense', { exact:true });
   const expenseId = await expense.locator('option').filter({hasText:'Fixture expense'}).getAttribute('value');
