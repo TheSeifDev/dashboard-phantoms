@@ -41,7 +41,7 @@ export function navigationItems(workspace: ShellWorkspace): NavigationItem[] {
     ['Communications','communications','bell','whatsapp'], ['Assistant','assistant','code','ai_assistant'],
     ['Access','access','settings','owner'],
   ] : [
-    ['Overview','','grid','dashboard'], ['Tasks','tasks','tasks','tasks'], ['Members','members','users','members'],
+    ['Overview','','grid','dashboard'], ['Plan','plan','calendar','dashboard'], ['Tasks','tasks','tasks','tasks'], ['Members','members','users','members'],
     ['Performance','performance','chart','ranking'], ['Notes','notes','tasks','notes'],
     ['Announcements','announcements','bell','announcements'], ['Ledger','ledger','wallet','members'],
   ];

@@ -41,7 +41,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
         const props = { value: values[field.key] ?? '', required: !field.optional,
           onChange: (event: { target: { value: string } }) => {
             const value = event.target.value;
-            setValues(old => ({...old,...(field.key === 'user' ? initialByChoice[value] ?? {} : {}),[field.key]:value}));
+            setValues(old => ({...old,...initialByChoice[value],[field.key]:value}));
             setStatus('idle');
           } };
         if (field.type === 'permissions') return <fieldset key={field.key}><legend>{field.label}</legend>

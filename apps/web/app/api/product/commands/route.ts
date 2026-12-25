@@ -31,6 +31,9 @@ export async function POST(request: Request) {
       case 'profile': name = 'product_update_member_profile'; args = { p_profile: v }; break;
       case 'idea': name = 'web_create_idea'; args = { p_details: v, p_contributor_member_ids: [] }; break;
       case 'note': name = 'team_create_note'; args = { p_team_id: workspace.teamId, p_text: v.text, p_target_member_id: v.member }; break;
+      case 'team-plan': name = 'team_plan_save'; args = {p_team_id:workspace.teamId,p_plan:v.plan}; break;
+      case 'team-goal': name = 'owner_team_goal_save'; args = {p_team_id:workspace.teamId,p_goal_id:v.goal,p_title:v.title,
+        p_metric:v.metric,p_target_value:v.target,p_current_value:v.current,p_due_date:v.due,p_status:v.status}; break;
       case 'evaluation': name = 'team_create_evaluation'; args = { p_team_id: workspace.teamId, p_member_id: v.member,
         p_title: v.title, p_grade: v.grade, p_points: v.points, p_feedback: v.feedback }; break;
       case 'rating': name = 'admin_add_member_rating'; args = { p_member_id: v.member, p_points: v.points, p_reason: v.reason }; break;

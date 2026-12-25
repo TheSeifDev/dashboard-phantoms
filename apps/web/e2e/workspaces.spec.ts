@@ -212,6 +212,24 @@ test('scoped task creation and team note use server commands', async ({page}) =>
   expect(denied.status()).toBe(403);
 });
 
+test('team plan and goals stay within the authorized workspace', async ({page}) => {
+  await signIn(page,'head');
+  await page.goto(`/team/${data.teams.software}/plan`);
+  await expect(page.getByRole('heading',{name:'Plan',level:1})).toBeVisible();
+  await page.getByText('Save team plan',{exact:true}).first().click();
+  const form = page.locator('form');
+  await form.getByLabel('Team plan').fill('Synthetic planning fixture');
+  await form.getByRole('button',{name:'Save team plan'}).click();
+  await expect(form.getByRole('status')).toHaveText('Saved successfully.');
+  const goal = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{kind:'team',
+    teamId:data.teams.software,section:'plan',command:'team-goal',values:{goal:'',title:'Synthetic goal',
+      metric:'reviews',target:'10',current:'1',due:'',status:'active'}}});
+  expect(goal.status()).toBe(200);
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{kind:'team',
+    teamId:data.teams.hardware,section:'plan',command:'team-plan',values:{plan:'Cross-team'}}});
+  expect(denied.status()).toBe(403);
+});
+
 test('owner and admin feature destinations render with authorized data', async ({page}) => {
   await signIn(page,'owner');
   for (const [path,heading] of [

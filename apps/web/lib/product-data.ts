@@ -149,6 +149,19 @@ export async function productPage(kind: string, section: string, teamId?: string
     add('Ranking', await call('team_list_ranking', teamArgs), { title: ['full_name'], meta: ['bonus_points'] });
     add('Evaluations', await call('team_list_evaluations', teamArgs));
   } else if (kind === 'team' && section === 'notes') add('Notes', await call('team_list_notes', teamArgs), { title: ['text'], meta: ['target_name'], date: 'created_at' });
+  else if (kind === 'team' && section === 'plan') {
+    const plan = object(await call('team_plan_get',teamArgs));
+    const consoleData = object(await call('owner_team_console',teamArgs));
+    initial.plan = string(plan.plan);
+    add('Team plan',[{title: string(plan.plan) || 'No plan recorded', updated_at:plan.updated_at}],
+      {title:['title'],date:'updated_at'});
+    const goals = rows(consoleData.goals);
+    add('Performance goals',goals.map(g => ({...g,progress:`${string(g.current_value)} / ${string(g.target_value)} ${string(g.metric)}`})),
+      {title:['title'],detail:['progress'],meta:['status'],date:'due_date'});
+    choices.goal = goals.map(g => ({value:string(g.id),label:string(g.title)}));
+    for (const g of goals) initialByChoice[string(g.id)] = {title:string(g.title),metric:string(g.metric),target:string(g.target_value),
+      current:string(g.current_value),due:string(g.due_date),status:string(g.status)};
+  }
   else if (kind === 'team' && section === 'announcements') add('Announcements', await call('team_list_announcements', teamArgs));
   else if (section === 'ledger') {
     const roster = kind === 'team' ? rows(await call('team_list_roster', {...teamArgs,p_feature:'members'})) : [];
