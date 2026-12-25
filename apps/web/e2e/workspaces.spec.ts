@@ -222,6 +222,7 @@ for (const [name,width,height] of [['mobile',390,844],['tablet',768,1024],['desk
     await page.goto('/member/settings');
     if (width <= 900) await page.getByRole('button',{name:'Open navigation'}).click();
     await expect(page.getByRole('navigation',{name:'Workspace navigation'})).toBeVisible();
+    if (width <= 900) await page.getByRole('button',{name:'Close navigation'}).click();
     await page.getByRole('button',{name:/Search/}).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button',{name:'Close search'}).click();
