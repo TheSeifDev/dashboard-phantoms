@@ -9,7 +9,9 @@ export async function ProductRoute({ kind, section, teamId, tab }: { kind: strin
     const result = await productPage(kind, section, teamId, tab);
     const title = section ? section.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Overview';
     return <ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
-      projectBase={section === 'projects' || section === 'web-projects' ? (kind === 'member' ? '/member' : '/admin/web-projects') : undefined}
+      editor={{ kind, teamId, section, initial: result.initial, choices: result.choices }}
+      recordBase={section === 'projects' ? '/member/projects' : section === 'web-projects' ? '/admin/web-projects/projects'
+        : kind === 'admin' && section === 'teams' ? '/admin/teams' : undefined}
       tabs={section === 'icpc' ? tabs : undefined} activeTab={tabs.includes(tab ?? '') ? tab : 'overview'} />;
   } catch (error) {
     if (error instanceof GatewayError && error.status === 404) notFound();

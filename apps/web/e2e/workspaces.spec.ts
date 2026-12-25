@@ -140,3 +140,51 @@ for (const [name, width, height] of [['mobile', 390, 844], ['tablet', 768, 1024]
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test('product navigation and scoped feature reads', async ({ page }) => {
+  await signIn(page, 'member');
+  for (const [path, heading] of [
+    ['/member','Overview'], ['/member/performance','Performance'], ['/member/team','Team'],
+    ['/member/projects','Projects'], ['/member/ledger','Ledger'], ['/member/meetings','Meetings'],
+    ['/member/references','References'], ['/member/settings','Settings'], ['/member/icpc','Icpc'],
+  ]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(200);
+    await expect(page.getByRole('heading', {name:heading,exact:true})).toBeVisible();
+  }
+  const denied = await page.request.post('/api/product/commands', {
+    headers:{Origin:origin}, data:{kind:'team',teamId:data.teams.software,section:'notes',command:'note',values:{text:'Forged',member:''}},
+  });
+  expect(denied.status()).toBe(403);
+  const crossOrigin = await page.request.post('/api/product/commands', {
+    headers:{Origin:'https://untrusted.example'}, data:{kind:'member',section:'settings',command:'profile',values:{}},
+  });
+  expect(crossOrigin.status()).toBe(403);
+});
+
+test('head and monitor retain both portals and deny other teams', async ({ page }) => {
+  for (const role of ['head','monitor'] as const) {
+    await signIn(page, role);
+    await page.goto('/member');
+    await expect(page.getByRole('heading', {name:'Overview',exact:true})).toBeVisible();
+    await page.goto(`/team/${data.teams.software}/performance`);
+    await expect(page.getByRole('heading', {name:'Performance',exact:true})).toBeVisible();
+    await page.goto(`/team/${data.teams.hardware}/notes`);
+    await expect(page.getByRole('heading', {name:'Access denied'})).toBeVisible();
+  }
+});
+
+for (const [name,width,height] of [['mobile',390,844],['tablet',768,1024],['desktop',1280,800]] as const) {
+  test(`workspace shell navigation on ${name}`, async ({ page }) => {
+    await page.setViewportSize({width,height});
+    await signIn(page,'member');
+    await page.goto('/member/settings');
+    if (width <= 900) await page.getByRole('button',{name:'Open navigation'}).click();
+    await expect(page.getByRole('navigation',{name:'Workspace navigation'})).toBeVisible();
+    await page.keyboard.press('Control+k');
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByLabel('Search pages').fill('Performance');
+    await expect(page.getByRole('dialog').getByRole('link',{name:/Performance/})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}

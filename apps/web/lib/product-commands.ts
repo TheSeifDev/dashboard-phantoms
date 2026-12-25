@@ -1,0 +1,68 @@
+import { cairoInputToInstant } from '../../../packages/domain/src/cairo-input.ts';
+import { safeHttpUrl } from '../../../packages/domain/src/safe-url.ts';
+
+export type Field = { key: string; label: string; type?: 'text' | 'long' | 'number' | 'url' | 'datetime-local' | 'date' | 'select'; options?: string[]; optional?: boolean };
+export type Command = { id: string; label: string; fields: Field[] };
+const text = (key: string, label: string): Field => ({ key, label });
+const long = (key: string, label: string): Field => ({ key, label, type: 'long' });
+const number = (key: string, label: string): Field => ({ key, label, type: 'number' });
+const select = (key: string, label: string, options: string[]): Field => ({ key, label, type: 'select', options });
+const profile: Field[] = [text('fullName','Full name'), text('phone','Phone'), text('academicNumber','Academic number'),
+  text('academicGroup','Academic group'), select('specialization','Specialization',['software','hardware','ai']),
+  text('residence','Residence'), long('workConditions','Work and study conditions'), long('bio','Bio'),
+  select('device','Device',['لابتوب','كمبيوتر مكتبي (PC)','بدون جهاز','هاتف محمول','لابتوب، هاتف محمول','لابتوب، جهاز لوحي، هاتف محمول']),
+  select('gender','Gender',['ذكر','أنثى']), { key:'linkedinUrl',label:'LinkedIn URL',type:'url' }, { key:'portfolioUrl',label:'Portfolio URL',type:'url' }];
+const definitions: Record<string, Command[]> = {
+  'member/settings': [{ id:'profile',label:'Save profile',fields:profile }],
+  'member/projects': [{ id:'idea',label:'Submit project idea',fields:[text('title','Title'),long('short_description','Summary')] }],
+  'team/notes': [{ id:'note',label:'Add team note',fields:[long('text','Note'),{...number('member','Member ID'),optional:true}] }],
+  'team/performance': [{ id:'evaluation',label:'Add evaluation',fields:[number('member','Member ID'),text('title','Title'),
+    select('grade','Grade',['excellent','very_good','good','needs_improvement','warning']),number('points','Points'),long('feedback','Feedback')] }],
+  'admin/performance': [{ id:'rating',label:'Add rating',fields:[number('member','Member ID'),number('points','Points'),long('reason','Reason')] },
+    { id:'strike',label:'Issue warning',fields:[number('member','Member ID'),text('title','Title'),long('feedback','Feedback')] }],
+  'admin/meetings': [{ id:'meeting',label:'Schedule meeting',fields:[text('title','Title'),long('description','Description'),
+    select('mode','Mode',['online','offline']),{key:'starts_at',label:'Start time in Cairo',type:'datetime-local'},number('duration_minutes','Duration in minutes'),
+    {key:'online_url',label:'Meeting URL',type:'url',optional:true},{key:'location',label:'Location',optional:true}] }],
+  'admin/references': [{ id:'reference',label:'Add reference',fields:[text('title','Title'),{key:'url',label:'URL',type:'url'},
+    long('description','Description'),select('category','Category',['framework','library','docs','tool','design','course','repo','other'])] }],
+  'team/announcements': [{ id:'announcement',label:'Publish announcement',fields:[text('title','Title'),long('content','Content'),
+    select('priority','Priority',['low','normal','high','urgent'])] }],
+  'member/ledger': [{ id:'payment',label:'Declare payment',fields:[number('amount','Amount'),text('receiver_user_id','Receiver UUID'),
+    {key:'note',label:'Note',type:'long',optional:true},{key:'occurred_on',label:'Payment date',type:'date'}] }],
+  'member/icpc': [{ id:'icpc-note',label:'Save knowledge note',fields:[text('title','Title'),long('content_md','Content')] },
+    { id:'icpc-join',label:'Join contest',fields:[number('id','Contest ID')] },
+    { id:'icpc-progress',label:'Update problem progress',fields:[number('id','Assignment ID'),select('status','Status',['todo','solving','solved','upsolving','revisit'])] }],
+  'admin/web-projects': [{ id:'project',label:'Create project',fields:[text('name','Name'),text('slug','Slug'),
+    number('owner','Owner member ID'),{...number('lead','Lead member ID'),optional:true}] }],
+};
+export function productCommands(kind: string, section: string): Command[] {
+  return definitions[`${kind}/${section}`] ?? [];
+}
+export function parseCommand(command: Command, input: unknown): Record<string,string | number | null> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('INVALID_INPUT');
+  const data = input as Record<string, unknown>;
+  if (Object.keys(data).some(key => !command.fields.some(field => field.key === key))) throw new TypeError('INVALID_INPUT');
+  const result: Record<string,string | number | null> = {};
+  for (const field of command.fields) {
+    const raw = data[field.key];
+    if (typeof raw !== 'string' || raw.length > (field.type === 'long' ? 10000 : 2048)) throw new TypeError('INVALID_INPUT');
+    const value = raw.trim();
+    if (!value) {
+      if (!field.optional) throw new TypeError('INVALID_INPUT');
+      result[field.key] = null;
+    } else if (field.type === 'number') {
+      if (!/^-?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) throw new TypeError('INVALID_INPUT');
+      result[field.key] = Number(value);
+    } else if (field.type === 'url') {
+      const url = safeHttpUrl(value);
+      if (!url) throw new TypeError('INVALID_INPUT');
+      result[field.key] = url;
+    } else if (field.type === 'datetime-local') result[field.key] = cairoInputToInstant(value);
+    else {
+      if (field.options && !field.options.includes(value)) throw new TypeError('INVALID_INPUT');
+      if (field.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new TypeError('INVALID_INPUT');
+      result[field.key] = value;
+    }
+  }
+  return result;
+}
