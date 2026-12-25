@@ -50,6 +50,10 @@ export async function productProject(kind: string, id: string) {
   const reports = await table('web_project_member_reports','id,member_id,completed_this_week,working_on,next_week_plan,status,submitted_at',token,filter);
   const milestones = await table('web_project_milestones','id,title,description,phase,status,start_date,due_date',token,filter);
   const resources = await table('web_resources','id,title,description,category,external_url,access_status',token,filter);
+  const integrations = await table('web_project_integrations','id,label,integration_type,link_url',token,filter);
+  const deliverables = await table('web_project_deliverables','id,title,description,evidence,due_date,status,submitted_by_member_id',token,filter);
+  const memberId = kind === 'member' ? await rpc('web_current_member_id',{},token) : null;
+  const canContribute = kind === 'member' && await rpc('web_is_project_contributor',{p_project_id:id},token) === true;
   const agreements = await table('web_project_agreements','version,ownership_model,ownership_notes,license_name,attribution_notes,terms,created_at',token,filter);
   const panels = [
     panel('Project', [project], {title:['name'],detail:['description','short_description'],meta:['status']}),
@@ -66,11 +70,18 @@ export async function productProject(kind: string, id: string) {
       {title:['completed_this_week','working_on'],detail:['next_week_plan'],meta:['status'],date:'submitted_at'}),
     panel('Resources', resources,
       {title:['title'],detail:['description'],meta:['access_status'],url:'external_url'}),
+    panel('Integration links',integrations,{title:['label'],meta:['integration_type'],url:'link_url'}),
+    panel('Deliverables',deliverables,{title:['title'],detail:['description'],meta:['status'],date:'due_date'}),
   ];
   const roster = kind === 'admin' ? rows(await rpc('web_list_project_roster',{p_project_id:id},token)) : [];
   const choices = {task:tasks.map(t => ({value:string(t.id),label:string(t.title)})),
     milestoneId:milestones.map(m => ({value:string(m.id),label:string(m.title)})),
     resourceId:resources.map(r => ({value:string(r.id),label:string(r.title)})),
+    integrationId:integrations.map(r => ({value:string(r.id),label:string(r.label)})),
+    deliverable:deliverables.filter(d => ['submitted','under_review'].includes(string(d.status)))
+      .map(d => ({value:string(d.id),label:string(d.title)})),
+    deliverableId:deliverables.filter(d => d.submitted_by_member_id === memberId && ['draft','revision_requested','rejected'].includes(string(d.status)))
+      .map(d => ({value:string(d.id),label:string(d.title)})),
     rosterMember:roster.map(m => ({value:string(m.member_id),label:`${string(m.full_name)} · ${string(m.role)}`})),
     report:reports.map(r => ({value:string(r.id),label:`${string(r.completed_this_week)} · ${string(r.status)}`})),
     member:kind === 'admin' ? rows(await rpc('web_list_member_candidates',{p_project_id:id},token))
@@ -80,7 +91,12 @@ export async function productProject(kind: string, id: string) {
     description:string(m.description),phase:string(m.phase),status:string(m.status),start:string(m.start_date),due:string(m.due_date)};
   for (const r of resources) initialByChoice[string(r.id)] = {resourceId:string(r.id),title:string(r.title),
     description:string(r.description),url:string(r.external_url),category:string(r.category)};
-  return { title:string(project.name), workspace, panels, choices, initialByChoice };
+  for (const i of integrations) initialByChoice[string(i.id)] = {integrationId:string(i.id),label:string(i.label),
+    url:string(i.link_url),integrationType:string(i.integration_type)};
+  for (const d of deliverables) initialByChoice[string(d.id)] = {deliverableId:string(d.id),title:string(d.title),
+    description:string(d.description),due:string(d.due_date),
+    evidence:string(object(Array.isArray(d.evidence) ? d.evidence[0] : null).url)};
+  return { title:string(project.name), workspace, panels, choices, initialByChoice, canContribute };
 }
 export async function productTeam(id: string) {
   if (!uuid.test(id)) throw new GatewayError(404);

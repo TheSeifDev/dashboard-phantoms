@@ -103,7 +103,10 @@ const definitions: Record<string, Command[]> = {
     {id:'project-task',label:'Update project task',fields:[text('task','Task'),select('status','Status',['backlog','todo','in_progress','in_review','blocked','done','cancelled']),
       {...long('comment','Comment'),optional:true}]},
     {id:'project-consent',label:'Record project consent',fields:[select('consent','Consent type',['phantoms_brand_assets','public_showcase']),
-      select('granted','Consent',['yes','no'])]}],
+      select('granted','Consent',['yes','no'])]},
+    {id:'project-deliverable',label:'Submit deliverable',fields:[{...text('deliverableId','Existing deliverable'),optional:true},
+      text('title','Title'),{...long('description','Description'),optional:true},{key:'evidence',label:'Evidence URL',type:'url',optional:true},
+      {key:'due',label:'Due date',type:'date',optional:true}]}],
   'admin/project-detail': [{id:'project-status',label:'Update project status',fields:[select('status','Status',['proposed','reviewing','approved','planning','active','on_hold','completed','archived','rejected'])]},
     {id:'project-task',label:'Update project task',fields:[text('task','Task'),select('status','Status',['backlog','todo','in_progress','in_review','blocked','done','cancelled']),
       {...long('comment','Comment'),optional:true}]},
@@ -128,7 +131,12 @@ const definitions: Record<string, Command[]> = {
     {id:'project-resource',label:'Save project resource',fields:[{...text('resourceId','Existing resource'),optional:true},
       text('title','Title'),{...long('description','Description'),optional:true},{key:'url',label:'Resource URL',type:'url'},
       select('category','Category',['brand_logo','brand_guidelines','design_system','ui_components','documents_templates',
-        'approved_fonts','illustrations_media','technical_standards','development_resources','other'])]}],
+        'approved_fonts','illustrations_media','technical_standards','development_resources','other'])]},
+    {id:'project-integration',label:'Save integration link',fields:[{...text('integrationId','Existing integration'),optional:true},
+      text('label','Label'),{key:'url',label:'Link URL',type:'url'},select('integrationType','Integration type',
+        ['repository','github','figma','design','product','live_demo','documentation','ledger','sentinel','forge','nexus','pulse','other'])]},
+    {id:'project-deliverable-review',label:'Review deliverable',fields:[text('deliverable','Deliverable'),
+      select('status','Decision',['accepted','revision_requested','rejected']),{...long('notes','Review notes'),optional:true}]}],
 };
 export function productCommands(kind: string, section: string): Command[] {
   return definitions[`${kind}/${section}`] ?? [];
