@@ -6,6 +6,7 @@
 - Session creation, sign-out, product commands, inbox writes and assistant requests enforce the request Origin against the configured public origin. Production must set PHANTOMS_APP_ORIGIN to the exact HTTPS origin.
 - Workspace navigation is derived from live server RPCs. Client selections and permission projections cannot grant access. Task commands and product commands call authenticated database RPCs that independently check current grants and resource scope.
 - Dynamic route IDs are validated as UUIDs before resource access. Command fields and enum values are allowlisted, input sizes are bounded, and external URLs pass the shared HTTP URL validator. Database validation remains authoritative.
+- Project milestone and resource writes use the user token, a live project-lead check, scoped row identifiers and existing RLS. No service-role key is used.
 - Project agreement acceptance is bound to the authenticated member and current agreement version. Team actions are bound to the selected authorized workspace. Administrative access changes require owner permission and database enforcement.
 - Notification writes use database RPCs and the existing outbox. The assistant proxy requires live admin capability and keeps provider access server-side. Its response is treated as text.
 - Error responses omit SQL details and credentials. Supabase calls use the user token and the public key. Direct table reads rely on existing RLS and return selected columns.

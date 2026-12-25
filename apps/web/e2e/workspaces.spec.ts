@@ -291,6 +291,11 @@ test('project invitations require the invited member and current agreement', asy
   await page.getByRole('link',{name:'E2E project'}).click();
   await expect(page.getByRole('heading',{name:'E2E project',level:1})).toBeVisible();
   const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  const milestone = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'project-detail',projectId:id,command:'project-milestone',
+    values:{milestoneId:'',title:'Synthetic milestone',description:'Fixture',phase:'',status:'planned',start:'',due:''},
+  }});
+  expect(milestone.status()).toBe(200);
   await signIn(page,'other');
   const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
     kind:'member',section:'projects',command:'project-accept',values:{invitation:id,version:'1'},

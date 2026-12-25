@@ -7,7 +7,7 @@ export async function ProjectDetail({ kind, id }: { kind: string; id: string }) 
   try {
     const result = await productProject(kind, id);
     return <ProductView title={result.title} subtitle={result.workspace.label} panels={result.panels}
-      editor={{kind,projectId:id,section:'project-detail',choices:result.choices}} />;
+      editor={{kind,projectId:id,section:'project-detail',choices:result.choices,initialByChoice:result.initialByChoice}} />;
   } catch (error) {
     if (error instanceof GatewayError && error.status === 404) notFound();
     if (error instanceof GatewayError && error.status === 401) return <main className="product-page"><h1>Session expired</h1><a href="/login">Sign in again</a></main>;

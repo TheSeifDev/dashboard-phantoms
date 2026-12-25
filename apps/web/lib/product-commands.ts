@@ -120,7 +120,15 @@ const definitions: Record<string, Command[]> = {
       select('showcase','Public showcase',['yes','no'])]},
     {id:'project-report-review',label:'Review weekly report',fields:[text('report','Report'),
       select('status','Decision',['reviewed','needs_clarification']),{...long('notes','Review notes'),optional:true},
-      select('escalate','Escalate blocker',['no','yes'])]}],
+      select('escalate','Escalate blocker',['no','yes'])]},
+    {id:'project-milestone',label:'Save milestone',fields:[{...text('milestoneId','Existing milestone'),optional:true},
+      text('title','Title'),{...long('description','Description'),optional:true},{...text('phase','Phase'),optional:true},
+      select('status','Status',['planned','in_progress','blocked','completed','cancelled']),
+      {key:'start',label:'Start date',type:'date',optional:true},{key:'due',label:'Due date',type:'date',optional:true}]},
+    {id:'project-resource',label:'Save project resource',fields:[{...text('resourceId','Existing resource'),optional:true},
+      text('title','Title'),{...long('description','Description'),optional:true},{key:'url',label:'Resource URL',type:'url'},
+      select('category','Category',['brand_logo','brand_guidelines','design_system','ui_components','documents_templates',
+        'approved_fonts','illustrations_media','technical_standards','development_resources','other'])]}],
 };
 export function productCommands(kind: string, section: string): Command[] {
   return definitions[`${kind}/${section}`] ?? [];

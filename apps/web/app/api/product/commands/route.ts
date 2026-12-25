@@ -2,6 +2,7 @@ import { productCommands, parseCommand, teamPermissionKeys, adminPermissionKeys 
 import { shellData } from '../../../../lib/shell-data';
 import { navigationItems, workspaceBase } from '../../../../lib/workspace-navigation';
 import { productPage, productProject, productTeam } from '../../../../lib/product-data';
+import { saveProjectRecord } from '../../../../lib/project-storage';
 import { failure, GatewayError, requireSameOrigin, rpc, sessionToken, uuid } from '../../../../lib/task-gateway';
 
 export async function POST(request: Request) {
@@ -157,6 +158,20 @@ export async function POST(request: Request) {
         if (!project || input.kind !== 'admin' || !project.choices.report.some(r => r.value === v.report)) throw new GatewayError(403);
         name = 'web_review_member_report'; args = {p_report_id:v.report,p_status:v.status,p_review_notes:v.notes ?? '',
           p_blocker_escalated:v.escalate === 'yes'}; break;
+      case 'project-milestone':
+      case 'project-resource': {
+        if (!project || input.kind !== 'admin' || !input.projectId) throw new GatewayError(403);
+        const milestone = command.id === 'project-milestone';
+        const id = String((milestone ? v.milestoneId : v.resourceId) ?? '') || null;
+        const existing = milestone ? project.choices.milestoneId : project.choices.resourceId;
+        if (id && !existing.some(item => item.value === id)) throw new GatewayError(403);
+        if (String(v.title).length > 180 || String(v.phase ?? '').length > 120 || String(v.description ?? '').length > 10000
+          || (milestone && v.start && v.due && String(v.start) > String(v.due))) throw new GatewayError(400);
+        await saveProjectRecord(input.projectId, token, milestone ? 'web_project_milestones' : 'web_resources', id,
+          milestone ? {title:v.title,description:v.description ?? '',phase:v.phase ?? '',status:v.status,start_date:v.start,due_date:v.due}
+            : {title:v.title,description:v.description ?? '',external_url:v.url,category:v.category});
+        return Response.json({ok:true});
+      }
       case 'project-member':
         if (!project || input.kind !== 'admin') throw new GatewayError(403);
         name = 'web_add_project_member'; args = {p_project_id:input.projectId,p_member_id:v.member,p_role:v.role,

@@ -47,7 +47,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
         const props = { id:`${formId}-${field.key}`, value: values[field.key] ?? '', required: !field.optional,
           onChange: (event: { target: { value: string } }) => {
             const value = event.target.value;
-            setValues(old => field.key === 'meetingId' && !value ? { ...initial }
+            setValues(old => ['meetingId','milestoneId','resourceId'].includes(field.key) && !value ? { ...initial }
               : ({...old,...initialByChoice[value],[field.key]:value}));
             setStatus('idle');
           } };
