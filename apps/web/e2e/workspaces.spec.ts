@@ -316,3 +316,16 @@ test('team membership controls respect the selected team', async ({page}) => {
   await page.goto(`/team/${data.teams.software}/members`);
   await expect(page.getByText('Fixture other',{exact:true})).toBeVisible();
 });
+
+test('evaluation links a single ranking note to the member record', async ({page}) => {
+  await signIn(page,'owner');
+  const created = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'performance',command:'admin-evaluation',values:{
+      member:String(data.users.member.memberId),title:'Synthetic evaluation',grade:'good',points:'3',feedback:'Useful review',
+    },
+  }});
+  expect(created.status()).toBe(200);
+  await signIn(page,'member');
+  await page.goto('/member/performance');
+  await expect(page.getByText('Synthetic evaluation',{exact:true})).toBeVisible();
+});

@@ -808,5 +808,15 @@
     "remote_applied_timestamp": null,
     "original_source_version": "20261226150000",
     "original_source_filename": "backend/supabase/migrations/20261226150000_product_publish_announcement.sql"
+  },
+  {
+    "version": "20261226160000",
+    "name": "product_performance_evaluation",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226160000_product_performance_evaluation.sql",
+    "sha256": "32b4bd3bc9239c4f60248ede7f7f1dae071a4d6754049370f45689d0055ea147",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226160000",
+    "original_source_filename": "backend/supabase/migrations/20261226160000_product_performance_evaluation.sql"
   }
 ]
