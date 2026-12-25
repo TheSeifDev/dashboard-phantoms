@@ -80,7 +80,7 @@ export async function productTeam(id: string) {
   const panels = [panel('Team', [team], {title:['name'],meta:['slug']})];
   if (owner) panels.push(panel('Leadership', team.assignments, {title:['email'],meta:['role'],date:'created_at'}));
   if (team.is_active || !owner) {
-    const roster = await rpc('team_list_roster', {p_team_id:id,p_feature:'members'}, token);
+    const roster = await rpc('owner_list_team_members', {p_team_id:id}, token);
     panels.push(panel('Roster', roster, {title:['full_name'],meta:['membership_status']}));
     if (workspace.permissions.includes('ranking')) {
       const ranking = await rpc('team_list_ranking', {p_team_id:id}, token);
@@ -88,8 +88,10 @@ export async function productTeam(id: string) {
     }
   }
   const candidates = owner ? rows(await rpc('owner_list_team_admin_candidates', {}, token)) : [];
+  const members = owner && team.is_active ? rows(await rpc('owner_list_team_member_candidates',{p_team_id:id},token)) : [];
   return { title:string(team.name), workspace, panels, initial:{name:string(team.name),slug:string(team.slug)},
-    editable:owner, choices:{user:candidates.map(c => ({value:string(c.user_id),label:string(c.email)}))} };
+    editable:owner, choices:{user:candidates.map(c => ({value:string(c.user_id),label:string(c.email)})),
+      member:members.filter(m => m.work_status === 'active').map(m => ({value:string(m.member_id),label:string(m.full_name)}))} };
 }
 export async function productPage(kind: string, section: string, teamId?: string, tab?: string) {
   if (kind !== 'member' && kind !== 'admin' && kind !== 'team') throw new GatewayError(404);
@@ -146,7 +148,12 @@ export async function productPage(kind: string, section: string, teamId?: string
     const teams = workspace.permissions.includes('owner') ? rows(await call('owner_list_teams')) : rows(object(await call('get_admin_access')).teams);
     add('Internal teams', teams.map(r => ({...r,id:r.team_id})), {title:['name'],meta:['slug'],href:'id'});
   }
-  else if (kind === 'team' && section === 'members') add('Roster', await call('team_list_roster', { ...teamArgs, p_feature: 'members' }));
+  else if (kind === 'team' && section === 'members') {
+    const roster = rows(await call('owner_list_team_members',teamArgs));
+    add('Roster',roster,{title:['full_name'],meta:['membership_status']});
+    choices.member = roster.filter(m => m.membership_status === 'pending')
+      .map(m => ({value:string(m.member_id),label:string(m.full_name)}));
+  }
   else if (kind === 'team' && section === 'performance') {
     add('Ranking', await call('team_list_ranking', teamArgs), { title: ['full_name'], meta: ['bonus_points'] });
     add('Evaluations', await call('team_list_evaluations', teamArgs));

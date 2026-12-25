@@ -299,3 +299,20 @@ test('member payment is reviewed within the authorized team', async ({page}) => 
   await form.getByRole('button',{name:'Review payment'}).click();
   await expect(form.getByRole('status')).toHaveText('Saved successfully.');
 });
+
+test('team membership controls respect the selected team', async ({page}) => {
+  await signIn(page,'owner');
+  const added = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',teamId:data.teams.software,section:'team-detail',command:'member-add',
+    values:{member:String(data.users.other.memberId)},
+  }});
+  expect(added.status()).toBe(200);
+  await signIn(page,'head');
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'team',teamId:data.teams.hardware,section:'members',command:'member-review',
+    values:{member:String(data.users.other.memberId),decision:'approve'},
+  }});
+  expect(denied.status()).toBe(403);
+  await page.goto(`/team/${data.teams.software}/members`);
+  await expect(page.getByText('Fixture other',{exact:true})).toBeVisible();
+});

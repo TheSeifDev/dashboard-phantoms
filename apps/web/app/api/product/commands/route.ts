@@ -22,6 +22,7 @@ export async function POST(request: Request) {
     const command = productCommands(workspace.kind, input.section ?? '').find(c => c.id === input.command);
     if (!command) throw new GatewayError(403);
     if (['team-create','team-update','team-seat','admin-permissions','admin-capability'].includes(command.id) && !workspace.permissions.includes('owner')) throw new GatewayError(403);
+    if (input.section === 'team-detail' && !workspace.permissions.includes('owner')) throw new GatewayError(403);
     const v = parseCommand(command, input.values);
     const token = await sessionToken();
     // Each RPC performs its own live authorization and resource validation.
@@ -42,6 +43,8 @@ export async function POST(request: Request) {
         name = 'web_review_idea'; args = {p_idea_id:v.idea,p_decision:v.decision,p_notes:v.notes ?? ''}; break;
       case 'note': name = 'team_create_note'; args = { p_team_id: workspace.teamId, p_text: v.text, p_target_member_id: v.member }; break;
       case 'team-plan': name = 'team_plan_save'; args = {p_team_id:workspace.teamId,p_plan:v.plan}; break;
+      case 'member-add': name = 'team_add_member'; args = {p_team_id:input.teamId,p_member_id:v.member}; break;
+      case 'member-review': name = 'team_review_member'; args = {p_team_id:input.teamId,p_member_id:v.member,p_decision:v.decision}; break;
       case 'team-goal': name = 'owner_team_goal_save'; args = {p_team_id:workspace.teamId,p_goal_id:v.goal,p_title:v.title,
         p_metric:v.metric,p_target_value:v.target,p_current_value:v.current,p_due_date:v.due,p_status:v.status}; break;
       case 'evaluation': name = 'team_create_evaluation'; args = { p_team_id: workspace.teamId, p_member_id: v.member,
