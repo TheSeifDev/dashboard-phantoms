@@ -3,15 +3,19 @@ import { GatewayError } from './task-gateway';
 import { productPage } from './product-data';
 import { ProductView } from './product-view';
 import { DashboardView } from './product-dashboard';
+import { githubSnapshot } from './github-server';
 import { PasswordForm } from './password-form';
 import { JoinReview } from './join-review';
 import { Invitations } from './invitations';
 
 const tabs = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
-export async function ProductRoute({ kind, section, teamId, tab }: { kind: string; section: string; teamId?: string; tab?: string }) {
+export async function ProductRoute({ kind, section, teamId, tab, year }: { kind: string; section: string; teamId?: string; tab?: string; year?: string }) {
   try {
     const result = await productPage(kind, section, teamId, tab);
-    if (!section || section === 'dashboard') return <DashboardView workspace={result.workspace} panels={result.panels} />;
+    if (!section || section === 'dashboard') {
+      const github = await githubSnapshot(year).catch(() => null);
+      return <DashboardView workspace={result.workspace} panels={result.panels} github={github} />;
+    }
     const icpcActions: Record<string,string[]> = kind === 'admin'
       ? result.icpcCanManage ? {problems:['icpc-problem','icpc-assign'],contests:['icpc-contest','icpc-admin-result'],
         calendar:['icpc-session'],knowledge:['icpc-note'],training:['icpc-topic']} : {}

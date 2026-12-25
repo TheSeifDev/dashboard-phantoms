@@ -1,6 +1,8 @@
 import type { ProductPanel } from './product-data';
 import { navigationItems, workspaceBase, type ShellWorkspace } from './workspace-navigation';
 import { cairoDateInput } from '../../../packages/domain/src/date-time';
+import type { GithubSnapshot } from './github-contributions';
+import { GithubContributionPanel } from './github-panel';
 
 function HexCluster({ count }: { count: number }) {
   const cells = [[0,0],[1,0],[0,1],[-1,1],[-1,0],[0,-1],[1,-1],[2,0],[1,1],[0,2],[-1,2],[-2,2],
@@ -26,7 +28,7 @@ function StateIcon({ state }: { state: string }) {
   return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={stateIcons[state]} /></svg>;
 }
-export function DashboardView({ workspace, panels }: { workspace: ShellWorkspace; panels: ProductPanel[] }) {
+export function DashboardView({ workspace, panels, github }: { workspace: ShellWorkspace; panels: ProductPanel[]; github: GithubSnapshot | null }) {
   const assignments = panels.find(p => p.title === 'Recent assignments')?.records ?? [];
   const states = ['assigned','in_progress','submitted','approved'];
   const tasksLink = `${workspaceBase(workspace)}/tasks`;
@@ -52,6 +54,7 @@ export function DashboardView({ workspace, panels }: { workspace: ShellWorkspace
         <StateIcon state={state} />{state.replaceAll('_',' ')}</span>
       <strong>{assignments.filter(a => a.meta === state).length}</strong></article>)}
     </section>}
+    <GithubContributionPanel snapshot={github} />
     <div className="product-panels">{panels.map(panel => <section className="product-panel" key={panel.title}>
       <header><h2>{panel.title}</h2><span>{panel.records.length}</span></header>
       {panel.records.length ? <ul>{panel.records.map((record,index) => <li key={index}>

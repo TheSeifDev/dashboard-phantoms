@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import '../../../packages/ui/src/tokens.css';
 import './shell.css';
+import './github-panel.css';
 import { AppShell } from '../lib/app-shell';
 import { shellData } from '../lib/shell-data';
 

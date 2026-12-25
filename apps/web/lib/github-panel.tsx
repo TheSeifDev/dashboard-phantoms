@@ -1,0 +1,115 @@
+'use client';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { contributionStatistics, type GithubSnapshot } from './github-contributions';
+
+const number = (value: number) => new Intl.NumberFormat('en-US').format(value);
+const dateLabel = (value: string) => new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Cairo', weekday:'long', year:'numeric', month:'long', day:'numeric'}).format(new Date(`${value}T12:00:00Z`));
+const monthLabel = (year: number, month: number) => new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Cairo', month:'short'}).format(new Date(Date.UTC(year,month,1,12)));
+
+export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | null}) {
+  const [enabled, setEnabled] = useState(true);
+  const [scope, setScope] = useState<number | null>(null);
+  const [view, setView] = useState<'hex'|'3d'>('hex');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try { setEnabled(localStorage.getItem('phantoms_github_sync') !== 'false');
+      setView(localStorage.getItem('phantoms_contrib_view') === '3d' ? '3d' : 'hex'); } catch { /* preference is optional */ }
+  }, []);
+  const insight = snapshot?.insight;
+  const stats = useMemo(() => insight ? contributionStatistics(insight, snapshot.calendars, enabled, scope) : null,
+    [insight, snapshot, enabled, scope]);
+  const status = !snapshot ? 'Contribution history is temporarily unavailable.'
+    : !snapshot.insight.links.length ? 'No linked GitHub accounts'
+    : !enabled ? 'Merge paused'
+    : snapshot.state === 'error' ? 'GitHub calendar unavailable'
+    : snapshot.failed.length ? `${snapshot.calendars.length} synced · ${snapshot.failed.length} unavailable`
+    : snapshot.state === 'empty' ? `${snapshot.calendars.length} connected · no contributions yet`
+    : `${snapshot.calendars.length} accounts synced`;
+  const statusTone = !snapshot || snapshot.state === 'error' || snapshot.failed.length ? 'error'
+    : snapshot.state === 'disconnected' || !enabled ? 'idle' : 'ok';
+  const calendar = stats?.calendar;
+  const cells = calendar?.weeks.flatMap((week, col) => week.map((day,row) => ({day,col,row}))) ?? [];
+  const selectedDay = selected ? stats?.byDate.get(selected) : null;
+  const tabStop = focused ?? (insight?.today.startsWith(`${insight.year}-`) ? insight.today : `${insight?.year}-01-01`);
+  const changeView = (next: 'hex'|'3d') => { setView(next); try { localStorage.setItem('phantoms_contrib_view',next); } catch {} };
+  const changeYear = (year: string) => { const url = new URL(window.location.href); url.searchParams.set('year',year); window.location.assign(url.toString()); };
+  const move = (event: KeyboardEvent<HTMLDivElement>) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button[data-contribution-date]');
+    const current = button?.dataset.contributionDate;
+    const offset: Record<string,number> = {ArrowRight:7,ArrowLeft:-7,ArrowDown:1,ArrowUp:-1};
+    if (!current || offset[event.key] === undefined) return;
+    event.preventDefault();
+    const date = new Date(`${current}T12:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + offset[event.key]);
+    grid.current?.querySelector<HTMLButtonElement>(`button[data-contribution-date="${date.toISOString().slice(0,10)}"]`)?.focus();
+  };
+  return <section className="gh-panel" data-testid="dashboard-contributions" aria-labelledby="gh-title">
+    <header className="gh-panel-header">
+      <div className="gh-panel-heading"><span className="gh-orb" aria-hidden="true">⬡</span><div>
+        <p className="gh-eyebrow">Team activity hive</p><h2 id="gh-title">Team contributions</h2>
+        <p>Every approved delivery counts, and members’ GitHub activity merges in. The more people active on a day, the hotter its cell.</p>
+      </div></div>
+      <div className="gh-controls">
+        <label className="gh-select">Year <select aria-label="Contribution year" value={insight?.year ?? ''} disabled={!insight}
+          onChange={event => changeYear(event.currentTarget.value)}>{insight && Array.from({length:Math.min(5, insight.year-1999)},(_,i) => insight.year-i).map(y => <option key={y} value={y}>{y}</option>)}</select></label>
+        <label className="gh-select">Scope <select aria-label="Select a member for the contribution history" value={scope ?? ''}
+          onChange={event => setScope(event.currentTarget.value ? Number(event.currentTarget.value) : null)} disabled={!insight}>
+          <option value="">Entire team</option>{insight?.links.map(link => <option key={link.memberId} value={link.memberId}>{link.name} · @{link.handle}</option>)}
+        </select></label>
+        <div className="gh-view" role="group" aria-label="Contribution view">
+          <button type="button" aria-pressed={view === 'hex'} onClick={() => changeView('hex')}>⬡ Hive</button>
+          <button type="button" aria-pressed={view === '3d'} onClick={() => changeView('3d')}>◇ 3D</button>
+        </div>
+      </div>
+    </header>
+    <div className="gh-summary">
+      <div className="gh-total"><strong data-testid="contribution-total">{number(stats?.total ?? 0)}</strong><span>contributions in the selected year</span></div>
+      <ul className="gh-breakdown" aria-label="Contribution sources">
+        <li data-source="tasks">▣ <strong>{number(stats?.approvals ?? 0)}</strong> task approvals</li>
+        <li data-source="github">⌘ <strong data-testid="github-total">{number(stats?.github ?? 0)}</strong> on GitHub</li>
+        <li data-source="crew">♧ <strong>{number(stats?.crewDays ?? 0)}</strong> team days</li>
+      </ul>
+      <div className="gh-streaks"><div><span aria-hidden="true">♨</span><strong data-testid="current-streak">{stats?.currentStreak ?? '—'}</strong><small>current streak</small></div>
+        <div><span aria-hidden="true">🏆</span><strong data-testid="longest-streak">{stats?.longestStreak ?? '—'}</strong><small>best streak</small></div></div>
+    </div>
+    <div className="gh-bar">
+      <button type="button" className="gh-sync" aria-pressed={enabled && Boolean(insight?.links.length)} disabled={!insight?.links.length}
+        onClick={() => {setEnabled(value => {try {localStorage.setItem('phantoms_github_sync',String(!value));} catch {} return !value;});}}>
+        <span aria-hidden="true">⌘</span> Merge GitHub <span className="gh-switch" aria-hidden="true" /></button>
+      <span role="status" className="gh-status" data-state={statusTone}><span className="gh-dot" aria-hidden="true" />{status}</span>
+      <span className="gh-hint">Click any cell for that day’s full history</span>
+    </div>
+    {scope !== null && <p className="gh-identity">Linked GitHub account: <a href={`https://github.com/${encodeURIComponent(insight?.links.find(link => link.memberId === scope)?.handle ?? '')}`} rel="noopener noreferrer" target="_blank">@{insight?.links.find(link => link.memberId === scope)?.handle}</a></p>}
+    {!snapshot && <p role="alert" className="gh-state">Contribution history could not be loaded. <button type="button" onClick={() => window.location.reload()}>Retry</button></p>}
+    {snapshot?.state === 'disconnected' && <p className="gh-state">Link a GitHub account in your member profile to add public contributions.</p>}
+    {snapshot?.state === 'error' && <p role="alert" className="gh-state">GitHub calendars are unavailable. Task approvals remain visible. <button type="button" onClick={() => window.location.reload()}>Retry</button></p>}
+    {snapshot?.state === 'empty' && <p className="gh-state">Linked accounts have no public contributions in this year yet.</p>}
+    <div className="gh-scroll" dir="ltr" aria-label="Calendar of contributions for the year">
+      <div className="gh-canvas" style={{'--weeks':calendar?.weeks.length ?? 53} as CSSProperties}>
+        <div className="gh-months" aria-hidden="true">{calendar?.monthLabels.map(({weekIndex,month}) => <span key={month} style={{'--c':weekIndex} as CSSProperties}>{monthLabel(insight!.year,month)}</span>)}</div>
+        <div className="gh-body"><div className="gh-weekdays" aria-hidden="true">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((label,row) => <span key={label} style={{'--r':row} as CSSProperties}>{row%2 ? label : ''}</span>)}</div>
+          <div className="gh-grid" data-view={view} ref={grid} onKeyDown={move}>
+            {cells.map(({day,col,row}) => day.inSelectedYear && !day.isFuture
+              ? <button type="button" key={day.date} className="gh-cell" data-contribution-date={day.date} data-level={day.level}
+                  data-crew={Math.min(4,stats?.byDate.get(day.date)?.crew.size ?? 0) || undefined}
+                  data-untracked={day.isUntracked || undefined} data-today={day.date === insight?.today || undefined}
+                  style={{'--c':col,'--r':row,'--o':row%2} as CSSProperties}
+                  aria-label={`${dateLabel(day.date)}: ${day.count} contributions, ${stats?.byDate.get(day.date)?.approvals ?? 0} task approvals, ${stats?.byDate.get(day.date)?.github ?? 0} on GitHub${day.isUntracked ? ', incomplete history' : ''}`}
+                  tabIndex={day.date === tabStop ? 0 : -1} onFocus={() => setFocused(day.date)} onClick={() => setSelected(day.date)}><span aria-hidden="true" /></button>
+              : <span key={`${col}-${row}`} className="gh-future" style={{'--c':col,'--r':row,'--o':row%2} as CSSProperties} aria-hidden="true" />)}
+          </div></div>
+      </div>
+    </div>
+    {selected && <div className="gh-day" role="status"><strong>{dateLabel(selected)}</strong><span>{selectedDay?.approvals ?? 0} task approvals · {enabled ? selectedDay?.github ?? 0 : 0} GitHub contributions</span>
+      <button type="button" onClick={() => setSelected(null)} aria-label="Close contribution day">×</button></div>}
+    <footer className="gh-footer"><div className="gh-legend" aria-label="Contribution intensity: less to more">Less {[0,1,2,3,4].map(level => <span key={level} data-level={level} aria-label={`Intensity ${level}`} />)} More</div>
+      <div className="gh-crew-legend" aria-label="Team heat: one to four or more contributors">Team heat {[1,2,3,4].map(crew => <span key={crew} data-crew={crew} aria-label={`${crew} contributors`}>⬡ {crew === 4 ? '4+' : crew}</span>)}</div>
+      <div className="gh-legend"><span data-untracked="true" /> Incomplete history</div></footer>
+    <details className="gh-monthly"><summary>Monthly contribution statistics</summary><div>{stats?.monthly.map(month => <div key={month.month}>
+      <strong>{monthLabel(insight!.year,month.month-1)}</strong><span>{month.total} total</span><span>{month.approvals} tasks</span><span>{month.github} GitHub</span></div>)}</div>
+      <p>{stats?.activeDays ?? 0} active contribution days · {stats?.total ?? 0} total contributions</p></details>
+    <details className="gh-help"><summary>How are contributions counted?</summary><p>Each task approval is counted once. Linked members’ public GitHub calendars add their daily contributions. Dates and streaks follow the Cairo calendar year.</p></details>
+  </section>;
+}
