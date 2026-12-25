@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "jsx": "react-jsx",
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true,
+    "ignoreDeprecations": "6.0",
+    "typeRoots": ["../../frontend/node_modules/@types"],
+    "types": ["react"],
+    "baseUrl": ".",
+    "paths": {
+      "react": ["../../frontend/node_modules/@types/react"],
+      "react/*": ["../../frontend/node_modules/@types/react/*"]
+    }
+  },
+  "include": ["src"]
+}
+
