@@ -36,4 +36,29 @@ Baseline `72e5cd3967ceb0d03e2691b3a136b5c0b2708e0e`. Inventory follows `frontend
 
 ## Data boundaries
 
-The Phase 5 legacy migration plan remains authoritative for conflicts, ranking, rollback and cutover. No production data migration is authorized. Existing legacy tables and migrations remain unchanged. Each destination in this map is a target until its implementation and checks are recorded in the Phase 6 verification report.
+The Phase 5 legacy migration plan remains authoritative for conflicts, ranking, rollback and cutover. No production data migration is authorized. Existing legacy tables and migrations remain unchanged.
+
+## Next implementation status
+
+| Destination | Implemented scope | Remaining parity work |
+| --- | --- | --- |
+| `/login`, `/`, workspace shell | One cookie-backed session, live workspace projection, switching and sign-out | Invitation onboarding and full administrator recovery parity |
+| `/member`, `/admin/dashboard`, `/team/:teamId` | Responsive workspace summaries and authorized links | Full dashboard metric comparison and visual sign-off |
+| `/{member,admin}/tasks`, `/team/:teamId/tasks` and detail | Task lifecycle, assignment creation, scoped search and review | Legacy task editing and notification controls |
+| `/admin/teams`, `/admin/teams/:teamId`, `/team/:teamId/members`, `/team/:teamId/plan` | Team list, roster, owner details, leadership seats, membership review and assignment, scoped plans and goals | Team profile and custom field management |
+| `/admin/members` | Member directory, deletion-request listing and rejection | Review queue, invitations, custom fields and controlled account deletion |
+| `/{member,admin}/performance`, `/team/:teamId/performance`, `/team/:teamId/notes` | Ranking, evaluation and note presentation, scoped evaluation and rating actions, atomic admin evaluation with linked ranking note | Complete historical provenance and all moderation actions |
+| `/admin/web-projects`, `/member/projects` and project detail | Projects, ideas, invitations, agreement acceptance, task status and weekly reports | Full milestone, resource, deliverable, agreement and integration management |
+| `/{member,admin}/icpc` | Section navigation, scoped reads, selected problem, contest, training and knowledge actions | Full assignment, scoring, calendar and management parity |
+| `/{member,admin}/ledger`, `/team/:teamId/ledger` | Scoped summaries, payment declaration and review, expense and due creation | Historical management controls |
+| `/{member,admin}/meetings`, `/{member,admin}/references` | Read views, scheduling, attendance marking and reference creation | Editing and audience management |
+| `/admin/announcements`, `/member/notifications`, `/team/:teamId/announcements` | Publishing, member inbox and read receipts | Full audience targeting and announcement management |
+| `/admin/communications`, `/admin/assistant`, `/admin/access` | Delivery status, authorized assistant requests and owner permission controls | Telegram administration and capability request workflows |
+| `/member/settings`, `/forgot-password`, `/member/recovery` | Profile editing, guarded password change and PKCE recovery | Invitation onboarding and controlled provider success verification |
+| `/account/join`, `/account/settings`, `/download` | Legacy routes retained | Next destinations pending |
+
+The Next routes are available for review. The Vite routes remain unchanged and are not cut over.
+
+## Dry-run tooling
+
+Run `node backend/scripts/product-migration-dry-run.mjs <local-snapshot.json>` against an approved local snapshot. The planner validates identifiers, detects changed or duplicate sources, flags incomplete task histories and reconciles contribution states. It produces rollback keys and reports zero writes and deliveries. It cannot apply data. The full cutover and rollback procedure remains in the Phase 5 plan.

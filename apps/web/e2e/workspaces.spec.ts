@@ -28,7 +28,7 @@ test('temporary passwords cannot open the workspace session', async ({page}) => 
   await page.getByLabel('Email').fill(data.users.temporary.email);
   await page.getByLabel('Password').fill(data.users.temporary.password);
   await page.getByRole('button',{name:'Sign in'}).click();
-  await expect(page.getByRole('alert')).toContainText('temporary password');
+  await expect(page.getByText(/Your temporary password must be changed/)).toBeVisible();
   expect((await page.context().cookies()).some(c => c.name === 'phantoms_access')).toBe(false);
 });
 
@@ -324,7 +324,7 @@ test('member payment is reviewed within the authorized team', async ({page}) => 
   const payment = await form.getByLabel('Pending payment').locator('option').filter({hasText:'Fixture member'}).getAttribute('value');
   expect(payment).toBeTruthy();
   await form.getByLabel('Pending payment').selectOption(payment!);
-  await form.getByLabel('Decision').selectOption('approve');
+  await form.getByLabel('Decision',{exact:true}).selectOption('approve');
   await form.getByRole('button',{name:'Review payment'}).click();
   await expect(form.getByRole('status')).toHaveText('Saved successfully.');
 });

@@ -1,0 +1,28 @@
+# Phase 6 security review
+
+## Boundaries
+
+- The Next server obtains the Supabase access token from the HTTP-only, SameSite Strict cookie. The cookie is Secure in production. No service-role credential is used by the browser or the product routes.
+- Session creation, sign-out, product commands, inbox writes and assistant requests enforce the request Origin against the configured public origin. Production must set PHANTOMS_APP_ORIGIN to the exact HTTPS origin.
+- Workspace navigation is derived from live server RPCs. Client selections and permission projections cannot grant access. Task commands and product commands call authenticated database RPCs that independently check current grants and resource scope.
+- Dynamic route IDs are validated as UUIDs before resource access. Command fields and enum values are allowlisted, input sizes are bounded, and external URLs pass the shared HTTP URL validator. Database validation remains authoritative.
+- Project agreement acceptance is bound to the authenticated member and current agreement version. Team actions are bound to the selected authorized workspace. Administrative access changes require owner permission and database enforcement.
+- Notification writes use database RPCs and the existing outbox. The assistant proxy requires live admin capability and keeps provider access server-side. Its response is treated as text.
+- Error responses omit SQL details and credentials. Supabase calls use the user token and the public key. Direct table reads rely on existing RLS and return selected columns.
+- Member recovery uses a short-lived HTTP-only PKCE verifier cookie, a one-time code exchange and the existing recovery authorization RPC. The recovery token is restricted to the recovery API path. Temporary-password sessions cannot enter the Next workspace.
+
+## Database and migration review
+
+Five additive migrations introduce member projections, task target lookup, inbox support, announcement publishing and atomic performance evaluations. Their functions revoke public and anonymous execution and grant authenticated execution. Existing migrations and legacy data are preserved. The migration manifest and disposable database suite verify the chain.
+
+## Regression coverage
+
+Foundation tests cover all roles, cross-team and cross-member denial, revoked sessions, forged projections and password validation. Browser tests cover origin denial, invalid identifiers, workspace denial, session revocation, temporary-password denial and scoped command access. SQL tests 47–51 cover the new RPCs and their grants. The project invitation test checks denial for a different member.
+
+## Remaining risks
+
+- Existing global ledger RPCs permit broader access for team leadership. The Next server filters team records to the independently authorized roster before returning them. A future narrow database RPC would reduce the trusted server's exposure.
+- Legacy table RLS and existing RPCs remain part of the trust boundary. Their behavior depends on the deployed migration chain and live Auth session checks.
+- The assistant invokes an existing Edge Function only on an explicit authorized request. Provider behavior and external delivery need separate controlled verification before cutover.
+- Invitation onboarding and full account administration parity remain unimplemented in Next. The password and recovery forms call the guarded existing Edge Function. Successful provider paths and the configured callback origin still need controlled verification. Keep legacy entry points until reviewed.
+- No production environment, database, credentials or deployment was accessed for this review.
