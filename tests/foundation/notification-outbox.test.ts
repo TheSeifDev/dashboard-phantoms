@@ -49,3 +49,27 @@ test('notification dates use Cairo including seasonal offsets', () => {
   assert.match(formatCairoDateTime('2026-01-01T22:30:00Z'), /00:30/);
   assert.match(formatCairoDateTime('2026-07-01T21:30:00Z'), /00:30/);
 });
+test('controlled adapters preserve event identity for each task notification', async () => {
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  const messages: Array<{ title: string; body: string; tag: string; url: string }> = [];
+  const adapters = createDeliveryAdapters(async (name, args) => {
+    calls.push({ name, args });
+    return name === 'work_push_subscription' ? { endpoint: 'https://push.example' } : true;
+  }, async (_subscription, message) => { messages.push(message); });
+  for (const type of ['task_assigned','task_submitted','task_approved','task_revision_requested']) {
+    for (const channel of ['in_app','push','telegram'] as const) {
+      await adapters[channel]({ ...job, type, channel, dedupKey: `${type}:${channel}` });
+    }
+  }
+  assert.deepEqual(messages.map(message => message.body), [
+    'task assigned', 'task submitted', 'task approved', 'task revision requested',
+  ]);
+  assert.deepEqual(messages.map(message => message.tag), [
+    'task_assigned:push', 'task_submitted:push', 'task_approved:push', 'task_revision_requested:push',
+  ]);
+  assert.ok(messages.every(message => message.url === '/member/tasks/assignment'));
+  assert.equal(calls.filter(call => call.name === 'work_deliver_in_app').length, 4);
+  assert.equal(calls.filter(call => call.name === 'work_deliver_telegram').length, 4);
+  assert.ok(calls.filter(call => call.name !== 'work_push_subscription')
+    .every(call => call.args.p_id === job.id && call.args.p_lease === job.leaseToken));
+});
