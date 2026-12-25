@@ -1,5 +1,5 @@
 'use client';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Command } from './product-commands';
 import { adminPermissionKeys, teamPermissionKeys } from './product-commands';
@@ -10,6 +10,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
   initial?: Record<string,string>; choices?: Record<string,FormOptions>; initialByChoice?: Record<string,Record<string,string>>;
 }) {
   const router = useRouter();
+  const formId = useId();
   const [selected, setSelected] = useState(commands[0]?.id);
   const [values, setValues] = useState<Record<string,string>>(initial);
   const [status, setStatus] = useState<'idle'|'saving'|'success'|'error'>('idle');
@@ -40,7 +41,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
       }}>{commands.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>}
       <div className="product-form-fields">{command.fields.map(field => {
         const options = choices[field.key] ?? field.options?.map(value => ({ value, label:value }));
-        const props = { value: values[field.key] ?? '', required: !field.optional,
+        const props = { id:`${formId}-${field.key}`, value: values[field.key] ?? '', required: !field.optional,
           onChange: (event: { target: { value: string } }) => {
             const value = event.target.value;
             setValues(old => ({...old,...initialByChoice[value],[field.key]:value}));
@@ -53,11 +54,11 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
               setValues(old => ({...old,[field.key]:(event.target.checked ? [...current,key] : current.filter(k => k !== key)).join(',')}));
               setStatus('idle');
             }} />{key.replaceAll('_',' ')}</label>)}</fieldset>;
-        return <label key={field.key}>{field.label}
+        return <div className="product-field" key={field.key}><label htmlFor={props.id}>{field.label}</label>
           {options ? <select {...props}><option value="">Select</option>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
             : field.type === 'long' ? <textarea {...props} rows={4} maxLength={10000} />
             : <input {...props} inputMode={field.type === 'decimal' ? 'decimal' : undefined} type={field.type === 'number' ? 'number' : field.type === 'url' || field.type === 'date' || field.type === 'datetime-local' ? field.type : 'text'} maxLength={2048} />}
-        </label>;
+        </div>;
       })}</div>
       <button type="submit" disabled={status === 'saving'}>{status === 'saving' ? 'Saving…' : command.label}</button>
       {status === 'success' && <p role="status">Saved successfully.</p>}

@@ -3,6 +3,7 @@ import { GatewayError } from './task-gateway';
 import { productPage } from './product-data';
 import { ProductView } from './product-view';
 import { DashboardView } from './product-dashboard';
+import { PasswordForm } from './password-form';
 
 const tabs = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
 export async function ProductRoute({ kind, section, teamId, tab }: { kind: string; section: string; teamId?: string; tab?: string }) {
@@ -13,13 +14,14 @@ export async function ProductRoute({ kind, section, teamId, tab }: { kind: strin
       ? {problems:['icpc-problem'],contests:['icpc-contest'],knowledge:['icpc-note'],training:['icpc-topic']}
       : {problems:['icpc-progress'],contests:['icpc-join'],knowledge:['icpc-note'],training:['icpc-topic']};
     const title = section ? section.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Overview';
-    return <ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
+    return <><ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
       editor={{ kind, teamId, section, initial: result.initial, choices: result.choices, initialByChoice:result.initialByChoice,
         ...(section === 'teams' && !result.workspace.permissions.includes('owner') ? {commandIds:[]} : {}),
         commandIds: section === 'icpc' ? icpcActions[tab ?? 'overview'] ?? [] : undefined }}
       recordBase={section === 'projects' ? '/member/projects' : section === 'web-projects' ? '/admin/web-projects/projects'
         : kind === 'admin' && section === 'teams' ? '/admin/teams' : undefined}
-      tabs={section === 'icpc' ? tabs : undefined} activeTab={tabs.includes(tab ?? '') ? tab : 'overview'} />;
+      tabs={section === 'icpc' ? tabs : undefined} activeTab={tabs.includes(tab ?? '') ? tab : 'overview'} />
+      {kind === 'member' && section === 'settings' && <div className="product-page"><PasswordForm /></div>}</>;
   } catch (error) {
     if (error instanceof GatewayError && error.status === 404) notFound();
     if (error instanceof GatewayError && error.status === 401) return <main className="product-page"><h1>Session expired</h1><a href="/login">Sign in again</a></main>;

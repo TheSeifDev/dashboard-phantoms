@@ -31,6 +31,16 @@ test('temporary passwords cannot open the workspace session', async ({page}) => 
   await expect(page.getByRole('alert')).toContainText('temporary password');
   expect((await page.context().cookies()).some(c => c.name === 'phantoms_access')).toBe(false);
 });
+
+test('password change rejects invalid input and foreign origins before invoking the provider', async ({page}) => {
+  await signIn(page,'member');
+  const invalid = await page.request.post('/api/account/password',{headers:{Origin:origin},data:{
+    currentPassword:'old',newPassword:'short',confirmPassword:'short',
+  }});
+  expect(invalid.status()).toBe(400);
+  const crossOrigin = await page.request.post('/api/account/password',{headers:{Origin:'https://untrusted.example'},data:{}});
+  expect(crossOrigin.status()).toBe(403);
+});
 const teamTask = (name: 'direct' | 'revision') => `${teamPath()}/${data.assignments[name]}`;
 async function command(page: Page, payload: object, key = randomUUID()) {
   return page.request.post('/api/work/tasks', {
@@ -293,7 +303,7 @@ test('member payment is reviewed within the authorized team', async ({page}) => 
   await page.getByText('Declare payment',{exact:true}).first().click();
   let form = page.locator('form');
   await form.getByLabel('Amount',{exact:true}).fill('12.50');
-  await form.getByLabel('Receiver',{exact:true}).selectOption({label:'Fixture owner'});
+  await form.getByLabel('Receiver').selectOption({label:'Fixture owner'});
   await form.getByLabel('Payment date').fill('2026-12-25');
   await form.getByRole('button',{name:'Declare payment'}).click();
   await expect(form.getByRole('status')).toHaveText('Saved successfully.');
@@ -304,7 +314,7 @@ test('member payment is reviewed within the authorized team', async ({page}) => 
   const payment = await form.getByLabel('Pending payment').locator('option').filter({hasText:'Fixture member'}).getAttribute('value');
   expect(payment).toBeTruthy();
   await form.getByLabel('Pending payment').selectOption(payment!);
-  await form.getByLabel('Decision',{exact:true}).selectOption('approve');
+  await form.getByLabel('Decision').selectOption('approve');
   await form.getByRole('button',{name:'Review payment'}).click();
   await expect(form.getByRole('status')).toHaveText('Saved successfully.');
 });
