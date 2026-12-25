@@ -18,6 +18,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!command || status === 'saving') return;
+    if (command.id === 'project-accept' && !window.confirm('Accept the displayed project agreement and join this project?')) return;
     if (command.id === 'team-seat' && !window.confirm('This replaces the current holder and permissions for the selected role. Continue?')) return;
     if (['admin-permissions','admin-capability'].includes(command.id) && !window.confirm('Apply this access change to the selected administrator?')) return;
     setStatus('saving');

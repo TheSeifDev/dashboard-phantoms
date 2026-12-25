@@ -250,3 +250,30 @@ test('owner and admin feature destinations render with authorized data', async (
   }});
   expect(denied.status()).toBe(403);
 });
+
+test('project invitations require the invited member and current agreement', async ({page}) => {
+  await signIn(page,'owner');
+  const created = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'web-projects',command:'project',values:{name:'E2E project',slug:'e2e-project',
+      owner:String(data.users.member.memberId),lead:''},
+  }});
+  expect(created.status()).toBe(200);
+  await page.goto('/admin/web-projects');
+  await page.getByRole('link',{name:'E2E project'}).click();
+  await expect(page.getByRole('heading',{name:'E2E project',level:1})).toBeVisible();
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  await signIn(page,'other');
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'member',section:'projects',command:'project-accept',values:{invitation:id,version:'1'},
+  }});
+  expect(denied.status()).not.toBe(200);
+  await signIn(page,'member');
+  await page.goto('/member/projects');
+  await expect(page.getByText('E2E project',{exact:true})).toBeVisible();
+  const accepted = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'member',section:'projects',command:'project-accept',values:{invitation:id,version:'1'},
+  }});
+  expect(accepted.status()).toBe(200);
+  await page.goto(`/member/projects/${id}`);
+  await expect(page.getByRole('heading',{name:'E2E project',level:1})).toBeVisible();
+});

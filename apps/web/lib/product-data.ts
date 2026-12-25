@@ -60,7 +60,9 @@ export async function productProject(kind: string, id: string) {
     panel('Resources', await table('web_resources','title,description,external_url,access_status',token,filter),
       {title:['title'],detail:['description'],meta:['access_status'],url:'external_url'}),
   ];
-  const choices = {task:tasks.map(t => ({value:string(t.id),label:string(t.title)}))};
+  const choices = {task:tasks.map(t => ({value:string(t.id),label:string(t.title)})),
+    member:kind === 'admin' ? rows(await rpc('web_list_member_candidates',{p_project_id:id},token))
+      .map(m => ({value:string(m.member_id),label:string(m.full_name)})) : []};
   return { title:string(project.name), workspace, panels, choices };
 }
 export async function productTeam(id: string) {
@@ -227,6 +229,21 @@ export async function productPage(kind: string, section: string, teamId?: string
     add('Projects', projects, { title: ['name'], detail: ['short_description'], meta: ['status'], date: 'updated_at', href: 'id' });
     add('Ideas', await table('web_ideas', 'id,title,short_description,review_status,submitted_at', token),
       { title: ['title'], detail: ['short_description'], meta: ['review_status'], date: 'submitted_at' });
+    if (kind === 'member') {
+      const invitations = rows(await call('web_list_my_project_invitations'));
+      add('Project agreements',invitations.map(i => ({...i,description:[string(i.ownership_model),string(i.ownership_notes),
+        string(i.license_name),string(i.attribution_notes),JSON.stringify(i.terms)].filter(Boolean).join(' · ')})),
+        {title:['project_name'],detail:['description'],meta:['role']});
+      choices.invitation = invitations.map(i => ({value:string(i.project_id),label:string(i.project_name)}));
+      for (const i of invitations) initialByChoice[string(i.project_id)] = {version:string(i.current_agreement_version)};
+    } else {
+      const ideas = await table('web_ideas','id,title,review_status',token);
+      choices.idea = ideas.filter(i => ['proposed','under_review'].includes(string(i.review_status)))
+        .map(i => ({value:string(i.id),label:string(i.title)}));
+      choices.owner = rows(await call('web_list_member_candidates',{p_project_id:null}))
+        .map(m => ({value:string(m.member_id),label:string(m.full_name)}));
+      choices.lead = choices.owner;
+    }
   } else if (kind === 'admin' && section === 'performance') {
     add('Evaluations', await table('member_evaluations','id,title,feedback,grade,points,created_at',token));
     if (workspace.permissions.includes('notes')) add('Notes', await table('notes','id,text,target_name,created_at',token), { title: ['text'], meta: ['target_name'], date: 'created_at' });

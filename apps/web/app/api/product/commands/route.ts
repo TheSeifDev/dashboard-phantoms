@@ -29,7 +29,17 @@ export async function POST(request: Request) {
     let args: object;
     switch (command.id) {
       case 'profile': name = 'product_update_member_profile'; args = { p_profile: v }; break;
-      case 'idea': name = 'web_create_idea'; args = { p_details: v, p_contributor_member_ids: [] }; break;
+      case 'idea': {
+        const member = await rpc('get_member_password_access',{},token) as {member_id?:number;active?:boolean};
+        if (!member.active || !member.member_id) throw new GatewayError(403);
+        name = 'web_create_idea'; args = {p_details:{...v,submitted_by_member_id:member.member_id},p_contributor_member_ids:[]}; break;
+      }
+      case 'project-accept':
+        if (!uuid.test(String(v.invitation)) || Number(v.version) <= 0) throw new GatewayError(400);
+        name = 'web_accept_project_agreement'; args = {p_project_id:v.invitation,p_version:v.version}; break;
+      case 'idea-review':
+        if (!uuid.test(String(v.idea))) throw new GatewayError(400);
+        name = 'web_review_idea'; args = {p_idea_id:v.idea,p_decision:v.decision,p_notes:v.notes ?? ''}; break;
       case 'note': name = 'team_create_note'; args = { p_team_id: workspace.teamId, p_text: v.text, p_target_member_id: v.member }; break;
       case 'team-plan': name = 'team_plan_save'; args = {p_team_id:workspace.teamId,p_plan:v.plan}; break;
       case 'team-goal': name = 'owner_team_goal_save'; args = {p_team_id:workspace.teamId,p_goal_id:v.goal,p_title:v.title,
@@ -76,6 +86,10 @@ export async function POST(request: Request) {
       case 'project-status':
         if (!project) throw new GatewayError(403);
         name = 'web_set_project_status'; args = {p_project_id:input.projectId,p_status:v.status}; break;
+      case 'project-member':
+        if (!project || input.kind !== 'admin') throw new GatewayError(403);
+        name = 'web_add_project_member'; args = {p_project_id:input.projectId,p_member_id:v.member,p_role:v.role,
+          p_responsibility:v.responsibility ?? ''}; break;
       case 'project-task':
         if (!project || !project.choices.task.some(t => t.value === v.task)) throw new GatewayError(403);
         name = 'web_transition_project_task'; args = {p_task_id:v.task,p_to_status:v.status,p_comment:v.comment}; break;

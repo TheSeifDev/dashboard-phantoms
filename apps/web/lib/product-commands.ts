@@ -16,7 +16,8 @@ const profile: Field[] = [text('fullName','Full name'), text('phone','Phone'), t
   select('gender','Gender',['ذكر','أنثى']), { key:'linkedinUrl',label:'LinkedIn URL',type:'url' }, { key:'portfolioUrl',label:'Portfolio URL',type:'url' }];
 const definitions: Record<string, Command[]> = {
   'member/settings': [{ id:'profile',label:'Save profile',fields:profile }],
-  'member/projects': [{ id:'idea',label:'Submit project idea',fields:[text('title','Title'),long('short_description','Summary')] }],
+  'member/projects': [{ id:'idea',label:'Submit project idea',fields:[text('title','Title'),long('short_description','Summary')] },
+    {id:'project-accept',label:'Accept project agreement',fields:[text('invitation','Invitation'),number('version','Agreement version')]}],
   'team/notes': [{ id:'note',label:'Add team note',fields:[long('text','Note'),{...number('member','Member ID'),optional:true}] }],
   'team/plan': [{id:'team-plan',label:'Save team plan',fields:[long('plan','Team plan')]},
     {id:'team-goal',label:'Save performance goal',fields:[{...number('goal','Existing goal'),optional:true},text('title','Goal title'),
@@ -56,7 +57,9 @@ const definitions: Record<string, Command[]> = {
     {id:'icpc-contest',label:'Schedule contest',fields:[text('name','Name'),{key:'starts_at',label:'Start in Cairo',type:'datetime-local'},
       number('duration_minutes','Duration in minutes'),{...long('description','Description'),optional:true}]}],
   'admin/web-projects': [{ id:'project',label:'Create project',fields:[text('name','Name'),text('slug','Slug'),
-    number('owner','Owner member ID'),{...number('lead','Lead member ID'),optional:true}] }],
+    number('owner','Owner member ID'),{...number('lead','Lead member ID'),optional:true}] },
+    {id:'idea-review',label:'Review project idea',fields:[text('idea','Idea'),select('decision','Decision',['under_review','approved','rejected']),
+      {...long('notes','Review notes'),optional:true}]}],
   'admin/ledger': [{id:'expense',label:'Record expense',fields:[text('title','Title'),{key:'amount',label:'Amount',type:'decimal'},
     {key:'occurred_on',label:'Date',type:'date'},{key:'note',label:'Note',type:'long',optional:true}]},
     {id:'due',label:'Add member due',fields:[number('member','Member ID'),text('label','Label'),{key:'amount',label:'Amount',type:'decimal'},
@@ -69,7 +72,9 @@ const definitions: Record<string, Command[]> = {
       {...long('comment','Comment'),optional:true}]}],
   'admin/project-detail': [{id:'project-status',label:'Update project status',fields:[select('status','Status',['proposed','reviewing','approved','planning','active','on_hold','completed','archived','rejected'])]},
     {id:'project-task',label:'Update project task',fields:[text('task','Task'),select('status','Status',['backlog','todo','in_progress','in_review','blocked','done','cancelled']),
-      {...long('comment','Comment'),optional:true}]}],
+      {...long('comment','Comment'),optional:true}]},
+    {id:'project-member',label:'Invite project member',fields:[number('member','Member'),select('role','Role',['contributor','viewer']),
+      {...long('responsibility','Responsibility'),optional:true}]}],
 };
 export function productCommands(kind: string, section: string): Command[] {
   return definitions[`${kind}/${section}`] ?? [];
