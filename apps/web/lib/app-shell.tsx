@@ -64,7 +64,7 @@ export function AppShell({ children, workspaces, email }: { children: ReactNode;
           {workspace.label}</a>)}</nav>
       </details>
       {links}
-      <div className="shell-account"><span>{email ?? 'Signed in'}</span><SignOut /></div>
+      <div className="shell-account"><span>{email ?? 'Signed in'}</span><a href="/account/settings">Account settings</a><SignOut /></div>
     </aside>
     {mobile && <button className="shell-overlay" aria-label="Close navigation" onClick={() => setMobile(false)} />}
     <div className="shell-body"><header className="shell-header">

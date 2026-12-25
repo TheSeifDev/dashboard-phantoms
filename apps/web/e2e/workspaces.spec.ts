@@ -23,6 +23,18 @@ async function signIn(page: Page, role: Role) {
 const teamPath = (id = data.teams.software) => `/team/${id}/tasks`;
 const memberTask = (name: 'direct' | 'revision') => `/member/tasks/${data.assignments[name]}`;
 
+test('account settings and installation information', async ({page}) => {
+  await page.goto('/download');
+  await expect(page.getByRole('heading',{name:'Install PHANTOMS'})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Download APK'})).toHaveAttribute('href',
+    'https://github.com/TheSeifDev/dashboard-phantoms/releases/download/latest-apk/phantoms-app.apk');
+  await signIn(page,'member');
+  await page.goto('/account/settings');
+  await expect(page.getByRole('heading',{name:'Account settings'})).toBeVisible();
+  await page.getByRole('link',{name:'Open member settings'}).click();
+  await expect(page.getByRole('heading',{name:'Settings'})).toBeVisible();
+});
+
 test('temporary passwords cannot open the workspace session', async ({page}) => {
   await page.goto('/login');
   await page.getByLabel('Email').fill(data.users.temporary.email);

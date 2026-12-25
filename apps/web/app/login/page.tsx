@@ -25,5 +25,6 @@ export default function Login() {
     <form onSubmit={submit}><p><label>Email <input name="email" type="email" required autoComplete="username" /></label></p>
       <p><label>Password <input name="password" type="password" required autoComplete="current-password" /></label></p>
       <button type="submit">Sign in</button>{error && <p role="alert">{error}</p>}</form>
-    <p><a href="/forgot-password">Forgot password?</a></p></main>;
+    <p><a href="/forgot-password">Forgot password?</a></p>
+    <p><a href="/download">Install PHANTOMS</a></p></main>;
 }
