@@ -29,13 +29,13 @@ function runCheck() {
     encoding: 'utf8',
   });
 }
-test('local inventory retains seventy-three applied forwards and two pending forward corrections', () => {
+test('local inventory retains reconciled forwards and four pending forward migrations', () => {
   const result = runCheck();
   assert.equal(result.status, 0, result.stderr);
   const entries = JSON.parse(readFileSync(resolve(repoRoot, 'backend/supabase/forward-migration-manifest.json'), 'utf8'));
   const pending = entries.filter((entry) => entry.production_status === 'not_applied').length;
   const applied = entries.length - pending;
-  assert.equal(pending, 2);
+  assert.equal(pending, 4);
   assert.equal(applied, 73);
   const pendingScopeFix = entries.find((entry) => entry.version === '20261126130000');
   assert.equal(pendingScopeFix?.name, 'team_rpc_scope_isolation');
@@ -45,6 +45,11 @@ test('local inventory retains seventy-three applied forwards and two pending for
   assert.equal(pendingAuditFix?.name, 'security_audit_remediation');
   assert.equal(pendingAuditFix?.production_status, 'not_applied');
   assert.equal(pendingAuditFix?.remote_applied_timestamp, null);
+  for (const version of ['20261206160000', '20261225120000']) {
+    const entry = entries.find((candidate) => candidate.version === version);
+    assert.equal(entry?.production_status, 'not_applied');
+    assert.equal(entry?.remote_applied_timestamp, null);
+  }
   const appUsage = entries.find((entry) => entry.version === '20261121090000');
   assert.equal(appUsage.name, 'member_app_usage');
   assert.equal(appUsage.production_status, 'applied');

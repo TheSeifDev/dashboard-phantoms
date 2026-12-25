@@ -6,6 +6,15 @@ const root = new URL('../../', import.meta.url);
 const branches = ['fix/phantoms-production-init-wxwo', 'fix/phantoms-member-projections-wxwo'];
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
+test('inventory-only test changes cannot trigger deployment or APK publishing', () => {
+  for (const path of ['.github/workflows/deploy.yml', '.github/workflows/build-apk.yml']) {
+    const workflow = read(path);
+    const triggers = workflow.split(/\n(?:permissions|concurrency|env|jobs):/u)[0];
+    assert.equal((triggers.match(/!frontend\/scripts\/supabase-cli-safety\.test\.mjs/gu) ?? []).length, 2);
+    assert.ok(!triggers.includes(path), 'workflow edits must not trigger release jobs');
+  }
+});
+
 test('Git integration deployment is disabled only for both approved no-deployment branches at both roots', () => {
   for (const path of ['vercel.json', 'frontend/vercel.json']) {
     const config = JSON.parse(read(path));

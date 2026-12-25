@@ -5,11 +5,12 @@ on:
     branches: [main]
     paths:
       - 'frontend/**'
-      - '.github/workflows/deploy.yml'
+      - '!frontend/scripts/supabase-cli-safety.test.mjs'
   pull_request:
     branches: [main]
     paths:
       - 'frontend/**'
+      - '!frontend/scripts/supabase-cli-safety.test.mjs'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

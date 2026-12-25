@@ -16,7 +16,7 @@ The [integration push gate](https://github.com/TheSeifDev/dashboard-phantoms/act
 
 No tracked deletions appear in the main-to-integration diff. The working tree was clean before checkout and no deleted paths were staged. The 12 historical paths were not supplied for independent per-file confirmation.
 
-No frontend production files or deployment workflows differ from main. The existing deploy workflow is path-filtered to frontend files and its own workflow. No production database, credentials, deployment or migration application was used.
+No frontend application files differ from main. A frontend inventory test needed an assertion update. The deployment and APK workflow path filters now exclude that test and workflow-only edits to prevent an automatic release during recovery. No production database, credentials, deployment or migration application was used.
 
 ## Verification
 
@@ -90,3 +90,5 @@ The original integration branch was not ready to merge because of the manifest f
 - Forward migration manifest and its inventory tests register the two missing files.
 - Rebuild verification workflow now checks migration inventory and runs on main and PRs to main.
 - This audit records the recovery decision.
+- The frontend inventory test reflects the four pending forward entries.
+- Deployment and APK trigger filters exclude the inventory-only test and workflow edits. A regression test checks these guards.
