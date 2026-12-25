@@ -41,6 +41,10 @@
 .gh-hint { margin-left:auto; color:var(--gh-muted); font-size:12px; }
 .gh-identity { margin:0; color:var(--gh-muted); font-size:12px; }
 .gh-identity a { color:#b9a3ff; }
+.gh-accounts { color:var(--gh-muted); font-size:12px; }
+.gh-accounts summary { width:max-content; cursor:pointer; }
+.gh-accounts ul { display:flex; flex-wrap:wrap; gap:6px 14px; padding:8px 0 0 18px; margin:0; }
+.gh-accounts a { color:#b9a3ff; }
 .gh-state { margin:0; padding:10px 14px; border:1px solid var(--gh-line); border-radius:12px; color:var(--gh-muted); font-size:13px; }
 .gh-state button { color:#b9a3ff; border:0; background:transparent; text-decoration:underline; }
 .gh-scroll { overflow:auto hidden; max-width:100%; padding:4px 0 10px; scrollbar-width:thin; container:hive / inline-size; }

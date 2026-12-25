@@ -9,13 +9,17 @@ import { JoinReview } from './join-review';
 import { Invitations } from './invitations';
 
 const tabs = ['overview','training','problems','contests','team','calendar','knowledge','analytics'];
-export async function ProductRoute({ kind, section, teamId, tab, year }: { kind: string; section: string; teamId?: string; tab?: string; year?: string }) {
+export async function ProductRoute({ kind, section, teamId, tab, year, member }: { kind: string; section: string; teamId?: string; tab?: string; year?: string; member?: string }) {
   try {
     const result = await productPage(kind, section, teamId, tab);
     if (!section || section === 'dashboard') {
+      if (member && (kind !== 'admin' || !/^[1-9]\d{0,15}$/.test(member) || !Number.isSafeInteger(Number(member)))) throw new GatewayError(404);
       // The existing insight RPC is global. Team workspaces must never render
       // that projection until a team-scoped contribution RPC exists.
-      const github = kind === 'team' ? null : await githubSnapshot(year).catch(() => null);
+      const github = kind === 'team' ? null : await githubSnapshot(year, member ? Number(member) : null).catch(error => {
+        if (error instanceof GatewayError && [401,403,404].includes(error.status)) throw error;
+        return null;
+      });
       return <DashboardView workspace={result.workspace} panels={result.panels} github={github} />;
     }
     const icpcActions: Record<string,string[]> = kind === 'admin'

@@ -23,6 +23,8 @@ test('contribution hive renders daily GitHub counts, intensity legend and monthl
   await expect(panel(page).getByRole('heading',{name:'Team contributions'})).toBeVisible();
   await expect(panel(page).getByTestId('github-total')).toHaveText('6');
   await expect(panel(page).getByRole('status').first()).toContainText('1 account synced');
+  await panel(page).getByText('1 linked GitHub account').click();
+  await expect(panel(page).getByRole('link',{name:'@fixture-owner'})).toHaveAttribute('href','https://github.com/fixture-owner');
   expect(await panel(page).locator('.gh-cell[data-level="2"]').count()).toBeGreaterThan(0);
   await expect(panel(page).getByLabel('Contribution intensity: less to more')).toBeVisible();
   await panel(page).getByText('Monthly contribution statistics').click();
@@ -41,7 +43,8 @@ test('GitHub toggle excludes and restores public calendar data without changing 
   await toggle.click();
   await expect(panel(page).getByTestId('github-total')).toHaveText('6');
   await panel(page).getByLabel('Select a member for the contribution history').selectOption({label:'Fixture owner · @fixture-owner'});
-  await expect(panel(page).getByText('@fixture-owner').last()).toBeVisible();
+  await expect(panel(page).locator('.gh-identity a')).toHaveText('@fixture-owner');
+  expect((await page.request.get('/admin/dashboard?member=99999999')).status()).toBe(404);
 });
 
 test('linked account with no public contributions has an empty state', async ({page}) => {

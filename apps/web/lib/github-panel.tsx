@@ -11,9 +11,8 @@ const number = (value: number) => new Intl.NumberFormat('en-US').format(value);
 const dateLabel = (value: string) => new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Cairo', weekday:'long', year:'numeric', month:'long', day:'numeric'}).format(new Date(`${value}T12:00:00Z`));
 const monthLabel = (year: number, month: number) => new Intl.DateTimeFormat('en-GB', {timeZone:'Africa/Cairo', month:'short'}).format(new Date(Date.UTC(year,month,1,12)));
 
-export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | null}) {
+export function GithubContributionPanel({snapshot,allowMemberScope}: {snapshot: GithubSnapshot | null; allowMemberScope:boolean}) {
   const [enabled, setEnabled] = useState(true);
-  const [scope, setScope] = useState<number | null>(null);
   const [view, setView] = useState<'hex'|'3d'>('hex');
   const [selected, setSelected] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
@@ -31,6 +30,7 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
     return () => media.removeEventListener('change',update);
   }, []);
   const insight = snapshot?.insight;
+  const scope = insight?.selectedMemberId ?? null;
   const stats = useMemo(() => insight ? contributionStatistics(insight, snapshot.calendars, enabled, scope) : null,
     [insight, snapshot, enabled, scope]);
   const status = !snapshot ? 'Contribution history is temporarily unavailable.'
@@ -54,6 +54,8 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
   const tabStop = focused ?? (insight?.today.startsWith(`${insight.year}-`) ? insight.today : `${insight?.year}-01-01`);
   const changeView = (next: 'hex'|'3d') => { setView(next); try { localStorage.setItem('phantoms_contrib_view',next); } catch {} };
   const changeYear = (year: string) => { const url = new URL(window.location.href); url.searchParams.set('year',year); window.location.assign(url.toString()); };
+  const changeMember = (member: string) => { const url = new URL(window.location.href); if (member) url.searchParams.set('member',member);
+    else url.searchParams.delete('member'); window.location.assign(url.toString()); };
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button[data-contribution-date]');
     const current = button?.dataset.contributionDate;
@@ -73,10 +75,10 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
       <div className="gh-controls">
         <label className="gh-select">Year <select aria-label="Contribution year" value={insight?.year ?? ''} disabled={!insight}
           onChange={event => changeYear(event.currentTarget.value)}>{insight && Array.from({length:Math.min(5, insight.year-1999)},(_,i) => insight.year-i).map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-        <label className="gh-select">Scope <select aria-label="Select a member for the contribution history" value={scope ?? ''}
-          onChange={event => setScope(event.currentTarget.value ? Number(event.currentTarget.value) : null)} disabled={!insight}>
+        {allowMemberScope && <label className="gh-select">Scope <select aria-label="Select a member for the contribution history" value={scope ?? ''}
+          onChange={event => changeMember(event.currentTarget.value)} disabled={!insight}>
           <option value="">Entire team</option>{insight?.links.map(link => <option key={link.memberId} value={link.memberId}>{link.name} · @{link.handle}</option>)}
-        </select></label>
+        </select></label>}
         <div className="gh-view" role="group" aria-label="Contribution view" hidden={compact}>
           <button type="button" aria-pressed={view === 'hex'} onClick={() => changeView('hex')}>⬡ Hive</button>
           <button type="button" aria-pressed={view === '3d'} onClick={() => changeView('3d')}>◇ 3D</button>
@@ -100,6 +102,8 @@ export function GithubContributionPanel({snapshot}: {snapshot: GithubSnapshot | 
       <span role="status" className="gh-status" data-state={statusTone}><span className="gh-dot" aria-hidden="true" />{status}</span>
       <span className="gh-hint">Click any cell for that day’s full history</span>
     </div>
+    {Boolean(insight?.links.length) && <details className="gh-accounts"><summary>{insight!.links.length} linked GitHub {insight!.links.length === 1 ? 'account' : 'accounts'}</summary>
+      <ul>{insight!.links.map(link => <li key={link.memberId}>{link.name} · <a href={`https://github.com/${encodeURIComponent(link.handle)}`} target="_blank" rel="noopener noreferrer">@{link.handle}</a></li>)}</ul></details>}
     {scope !== null && <p className="gh-identity">Linked GitHub account: <a href={`https://github.com/${encodeURIComponent(insight?.links.find(link => link.memberId === scope)?.handle ?? '')}`} rel="noopener noreferrer" target="_blank">@{insight?.links.find(link => link.memberId === scope)?.handle}</a></p>}
     {!snapshot && <p role="alert" className="gh-state">Contribution history could not be loaded. <button type="button" onClick={() => window.location.reload()}>Retry</button></p>}
     {snapshot?.state === 'disconnected' && <p className="gh-state">Link a GitHub account in your member profile to add public contributions.</p>}

@@ -4,7 +4,7 @@ const HANDLE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
 const RESERVED = new Set(['about', 'orgs', 'settings', 'features', 'topics', 'collections', 'marketplace', 'sponsors', 'login', 'join', 'explore', 'pricing', 'enterprise']);
 export type GithubLink = { memberId: number; name: string; handle: string };
 export type GithubCalendar = { handle: string; year: number; days: Record<string, number>; total: number };
-export type Insight = { year: number; today: string; days: ContributionDay[]; links: GithubLink[]; coverageSince: string | null };
+export type Insight = { year: number; today: string; days: ContributionDay[]; links: GithubLink[]; coverageSince: string | null; selectedMemberId: number | null };
 export type GithubState = 'connected' | 'disconnected' | 'empty' | 'error' | 'unavailable';
 export type GithubSnapshot = { insight: Insight; calendars: GithubCalendar[]; failed: string[]; state: GithubState };
 
@@ -51,7 +51,7 @@ export function parseInsight(value: unknown, year: number): Insight | null {
     handles.add(handle.toLowerCase());
     links.push({ memberId: Number(member.member_id), name: member.full_name, handle });
   }
-  return { year, today: root.today, days, links, coverageSince: typeof root.history_complete_since === 'string' ? contributionCoverageDate(root.history_complete_since) : null };
+  return { year, today: root.today, days, links, coverageSince: typeof root.history_complete_since === 'string' ? contributionCoverageDate(root.history_complete_since) : null, selectedMemberId:null };
 }
 
 /** Reject malformed, duplicate, out-of-year, future and oversized calendar data. */

@@ -43,4 +43,7 @@ test('merged task and GitHub statistics preserve year, month, scope and streak r
   assert.deepEqual([paused.github,paused.total,paused.activeDays],[0,2,2]);
   const scoped = contributionStatistics(insight,calendars,true,1);
   assert.equal(scoped.github,4);
+  const memberApprovalHistory = {...insight, selectedMemberId:1, days:[{date:'2026-03-02',count:1}]};
+  const memberStats = contributionStatistics(memberApprovalHistory,calendars,true,1);
+  assert.deepEqual([memberStats.approvals,memberStats.github,memberStats.total],[1,4,5]);
 });
