@@ -54,8 +54,9 @@ The Phase 5 legacy migration plan remains authoritative for conflicts, ranking, 
 | `/{member,admin}/meetings`, `/{member,admin}/references` | Read views, scheduling, attendance marking and reference creation | Editing and audience management |
 | `/admin/announcements`, `/member/notifications`, `/team/:teamId/announcements` | Publishing, member inbox and read receipts | Full audience targeting and announcement management |
 | `/admin/communications`, `/admin/assistant`, `/admin/access` | Delivery status, authorized assistant requests and owner permission controls | Telegram administration and capability request workflows |
-| `/member/settings`, `/forgot-password`, `/member/recovery` | Profile editing, guarded password change and PKCE recovery | Invitation onboarding and controlled provider success verification |
-| `/account/join`, `/account/settings`, `/download` | Legacy routes retained | Next destinations pending |
+| `/member/settings`, `/forgot-password`, `/member/recovery` | Profile editing, guarded password change and PKCE recovery | Controlled provider success verification |
+| `/join`, `/reset` | `/join`, `/reset` | Fragment-token invitation and reset forms use the existing enrollment service. Path-token links remain unsupported as in Vite |
+| `/account/settings`, `/download` | Legacy routes retained | Next destinations pending |
 
 The Next routes are available for review. The Vite routes remain unchanged and are not cut over.
 

@@ -358,3 +358,19 @@ test('evaluation links a single ranking note to the member record', async ({page
   await page.goto('/member/performance');
   await expect(page.getByText('Synthetic evaluation',{exact:true})).toBeVisible();
 });
+
+test('invitation links keep tokens out of requests and reject forged submissions', async ({page}) => {
+  const token = `phpw_${'a'.repeat(64)}`;
+  await page.goto(`/join#invite=${token}`);
+  await expect(page.getByRole('heading',{name:'Accept member invitation'})).toBeVisible();
+  await expect(page.getByLabel('Full name')).toBeVisible();
+  await expect.poll(() => new URL(page.url()).hash).toBe('');
+  await page.goto('/reset?invite=phpw_invalid');
+  await expect(page.getByText('Open the invitation link provided by your administrator to continue.')).toBeVisible();
+  const originDenied = await page.request.post('/api/account/invitation',{data:{}});
+  expect(originDenied.status()).toBe(403);
+  const invalid = await page.request.post('/api/account/invitation',{headers:{Origin:origin},data:{
+    email:'fixture@example.test',token:'invalid',password:'ValidPassword123',confirmPassword:'ValidPassword123',
+  }});
+  expect(invalid.status()).toBe(400);
+});
