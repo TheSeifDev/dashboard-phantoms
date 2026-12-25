@@ -868,6 +868,37 @@ test.describe('disposable local dashboard', () => {
     await assertCorePage(page, '/admin/ranking', /ترتيب الفريق/);
     await expect(page.getByText('Disposable member one').first()).toBeVisible();
 
+    // Capture the approved dashboard with a linked, deterministic GitHub calendar.
+    // The disposable member is removed by the fixture cleanup below.
+    if (vapidMode === 'missing' && firstMember?.id && process.env.PHANTOMS_PHASE6_SCREENSHOT_DIR) {
+      const screenshotsDir = path.resolve(process.env.PHANTOMS_PHASE6_SCREENSHOT_DIR);
+      await mkdir(screenshotsDir, { recursive: true, mode: 0o700 });
+      const linked = await owner.from('members').update({ portfolio_url: 'https://github.com/phantoms-disposable' })
+        .eq('id', firstMember.id).select('id').single();
+      expect(linked.error).toBeNull();
+      const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      await page.route(/github-contributions-api\.jogruber\.de\/v4\/phantoms-disposable\?y=/, async route => {
+        await route.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify({ contributions: [{ date: day, count: 3 }] }) });
+      });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+      const githubPanel = page.getByTestId('dashboard-contributions');
+      await expect(githubPanel.locator('.gh-status')).toContainText('متصل');
+      await expect(githubPanel.locator('[data-source="github"] strong')).toHaveText(new Intl.NumberFormat('ar-EG').format(3));
+      await expect(githubPanel.locator('button.dashboard-heatmap-cell')).not.toHaveCount(0);
+      const masked = page.locator('.header-account-copy, .header-avatar, .dashboard-person-name, .dashboard-late-person, .dashboard-activity-copy');
+      await page.screenshot({ path: path.join(screenshotsDir, 'main-dashboard-1440.png'), fullPage: true, mask: [masked], maskColor: '#dce5ef' });
+      await githubPanel.screenshot({ path: path.join(screenshotsDir, 'github-experience-1440.png'), mask: [masked], maskColor: '#dce5ef' });
+      const toggle = githubPanel.locator('button.gh-sync');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await page.unroute(/github-contributions-api\.jogruber\.de\/v4\/phantoms-disposable\?y=/);
+    }
+
     // A genuinely empty authorized database is distinct from any failed query.
     const fixtureNotesDelete = await owner.from('notes').delete().in('text', ['Disposable local dashboard note [B:+12]', 'Disposable local dashboard general note']);
     expect(fixtureNotesDelete.error).toBeNull();
