@@ -402,14 +402,15 @@ test('meeting audience and edits are validated on the server', async ({page}) =>
   expect((await command({...values,audienceTargets:'invalid'})).status()).toBe(400);
   expect((await command(values)).status()).toBe(200);
   await page.goto('/admin/meetings');
-  await page.getByText('Save meeting',{exact:true}).click();
-  const meeting = page.getByLabel('Existing meeting');
+  const editor = page.locator('details').filter({has:page.locator('summary', {hasText:'Save meeting'})});
+  await editor.locator('summary').click();
+  const meeting = editor.getByLabel('Existing meeting');
   const meetingId = await meeting.locator('option').filter({hasText:'Synthetic meeting'}).getAttribute('value');
   expect(meetingId).toBeTruthy();
   await meeting.selectOption(meetingId!);
-  await page.getByLabel('Status',{exact:true}).selectOption('cancelled');
-  await page.getByRole('button',{name:'Save meeting'}).click();
-  await expect(page.getByRole('status')).toHaveText('Saved successfully.');
+  await editor.getByLabel('Status',{exact:true}).selectOption('cancelled');
+  await editor.getByRole('button',{name:'Save meeting'}).click();
+  await expect(editor.getByRole('status')).toHaveText('Saved successfully.');
 });
 
 test('targeted announcements are visible only to their recipients', async ({page}) => {
