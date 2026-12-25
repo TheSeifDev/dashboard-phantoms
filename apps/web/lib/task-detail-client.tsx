@@ -6,8 +6,9 @@ import { TaskDetail } from '../../../packages/ui/src/TaskDetail';
 import type { TaskDetailRecord } from '../../../packages/api/src/task-commands';
 import type { WorkspaceRef } from '../../../packages/domain/src/workspaces';
 import type { WorkReview } from '../../../packages/domain/src/task-workflow';
+import { TaskEdit } from './task-edit';
 
-export function TaskDetailClient({ detail, workspace }: { detail: TaskDetailRecord; workspace: WorkspaceRef }) {
+export function TaskDetailClient({ detail, workspace }: { detail: TaskDetailRecord & { editVersion: number }; workspace: WorkspaceRef }) {
   const router = useRouter();
   const pending = useRef<{ body: string; key: string } | null>(null);
   const send = async (action: object) => {
@@ -18,10 +19,12 @@ export function TaskDetailClient({ detail, workspace }: { detail: TaskDetailReco
     pending.current = null;
     router.refresh();
   };
-  return <TaskDetail task={detail.task} assignment={detail.assignment} submissions={detail.submissions}
+  return <><TaskDetail task={detail.task} assignment={detail.assignment} submissions={detail.submissions}
     reviews={detail.reviews} events={detail.events} canSubmit={workspace.kind === 'member'}
     canReview={workspace.kind !== 'member'}
     onStart={() => send({ action: 'start' })}
     onSubmit={(note, url) => send({ action: 'submit', note, url })}
-    onReview={(submissionId: string, decision: WorkReview['decision'], feedback: string) => send({ action: 'review', submissionId, decision, feedback })} />;
+    onReview={(submissionId: string, decision: WorkReview['decision'], feedback: string) => send({ action: 'review', submissionId, decision, feedback })} />
+    {workspace.kind !== 'member' && <TaskEdit key={`${detail.task.id}:${detail.editVersion}`} task={detail.task}
+      workspace={workspace} version={detail.editVersion} />}</>;
 }

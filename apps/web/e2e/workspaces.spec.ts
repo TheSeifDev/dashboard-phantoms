@@ -23,6 +23,27 @@ async function signIn(page: Page, role: Role) {
 const teamPath = (id = data.teams.software) => `/team/${id}/tasks`;
 const memberTask = (name: 'direct' | 'revision') => `/member/tasks/${data.assignments[name]}`;
 
+test('task editing is scoped, versioned and replay safe', async ({ page }) => {
+  await signIn(page, 'head');
+  await page.goto(`/team/${data.teams.software}/tasks/${data.assignments.direct}`);
+  await page.getByText('Edit task', { exact:true }).click();
+  const form = page.locator('form').filter({ has:page.getByRole('button', { name:'Save task' }) });
+  await form.getByLabel('Description').fill('Updated in disposable browser test');
+  const responsePromise = page.waitForResponse(response => response.url().endsWith('/api/work/task-edit'));
+  await form.getByRole('button', { name:'Save task' }).click();
+  const response = await responsePromise;
+  expect(response.status()).toBe(200);
+  const payload = response.request().postDataJSON();
+  const key = response.request().headers()['idempotency-key'];
+  const replay = await page.request.post('/api/work/task-edit', { headers:{ Origin:origin, 'Idempotency-Key':key }, data:payload });
+  expect(await replay.json()).toEqual(await response.json());
+  const stale = await page.request.post('/api/work/task-edit', { headers:{ Origin:origin, 'Idempotency-Key':randomUUID() }, data:payload });
+  expect(stale.status()).toBe(409);
+  await signIn(page, 'member');
+  const denied = await page.request.post('/api/work/task-edit', { headers:{ Origin:origin, 'Idempotency-Key':randomUUID() }, data:payload });
+  expect(denied.status()).toBe(403);
+});
+
 test('account settings and installation information', async ({page}) => {
   await page.goto('/download');
   await expect(page.getByRole('heading',{name:'Install PHANTOMS'})).toBeVisible();
