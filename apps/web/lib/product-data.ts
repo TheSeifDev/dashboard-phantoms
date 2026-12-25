@@ -210,7 +210,11 @@ export async function productPage(kind: string, section: string, teamId?: string
     for (const g of goals) initialByChoice[string(g.id)] = {title:string(g.title),metric:string(g.metric),target:string(g.target_value),
       current:string(g.current_value),due:string(g.due_date),status:string(g.status)};
   }
-  else if (kind === 'team' && section === 'announcements') add('Announcements', await call('team_list_announcements', teamArgs));
+  else if (kind === 'team' && section === 'announcements') {
+    const announcements = rows(await call('team_list_announcements', teamArgs));
+    add('Announcements', announcements, {title:['title'],detail:['content'],meta:['priority'],date:'created_at'});
+    choices.announcementId = announcements.map(a => ({value:string(a.id),label:string(a.title)}));
+  }
   else if (section === 'ledger') {
     const roster = kind === 'team' ? rows(await call('team_list_roster', {...teamArgs,p_feature:'members'})) : [];
     const s = object(await call(kind === 'member' ? 'member_ledger' : 'admin_ledger_overview',
@@ -333,7 +337,14 @@ export async function productPage(kind: string, section: string, teamId?: string
     choices.request = requests.filter(r => r.status === 'pending')
       .map(r => ({value:string(r.request_id),label:string(r.member_name)}));
   }
-  else if (kind === 'admin' && section === 'announcements') add('Announcements', await table('announcements','id,title,content,created_at',token));
+  else if (kind === 'admin' && section === 'announcements') {
+    const announcements = await table('announcements','id,title,content,priority,is_active,created_at,team_id',token);
+    add('Announcements', announcements, {title:['title'],detail:['content'],meta:['priority'],date:'created_at'});
+    const global = announcements.filter(a => a.team_id == null);
+    choices.announcementId = global.map(a => ({value:string(a.id),label:string(a.title)}));
+    for (const a of global) initialByChoice[string(a.id)] = {announcementId:string(a.id),title:string(a.title),
+      content:string(a.content),priority:string(a.priority),active:a.is_active ? 'active' : 'inactive'};
+  }
   else if (kind === 'admin' && section === 'access') {
     const accounts = rows(await call('admin_list_accounts'));
     add('Accounts', accounts, { title: ['email'], meta: ['role'], date:'created_at' });

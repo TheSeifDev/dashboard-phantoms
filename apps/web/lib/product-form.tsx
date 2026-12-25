@@ -23,6 +23,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
     if (['project-agreement','project-permissions','project-lead','project-member-status','project-consent'].includes(command.id)
       && !window.confirm('Apply this project agreement or access change?')) return;
     if (command.id === 'member-review' && !window.confirm('Apply this membership decision?')) return;
+    if (['announcement-active','announcement-update'].includes(command.id) && !window.confirm('Apply this announcement change?')) return;
     if (command.id === 'reject-deletion' && !window.confirm('Reject this account deletion request?')) return;
     if (command.id === 'team-seat' && !window.confirm('This replaces the current holder and permissions for the selected role. Continue?')) return;
     if (['admin-permissions','admin-capability'].includes(command.id) && !window.confirm('Apply this access change to the selected administrator?')) return;

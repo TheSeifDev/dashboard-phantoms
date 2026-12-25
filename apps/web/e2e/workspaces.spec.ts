@@ -451,6 +451,16 @@ test('targeted announcements are visible only to their recipients', async ({page
   await signIn(page,'member');
   await page.goto('/member/notifications');
   await expect(page.getByText(values.title,{exact:true})).toBeVisible();
+  await signIn(page,'admin');
+  await page.goto('/admin/announcements');
+  const editor = page.locator('details').filter({has:page.locator('summary',{hasText:'Publish announcement'})});
+  await editor.locator('summary').click();
+  await editor.getByLabel('Action').selectOption('announcement-update');
+  await editor.getByLabel('Announcement ID').selectOption({label:values.title});
+  await editor.getByLabel('Visibility').selectOption('inactive');
+  page.once('dialog',dialog => void dialog.accept());
+  await editor.getByRole('button',{name:'Update announcement'}).click();
+  await expect(editor.getByRole('status')).toHaveText('Saved successfully.');
 });
 
 test('members cannot assign ICPC problems through a forged admin workspace', async ({page}) => {

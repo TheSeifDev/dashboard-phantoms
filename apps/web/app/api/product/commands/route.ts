@@ -106,6 +106,29 @@ export async function POST(request: Request) {
         }
         break;
       }
+      case 'announcement-active': {
+        if (workspace.kind !== 'team' || !Number.isSafeInteger(v.announcementId) || Number(v.announcementId) <= 0)
+          throw new GatewayError(400);
+        const changed = await rpc('team_set_announcement_active', {p_team_id:workspace.teamId,
+          p_announcement_id:v.announcementId,p_active:v.active === 'active'},token);
+        if (changed !== true) throw new GatewayError(404);
+        return Response.json({ok:true});
+      }
+      case 'announcement-update': {
+        if (workspace.kind !== 'admin' || !Number.isSafeInteger(v.announcementId) || Number(v.announcementId) <= 0)
+          throw new GatewayError(400);
+        const base = process.env.SUPABASE_URL?.replace(/\/$/, '');
+        const key = process.env.SUPABASE_ANON_KEY;
+        if (!base || !key) throw new GatewayError(503);
+        const response = await fetch(`${base}/rest/v1/announcements?id=eq.${v.announcementId}&team_id=is.null`,{
+          method:'PATCH',cache:'no-store',signal:AbortSignal.timeout(15000),
+          headers:{apikey:key,Authorization:`Bearer ${token}`,'Content-Type':'application/json',Prefer:'return=representation'},
+          body:JSON.stringify({title:v.title,content:v.content,priority:v.priority,is_active:v.active === 'active'}),
+        });
+        const changed = await response.json().catch(() => null) as unknown;
+        if (!response.ok || !Array.isArray(changed) || changed.length !== 1) throw new GatewayError(403);
+        return Response.json({ok:true});
+      }
       case 'team-create': name = 'owner_create_team'; args = {p_name:v.name,p_slug:v.slug}; break;
       case 'team-update': name = 'owner_update_team_details'; args = {p_team_id:input.teamId,p_name:v.name,p_slug:v.slug}; break;
       case 'team-seat': {
