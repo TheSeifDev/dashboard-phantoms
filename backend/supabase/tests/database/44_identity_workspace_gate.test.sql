@@ -58,6 +58,7 @@ DELETE FROM auth.sessions WHERE user_id = phantoms_test.uid('gate-member');
 SELECT phantoms_test.login_as('gate-member');
 SELECT set_config('request.jwt.claim.session_id', phantoms_test.var('revoked_session'), true);
 SELECT set_config('request.jwt.claims', jsonb_set(current_setting('request.jwt.claims')::jsonb, '{session_id}', to_jsonb(phantoms_test.var('revoked_session')))::text, true);
+SELECT set_config('request.jwt.claim', current_setting('request.jwt.claims'), true);
 SELECT throws_like($$SELECT public.get_member_password_access()$$, '%MEMBER_SESSION_REQUIRED%', 'revoked session is denied');
 RESET ROLE;
 SELECT phantoms_test.login_as('gate-member');
