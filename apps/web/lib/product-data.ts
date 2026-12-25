@@ -289,7 +289,7 @@ export async function productPage(kind: string, section: string, teamId?: string
     const roster = await call('team_list_roster', {...teamArgs,p_feature:section === 'notes' ? 'notes' : 'ranking'});
     choices.member = rows(roster).map(r => ({value:string(r.member_id),label:string(r.full_name)}));
   }
-  if (kind === 'admin' && (section === 'performance' || section === 'ledger')) {
+  if (kind === 'admin' && (section === 'performance' || section === 'ledger' || section === 'members')) {
     choices.member = (await table('members','id,full_name',token)).map(r => ({value:string(r.id),label:string(r.full_name)}));
   }
   return { workspace, panels, initial, choices, initialByChoice };

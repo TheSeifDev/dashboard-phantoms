@@ -381,4 +381,8 @@ test('members cannot review join requests', async ({page}) => {
   expect(denied.status()).toBe(403);
   const approve = await page.request.post('/api/account/join-review',{headers:{Origin:origin},data:{action:'approve',memberId:data.users.other.memberId}});
   expect(approve.status()).toBe(403);
+  const issue = await page.request.post('/api/account/invitations',{headers:{Origin:origin},data:{
+    action:'issue',purpose:'join',email:'fixture@example.test',
+  }});
+  expect(issue.status()).toBe(403);
 });

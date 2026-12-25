@@ -46,7 +46,7 @@ The Phase 5 legacy migration plan remains authoritative for conflicts, ranking, 
 | `/member`, `/admin/dashboard`, `/team/:teamId` | Responsive workspace summaries and authorized links | Full dashboard metric comparison and visual sign-off |
 | `/{member,admin}/tasks`, `/team/:teamId/tasks` and detail | Task lifecycle, assignment creation, scoped search and review | Legacy task editing and notification controls |
 | `/admin/teams`, `/admin/teams/:teamId`, `/team/:teamId/members`, `/team/:teamId/plan` | Team list, roster, owner details, leadership seats, membership review and assignment, scoped plans and goals | Team profile and custom field management |
-| `/admin/members` | Member directory, join review and approval, deletion-request listing and rejection | Invitation issuance, custom fields and controlled account deletion |
+| `/admin/members` | Member directory, invitation issuance and revocation, join review and approval, deletion-request listing and rejection | Custom fields and controlled account deletion |
 | `/{member,admin}/performance`, `/team/:teamId/performance`, `/team/:teamId/notes` | Ranking, evaluation and note presentation, scoped evaluation and rating actions, atomic admin evaluation with linked ranking note | Complete historical provenance and all moderation actions |
 | `/admin/web-projects`, `/member/projects` and project detail | Projects, ideas, invitations, agreement acceptance, task status and weekly reports | Full milestone, resource, deliverable, agreement and integration management |
 | `/{member,admin}/icpc` | Section navigation, scoped reads, selected problem, contest, training and knowledge actions | Full assignment, scoring, calendar and management parity |
