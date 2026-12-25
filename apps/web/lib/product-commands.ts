@@ -1,7 +1,8 @@
 import { cairoInputToInstant } from '../../../packages/domain/src/cairo-input.ts';
 import { safeHttpUrl } from '../../../packages/domain/src/safe-url.ts';
 
-export type Field = { key: string; label: string; type?: 'text' | 'long' | 'number' | 'url' | 'datetime-local' | 'date' | 'select'; options?: string[]; optional?: boolean };
+export type Field = { key: string; label: string; type?: 'text' | 'long' | 'number' | 'decimal' | 'url' | 'datetime-local' | 'date' | 'select' | 'permissions'; options?: string[]; optional?: boolean };
+export const teamPermissionKeys = ['dashboard','members','tasks','ranking','notes','announcements','whatsapp','ai_assistant'];
 export type Command = { id: string; label: string; fields: Field[] };
 const text = (key: string, label: string): Field => ({ key, label });
 const long = (key: string, label: string): Field => ({ key, label, type: 'long' });
@@ -22,18 +23,43 @@ const definitions: Record<string, Command[]> = {
     { id:'strike',label:'Issue warning',fields:[number('member','Member ID'),text('title','Title'),long('feedback','Feedback')] }],
   'admin/meetings': [{ id:'meeting',label:'Schedule meeting',fields:[text('title','Title'),long('description','Description'),
     select('mode','Mode',['online','offline']),{key:'starts_at',label:'Start time in Cairo',type:'datetime-local'},number('duration_minutes','Duration in minutes'),
-    {key:'online_url',label:'Meeting URL',type:'url',optional:true},{key:'location',label:'Location',optional:true}] }],
+    {key:'online_url',label:'Meeting URL',type:'url',optional:true},{key:'location',label:'Location',optional:true}] },
+    {id:'attendance',label:'Record attendance',fields:[number('meeting','Meeting'),text('code','Academic number or scanned code')]}],
+  'admin/announcements': [{id:'publish',label:'Publish announcement',fields:[text('title','Title'),long('content','Content'),
+    select('priority','Priority',['low','normal','high','urgent'])]}],
+  'admin/teams': [{id:'team-create',label:'Create team',fields:[text('name','Team name'),text('slug','Team slug')]}],
+  'admin/team-detail': [{id:'team-update',label:'Update team details',fields:[text('name','Team name'),text('slug','Team slug')]},
+    {id:'team-seat',label:'Set leadership seat',fields:[select('role','Role',['head','monitor']),text('user','Account'),
+      {key:'permissions',label:'Permissions',type:'permissions'}]}],
   'admin/references': [{ id:'reference',label:'Add reference',fields:[text('title','Title'),{key:'url',label:'URL',type:'url'},
     long('description','Description'),select('category','Category',['framework','library','docs','tool','design','course','repo','other'])] }],
   'team/announcements': [{ id:'announcement',label:'Publish announcement',fields:[text('title','Title'),long('content','Content'),
     select('priority','Priority',['low','normal','high','urgent'])] }],
-  'member/ledger': [{ id:'payment',label:'Declare payment',fields:[number('amount','Amount'),text('receiver_user_id','Receiver UUID'),
+  'member/ledger': [{ id:'payment',label:'Declare payment',fields:[{key:'amount',label:'Amount',type:'decimal'},text('receiver_user_id','Receiver'),
     {key:'note',label:'Note',type:'long',optional:true},{key:'occurred_on',label:'Payment date',type:'date'}] }],
   'member/icpc': [{ id:'icpc-note',label:'Save knowledge note',fields:[text('title','Title'),long('content_md','Content')] },
     { id:'icpc-join',label:'Join contest',fields:[number('id','Contest ID')] },
-    { id:'icpc-progress',label:'Update problem progress',fields:[number('id','Assignment ID'),select('status','Status',['todo','solving','solved','upsolving','revisit'])] }],
+    { id:'icpc-progress',label:'Update problem progress',fields:[number('id','Assignment ID'),select('status','Status',['todo','solving','solved','upsolving','revisit'])] },
+    { id:'icpc-topic',label:'Update training topic',fields:[number('id','Topic'),select('status','Status',['todo','learning','done'])] }],
+  'admin/icpc': [{id:'icpc-problem',label:'Add problem',fields:[text('title','Title'),{key:'url',label:'Problem URL',type:'url',optional:true},
+    text('platform','Platform'),select('difficulty','Difficulty',['easy','medium','hard']),{...long('description','Description'),optional:true}]},
+    {id:'icpc-contest',label:'Schedule contest',fields:[text('name','Name'),{key:'starts_at',label:'Start in Cairo',type:'datetime-local'},
+      number('duration_minutes','Duration in minutes'),{...long('description','Description'),optional:true}]}],
   'admin/web-projects': [{ id:'project',label:'Create project',fields:[text('name','Name'),text('slug','Slug'),
     number('owner','Owner member ID'),{...number('lead','Lead member ID'),optional:true}] }],
+  'admin/ledger': [{id:'expense',label:'Record expense',fields:[text('title','Title'),{key:'amount',label:'Amount',type:'decimal'},
+    {key:'occurred_on',label:'Date',type:'date'},{key:'note',label:'Note',type:'long',optional:true}]},
+    {id:'due',label:'Add member due',fields:[number('member','Member ID'),text('label','Label'),{key:'amount',label:'Amount',type:'decimal'},
+      {key:'due_on',label:'Due date',type:'date'}]}],
+  'member/project-detail': [{id:'project-report',label:'Submit weekly report',fields:[
+    {key:'period_start',label:'Period start',type:'date'},{key:'period_end',label:'Period end',type:'date'},
+    long('completed','Completed this week'),long('working','Working on'),long('next','Next week plan'),
+    select('complete','Deliverables complete',['yes','no']),{...long('blockers','Blockers'),optional:true},select('support','Support needed',['yes','no'])] },
+    {id:'project-task',label:'Update project task',fields:[text('task','Task'),select('status','Status',['backlog','todo','in_progress','in_review','blocked','done','cancelled']),
+      {...long('comment','Comment'),optional:true}]}],
+  'admin/project-detail': [{id:'project-status',label:'Update project status',fields:[select('status','Status',['proposed','reviewing','approved','planning','active','on_hold','completed','archived','rejected'])]},
+    {id:'project-task',label:'Update project task',fields:[text('task','Task'),select('status','Status',['backlog','todo','in_progress','in_review','blocked','done','cancelled']),
+      {...long('comment','Comment'),optional:true}]}],
 };
 export function productCommands(kind: string, section: string): Command[] {
   return definitions[`${kind}/${section}`] ?? [];
@@ -53,6 +79,9 @@ export function parseCommand(command: Command, input: unknown): Record<string,st
     } else if (field.type === 'number') {
       if (!/^-?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) throw new TypeError('INVALID_INPUT');
       result[field.key] = Number(value);
+    } else if (field.type === 'decimal') {
+      if (!/^\d{1,8}(\.\d{1,2})?$/.test(value) || Number(value) <= 0) throw new TypeError('INVALID_INPUT');
+      result[field.key] = value;
     } else if (field.type === 'url') {
       const url = safeHttpUrl(value);
       if (!url) throw new TypeError('INVALID_INPUT');

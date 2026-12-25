@@ -11,15 +11,16 @@ function displayDate(value: string) {
 }
 export function ProductView({ title, subtitle, panels, recordBase, tabs, activeTab, editor }: {
   title: string; subtitle: string; panels: ProductPanel[]; recordBase?: string; tabs?: string[]; activeTab?: string;
-  editor?: { kind: string; teamId?: string; section: string; initial?: Record<string,string>; choices?: Record<string,FormOptions> };
+  editor?: { kind: string; teamId?: string; projectId?: string; section: string; commandIds?: string[]; initial?: Record<string,string>; choices?: Record<string,FormOptions> };
 }) {
   const [query, setQuery] = useState('');
   return <main className="product-page">
     <header className="product-heading"><div><p className="product-eyebrow">{subtitle}</p><h1>{title}</h1></div>
       <label className="product-filter">Filter records<input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
     </header>
-    {editor && productCommands(editor.kind, editor.section).length > 0 &&
-      <ProductForm key={`${editor.kind}:${editor.teamId}:${editor.section}`} {...editor} commands={productCommands(editor.kind, editor.section)} />}
+    {editor && productCommands(editor.kind, editor.section).filter(c => !editor.commandIds || editor.commandIds.includes(c.id)).length > 0 &&
+      <ProductForm key={`${editor.kind}:${editor.teamId}:${editor.projectId}:${editor.section}:${editor.commandIds}`} {...editor}
+        commands={productCommands(editor.kind, editor.section).filter(c => !editor.commandIds || editor.commandIds.includes(c.id))} />}
     {tabs && <nav className="product-tabs" aria-label="Sections">{tabs.map(tab =>
       <a key={tab} aria-current={tab === activeTab ? 'page' : undefined} href={`?tab=${tab}`}>{tab}</a>)}</nav>}
     <div className="product-panels">{panels.map(panel => {

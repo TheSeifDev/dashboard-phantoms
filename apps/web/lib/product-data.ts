@@ -46,9 +46,10 @@ export async function productProject(kind: string, id: string) {
   const project = (await table('web_projects','id,name,description,short_description,status,priority,expected_delivery_date',token,{column:'id',value:id}))[0];
   if (!project) throw new GatewayError(404);
   const filter = {column:'project_id',value:id};
+  const tasks = await table('web_project_tasks','id,title,description,status,priority,due_date',token,filter);
   const panels = [
     panel('Project', [project], {title:['name'],detail:['description','short_description'],meta:['status']}),
-    panel('Tasks', await table('web_project_tasks','title,description,status,priority,due_date',token,filter),
+    panel('Tasks', tasks,
       {title:['title'],detail:['description'],meta:['status'],date:'due_date'}),
     panel('Milestones', await table('web_project_milestones','title,description,status,due_date',token,filter),
       {title:['title'],detail:['description'],meta:['status'],date:'due_date'}),
@@ -59,7 +60,8 @@ export async function productProject(kind: string, id: string) {
     panel('Resources', await table('web_resources','title,description,external_url,access_status',token,filter),
       {title:['title'],detail:['description'],meta:['access_status'],url:'external_url'}),
   ];
-  return { title:string(project.name), workspace, panels };
+  const choices = {task:tasks.map(t => ({value:string(t.id),label:string(t.title)}))};
+  return { title:string(project.name), workspace, panels, choices };
 }
 export async function productTeam(id: string) {
   if (!uuid.test(id)) throw new GatewayError(404);
@@ -79,7 +81,9 @@ export async function productTeam(id: string) {
     const ranking = await rpc('team_list_ranking', {p_team_id:id}, token);
     panels.push(panel('Ranking', ranking, {title:['full_name'],meta:['bonus_points']}));
   }
-  return { title:string(team.name), workspace, panels };
+  const candidates = rows(await rpc('owner_list_team_admin_candidates', {}, token));
+  return { title:string(team.name), workspace, panels, initial:{name:string(team.name),slug:string(team.slug)},
+    choices:{user:candidates.map(c => ({value:string(c.user_id),label:string(c.email)}))} };
 }
 export async function productPage(kind: string, section: string, teamId?: string, tab?: string) {
   if (kind !== 'member' && kind !== 'admin' && kind !== 'team') throw new GatewayError(404);
@@ -152,6 +156,7 @@ export async function productPage(kind: string, section: string, teamId?: string
     const s = object(await call(kind === 'member' ? 'member_meetings' : 'admin_list_meetings', kind === 'member' ? {} : { p_limit: 100, p_offset: 0 }));
     for (const key of ['meetings','upcoming','history']) if (Array.isArray(s[key]))
       add(key, s[key], { title: ['title'], detail: ['description'], meta: ['mode'], date: 'starts_at', url: 'online_url' });
+    if (kind === 'admin') choices.meeting = rows(s.meetings).map(m => ({value:string(m.id),label:`${string(m.title)} · ${string(m.starts_at)}`}));
   } else if (section === 'references') {
     const s = object(await call(kind === 'member' ? 'member_references' : 'admin_list_references'));
     add('Reference library', s.links, { title: ['title'], detail: ['description'], meta: ['category'], url: 'url' });
@@ -167,10 +172,26 @@ export async function productPage(kind: string, section: string, teamId?: string
     };
     const [name,args] = calls[chosen ?? 'overview'];
     const s = object(await call(name,args));
-    for (const [key,value] of Object.entries(s)) if (Array.isArray(value) && key !== 'directory') add(key, value, {
-      title: ['title','name','member','platform','difficulty','week','status','stage'], detail: ['description','content_md'],
-      meta: ['status','solved','total'], date: 'starts_at', url: 'url',
-    });
+    const kpis = object(s.kpis);
+    if (Object.keys(kpis).length) add('Activity summary', Object.entries(kpis).map(([key,value]) => ({title:key.replaceAll('_',' '),value})),
+      {title:['title'],meta:['value']});
+    for (const [key,value] of Object.entries(s)) if (Array.isArray(value) && key !== 'directory') {
+      if (key === 'stages') {
+        const topics = rows(value).flatMap(stage => rows(stage.topics));
+        add('Training topics',topics,{title:['title_en','title_ar'],detail:['description'],meta:['status']});
+        choices.id = topics.map(t => ({value:string(t.id),label:string(t.title_en ?? t.title_ar)}));
+      } else if (value.every(v => typeof v === 'string')) {
+        add(key,value.map(title => ({title})),{title:['title']});
+      } else add(key.replaceAll('_',' '), value, {
+        title: ['title','name','problem','topic','member','platform','difficulty','week','status','stage'], detail: ['description','content_md'],
+        meta: ['status','solved','total'], date: 'starts_at', url: 'url',
+      });
+    }
+    if (chosen === 'problems') choices.id = rows(s.problems).flatMap(p => rows(p.assignments)
+      .map(a => ({value:string(a.id),label:`${string(p.title)} · ${string(a.member)}`})));
+    if (chosen === 'contests') choices.id = rows(s.contests).map(c => ({value:string(c.id),label:string(c.name)}));
+    if (chosen === 'overview' && Array.isArray(object(s.workout).items)) add('Today’s workout', object(s.workout).items,
+      {title:['title'],meta:['status'],url:'url'});
     if (!panels.length) add('Overview', [s], { title: ['title','name'], meta: ['streak','weekly'] });
   } else if (section === 'projects' || section === 'web-projects') {
     const projects = await table('web_projects', 'id,name,short_description,status,updated_at', token);
@@ -191,5 +212,12 @@ export async function productPage(kind: string, section: string, teamId?: string
     add('Delivery queue', Object.entries(object(state.outbox)).map(([key,value]) => ({ title:key, value })), { title:['title'],meta:['value'] });
   }
   else throw new GatewayError(404);
+  if (kind === 'team' && (section === 'notes' || section === 'performance')) {
+    const roster = await call('team_list_roster', {...teamArgs,p_feature:section === 'notes' ? 'notes' : 'ranking'});
+    choices.member = rows(roster).map(r => ({value:string(r.member_id),label:string(r.full_name)}));
+  }
+  if (kind === 'admin' && (section === 'performance' || section === 'ledger')) {
+    choices.member = (await table('members','id,full_name',token)).map(r => ({value:string(r.id),label:string(r.full_name)}));
+  }
   return { workspace, panels, initial, choices };
 }

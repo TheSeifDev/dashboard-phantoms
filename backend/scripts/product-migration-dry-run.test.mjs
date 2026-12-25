@@ -17,3 +17,19 @@ test('ALL requires a historical membership snapshot', () => {
   const plan = planProductMigration({ members: [{ id: 1 }], tasks: [{ id: 1, title: 'Fixture', assigned_to: 'ALL' }] });
   assert.equal(plan.conflicts[0].reason, 'unknown_audience');
 });
+test('preserves evidence without delivery and reconciles reversals once', () => {
+  const snapshot = {members:[{id:1}],notes:[{id:4,text:'Evidence',target_member_id:1}],
+    notifications:[{id:8,member_id:1,status:'sent'}],
+    task_contribution_events:[
+      {event_id:1,task_id:2,member_id:1,event_type:'approved'},
+      {event_id:2,task_id:2,member_id:1,event_type:'reversed'},
+      {event_id:3,task_id:3,member_id:1,event_type:'approved'}]};
+  const plan = planProductMigration(snapshot);
+  assert.deepEqual(plan.ranking,[{memberId:'1',approvedTasks:1}]);
+  assert.equal(plan.mappings.find(m => m.target === 'legacy_notifications').payload.deliver,false);
+  assert.equal(plan.mappings.find(m => m.target === 'legacy_notes').payload.text,'Evidence');
+  assert.equal(plan.summary.deliveries,0);
+  const reordered = {...snapshot,notes:[{target_member_id:1,text:'Evidence',id:4}]};
+  assert.equal(planProductMigration(reordered).mappings.find(m => m.target === 'legacy_notes').fingerprint,
+    plan.mappings.find(m => m.target === 'legacy_notes').fingerprint);
+});

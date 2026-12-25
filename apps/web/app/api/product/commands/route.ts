@@ -1,6 +1,7 @@
-import { productCommands, parseCommand } from '../../../../lib/product-commands';
+import { productCommands, parseCommand, teamPermissionKeys } from '../../../../lib/product-commands';
 import { shellData } from '../../../../lib/shell-data';
 import { navigationItems, workspaceBase } from '../../../../lib/workspace-navigation';
+import { productProject, productTeam } from '../../../../lib/product-data';
 import { failure, GatewayError, requireSameOrigin, rpc, sessionToken, uuid } from '../../../../lib/task-gateway';
 
 export async function POST(request: Request) {
@@ -8,13 +9,16 @@ export async function POST(request: Request) {
     requireSameOrigin(request);
     const body = await request.text();
     if (body.length > 40000) throw new GatewayError(400);
-    const input = JSON.parse(body) as { kind?: string; teamId?: string; section?: string; command?: string; values?: unknown };
+    const input = JSON.parse(body) as { kind?: string; teamId?: string; projectId?: string; section?: string; command?: string; values?: unknown };
     if (!['member','admin','team'].includes(input.kind ?? '') || (input.kind === 'team' && !uuid.test(input.teamId ?? ''))) throw new GatewayError(400);
     const access = await shellData();
     if (!access) throw new GatewayError(401);
     const workspace = access.workspaces.find(w => w.kind === input.kind && (w.kind !== 'team' || w.teamId === input.teamId));
     const path = workspace && `${workspaceBase(workspace)}/${input.section}`;
-    if (!workspace || !navigationItems(workspace).some(item => item.href === path)) throw new GatewayError(403);
+    const project = input.section === 'project-detail' && input.projectId && input.kind !== 'team'
+      ? await productProject(input.kind!, input.projectId) : null;
+    const team = input.section === 'team-detail' && input.kind === 'admin' && input.teamId ? await productTeam(input.teamId) : null;
+    if (!workspace || (!project && !team && !navigationItems(workspace).some(item => item.href === path))) throw new GatewayError(403);
     const command = productCommands(workspace.kind, input.section ?? '').find(c => c.id === input.command);
     if (!command) throw new GatewayError(403);
     const v = parseCommand(command, input.values);
@@ -33,6 +37,17 @@ export async function POST(request: Request) {
       case 'meeting':
         if ((v.mode === 'online' && !v.online_url) || (v.mode === 'offline' && !v.location)) throw new GatewayError(400);
         name = 'admin_save_meeting'; args = { p_payload: { ...v, audience: { type: 'all' } } }; break;
+      case 'attendance': name = 'admin_mark_attendance'; args = {p_meeting_id:v.meeting,p_code:v.code}; break;
+      case 'publish': name = 'product_publish_announcement'; args = {p_title:v.title,p_content:v.content,p_priority:v.priority}; break;
+      case 'team-create': name = 'owner_create_team'; args = {p_name:v.name,p_slug:v.slug}; break;
+      case 'team-update': name = 'owner_update_team_details'; args = {p_team_id:input.teamId,p_name:v.name,p_slug:v.slug}; break;
+      case 'team-seat': {
+        const keys = teamPermissionKeys;
+        const selected = String(v.permissions).split(',').map(s => s.trim()).filter(Boolean);
+        if (!team || !uuid.test(String(v.user)) || !selected.length || selected.some(k => !keys.includes(k))) throw new GatewayError(400);
+        name = 'owner_set_team_admin_seat'; args = {p_team_id:input.teamId,p_role:v.role,p_user_id:v.user,
+          p_permissions:Object.fromEntries(keys.map(k => [k,selected.includes(k)]))}; break;
+      }
       case 'reference': name = 'admin_save_reference'; args = { p_payload: v }; break;
       case 'announcement': name = 'team_create_announcement'; args = { p_team_id: workspace.teamId,
         p_title: v.title, p_content: v.content, p_priority: v.priority, p_member_ids: null }; break;
@@ -40,10 +55,28 @@ export async function POST(request: Request) {
       case 'icpc-note': name = 'icpc_save_note'; args = { p_payload: v }; break;
       case 'icpc-join': name = 'icpc_contest_join'; args = { p_id: v.id }; break;
       case 'icpc-progress': name = 'icpc_set_progress'; args = { p_assignment_id: v.id, p_status: v.status }; break;
+      case 'icpc-topic': name = 'icpc_set_topic'; args = {p_topic_id:v.id,p_status:v.status}; break;
+      case 'icpc-problem': name = 'icpc_save_problem'; args = {p_payload:v}; break;
+      case 'icpc-contest': name = 'icpc_save_contest'; args = {p_payload:v}; break;
       case 'project': name = 'web_create_project'; args = { p_name: v.name, p_slug: v.slug, p_owner_member_id: v.owner, p_lead_member_id: v.lead }; break;
+      case 'expense': name = 'admin_ledger_save_entry'; args = {p_payload:{...v,kind:'expense'}}; break;
+      case 'due': name = 'admin_ledger_save_due'; args = {p_payload:{member_id:v.member,label:v.label,amount:v.amount,due_on:v.due_on}}; break;
+      case 'project-status':
+        if (!project) throw new GatewayError(403);
+        name = 'web_set_project_status'; args = {p_project_id:input.projectId,p_status:v.status}; break;
+      case 'project-task':
+        if (!project || !project.choices.task.some(t => t.value === v.task)) throw new GatewayError(403);
+        name = 'web_transition_project_task'; args = {p_task_id:v.task,p_to_status:v.status,p_comment:v.comment}; break;
+      case 'project-report':
+        if (!project) throw new GatewayError(403);
+        name = 'web_submit_member_report'; args = {p_project_id:input.projectId,p_period_start:v.period_start,p_period_end:v.period_end,
+          p_completed_this_week:v.completed,p_working_on:v.working,p_next_week_plan:v.next,p_deliverables_complete:v.complete==='yes',
+          p_blockers:v.blockers ?? '',p_support_needed:v.support==='yes',p_references_and_attachments:[]}; break;
       default: throw new GatewayError(403);
     }
-    await rpc(name, args, token);
+    const result = await rpc(name, args, token);
+    if (command.id === 'attendance' && !['marked','duplicate'].includes((result as {status?:string})?.status ?? ''))
+      throw new GatewayError(400);
     return Response.json({ ok: true });
   } catch (error) {
     return failure(error instanceof TypeError || error instanceof SyntaxError ? new GatewayError(400) : error);

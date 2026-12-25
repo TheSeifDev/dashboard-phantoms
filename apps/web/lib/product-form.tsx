@@ -2,10 +2,11 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Command } from './product-commands';
+import { teamPermissionKeys } from './product-commands';
 
 export type FormOptions = { value: string; label: string }[];
-export function ProductForm({ commands, kind, teamId, section, initial = {}, choices = {} }: {
-  commands: Command[]; kind: string; teamId?: string; section: string;
+export function ProductForm({ commands, kind, teamId, projectId, section, initial = {}, choices = {} }: {
+  commands: Command[]; kind: string; teamId?: string; projectId?: string; section: string;
   initial?: Record<string,string>; choices?: Record<string,FormOptions>;
 }) {
   const router = useRouter();
@@ -17,11 +18,12 @@ export function ProductForm({ commands, kind, teamId, section, initial = {}, cho
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!command || status === 'saving') return;
+    if (command.id === 'team-seat' && !window.confirm('This replaces the current holder and permissions for the selected role. Continue?')) return;
     setStatus('saving');
     const payload = Object.fromEntries(command.fields.map(f => [f.key, values[f.key] ?? '']));
     try {
       const response = await fetch('/api/product/commands', { method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({kind, teamId, section, command:command.id, values:payload}) });
+        body:JSON.stringify({kind, teamId, projectId, section, command:command.id, values:payload}) });
       if (!response.ok) throw new Error();
       setValues(command.id === 'profile' ? payload : {});
       setStatus('success');
@@ -37,10 +39,17 @@ export function ProductForm({ commands, kind, teamId, section, initial = {}, cho
         const options = choices[field.key] ?? field.options?.map(value => ({ value, label:value }));
         const props = { value: values[field.key] ?? '', required: !field.optional,
           onChange: (event: { target: { value: string } }) => { setValues(old => ({ ...old, [field.key]:event.target.value })); setStatus('idle'); } };
+        if (field.type === 'permissions') return <fieldset key={field.key}><legend>{field.label}</legend>
+          {teamPermissionKeys.map(key => <label className="permission-choice" key={key}><input type="checkbox"
+            checked={(values[field.key] ?? '').split(',').includes(key)} onChange={event => {
+              const current = (values[field.key] ?? '').split(',').filter(Boolean);
+              setValues(old => ({...old,[field.key]:(event.target.checked ? [...current,key] : current.filter(k => k !== key)).join(',')}));
+              setStatus('idle');
+            }} />{key.replaceAll('_',' ')}</label>)}</fieldset>;
         return <label key={field.key}>{field.label}
           {options ? <select {...props}><option value="">Select</option>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
             : field.type === 'long' ? <textarea {...props} rows={4} maxLength={10000} />
-            : <input {...props} type={field.type === 'number' ? 'number' : field.type === 'url' || field.type === 'date' || field.type === 'datetime-local' ? field.type : 'text'} maxLength={2048} />}
+            : <input {...props} inputMode={field.type === 'decimal' ? 'decimal' : undefined} type={field.type === 'number' ? 'number' : field.type === 'url' || field.type === 'date' || field.type === 'datetime-local' ? field.type : 'text'} maxLength={2048} />}
         </label>;
       })}</div>
       <button type="submit" disabled={status === 'saving'}>{status === 'saving' ? 'Saving…' : command.label}</button>

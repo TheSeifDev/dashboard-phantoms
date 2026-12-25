@@ -188,3 +188,43 @@ for (const [name,width,height] of [['mobile',390,844],['tablet',768,1024],['desk
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
+
+test('scoped task creation and team note use server commands', async ({page}) => {
+  await signIn(page,'head');
+  await page.goto(teamPath());
+  await page.getByText('Create task',{exact:true}).first().click();
+  const form = page.locator('form').filter({has:page.getByRole('button',{name:'Create task',exact:true})});
+  await form.getByLabel('Title').fill('Disposable product task');
+  await form.getByLabel('Description').fill('Synthetic fixture');
+  await form.getByLabel('Assignees').selectOption(String(data.users.member.memberId));
+  await form.getByRole('button',{name:'Create task'}).click();
+  await expect(form.getByRole('status')).toHaveText('Task created.');
+  await page.goto(`/team/${data.teams.software}/notes`);
+  await page.getByText('Add team note',{exact:true}).first().click();
+  const note = page.locator('form');
+  await note.getByLabel('Note',{exact:true}).fill('Synthetic team note');
+  await note.getByLabel('Member ID').selectOption(String(data.users.member.memberId));
+  await note.getByRole('button',{name:'Add team note'}).click();
+  await expect(note.getByRole('status')).toHaveText('Saved successfully.');
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'team',teamId:data.teams.hardware,section:'notes',command:'note',values:{text:'Cross-team',member:''},
+  }});
+  expect(denied.status()).toBe(403);
+});
+
+test('owner and admin feature destinations render with authorized data', async ({page}) => {
+  await signIn(page,'owner');
+  for (const [path,heading] of [
+    ['/admin/dashboard','Team dashboard'],['/admin/teams','Teams'],['/admin/members','Members'],
+    ['/admin/performance','Performance'],['/admin/ledger','Ledger'],['/admin/meetings','Meetings'],
+    ['/admin/references','References'],['/admin/announcements','Announcements'],
+    ['/admin/communications','Communications'],['/admin/access','Access'],['/admin/assistant','PHANTOMS Assistant'],
+  ]) {
+    const response = await page.goto(path);
+    expect(response?.status(),path).toBe(200);
+    await expect(page.getByRole('heading',{name:heading,level:1,exact:true})).toBeVisible();
+  }
+  await signIn(page,'admin');
+  await page.goto('/admin/teams');
+  await expect(page.getByRole('heading',{name:'Access denied'})).toBeVisible();
+});

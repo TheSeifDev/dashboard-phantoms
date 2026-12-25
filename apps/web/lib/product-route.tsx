@@ -9,9 +9,13 @@ export async function ProductRoute({ kind, section, teamId, tab }: { kind: strin
   try {
     const result = await productPage(kind, section, teamId, tab);
     if (!section || section === 'dashboard') return <DashboardView workspace={result.workspace} panels={result.panels} />;
+    const icpcActions: Record<string,string[]> = kind === 'admin'
+      ? {problems:['icpc-problem'],contests:['icpc-contest'],knowledge:['icpc-note'],training:['icpc-topic']}
+      : {problems:['icpc-progress'],contests:['icpc-join'],knowledge:['icpc-note'],training:['icpc-topic']};
     const title = section ? section.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Overview';
     return <ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
-      editor={{ kind, teamId, section, initial: result.initial, choices: result.choices }}
+      editor={{ kind, teamId, section, initial: result.initial, choices: result.choices,
+        commandIds: section === 'icpc' ? icpcActions[tab ?? 'overview'] ?? [] : undefined }}
       recordBase={section === 'projects' ? '/member/projects' : section === 'web-projects' ? '/admin/web-projects/projects'
         : kind === 'admin' && section === 'teams' ? '/admin/teams' : undefined}
       tabs={section === 'icpc' ? tabs : undefined} activeTab={tabs.includes(tab ?? '') ? tab : 'overview'} />;
