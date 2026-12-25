@@ -323,6 +323,29 @@ test('project invitations require the invited member and current agreement', asy
     values:{milestoneId:'',title:'Synthetic milestone',description:'Fixture',phase:'',status:'planned',start:'',due:''},
   }});
   expect(milestone.status()).toBe(200);
+  const second = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'project-detail',projectId:id,command:'project-milestone',
+    values:{milestoneId:'',title:'Second milestone',description:'',phase:'',status:'planned',start:'',due:''},
+  }});
+  expect(second.status()).toBe(200);
+  await page.reload();
+  const dependency = page.locator('details.product-editor').filter({has:page.getByLabel('Action')});
+  await dependency.locator('summary').click();
+  await dependency.getByLabel('Action').selectOption('project-dependency');
+  const firstId = await dependency.getByLabel('Milestone',{exact:true}).getByRole('option',{name:'Synthetic milestone'}).getAttribute('value');
+  const secondId = await dependency.getByLabel('Depends on milestone').getByRole('option',{name:'Second milestone'}).getAttribute('value');
+  expect(firstId).toBeTruthy();
+  expect(secondId).toBeTruthy();
+  const addDependency = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'project-detail',projectId:id,command:'project-dependency',
+    values:{milestoneId:firstId,dependsOn:secondId},
+  }});
+  expect(addDependency.status()).toBe(200);
+  const cycle = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'project-detail',projectId:id,command:'project-dependency',
+    values:{milestoneId:secondId,dependsOn:firstId},
+  }});
+  expect(cycle.status()).not.toBe(200);
   const integration = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
     kind:'admin',section:'project-detail',projectId:id,command:'project-integration',
     values:{integrationId:'',label:'Fixture repository',url:'https://example.com/repo',integrationType:'repository'},

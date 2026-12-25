@@ -49,6 +49,7 @@ export async function productProject(kind: string, id: string) {
   const tasks = await table('web_project_tasks','id,title,description,status,priority,due_date',token,filter);
   const reports = await table('web_project_member_reports','id,member_id,completed_this_week,working_on,next_week_plan,status,submitted_at',token,filter);
   const milestones = await table('web_project_milestones','id,title,description,phase,status,start_date,due_date',token,filter);
+  const dependencies = await table('web_project_milestone_dependencies','id,milestone_id,depends_on_milestone_id',token,filter);
   const resources = await table('web_resources','id,title,description,category,external_url,access_status',token,filter);
   const integrations = await table('web_project_integrations','id,label,integration_type,link_url',token,filter);
   const deliverables = await table('web_project_deliverables','id,title,description,evidence,due_date,status,submitted_by_member_id',token,filter);
@@ -64,6 +65,9 @@ export async function productProject(kind: string, id: string) {
       {title:['title'],detail:['description'],meta:['status'],date:'due_date'}),
     panel('Milestones', milestones,
       {title:['title'],detail:['description'],meta:['status'],date:'due_date'}),
+    panel('Milestone dependencies', dependencies.map(d => ({title:string(milestones.find(m => m.id === d.milestone_id)?.title),
+      detail:`Depends on ${string(milestones.find(m => m.id === d.depends_on_milestone_id)?.title)}`})),
+      {title:['title'],detail:['detail']}),
     panel('Updates', await table('web_project_updates','title,body,update_type,created_at',token,filter),
       {title:['title'],detail:['body'],meta:['update_type'],date:'created_at'}),
     panel('Reports', reports,
@@ -76,6 +80,7 @@ export async function productProject(kind: string, id: string) {
   const roster = kind === 'admin' ? rows(await rpc('web_list_project_roster',{p_project_id:id},token)) : [];
   const choices = {task:tasks.map(t => ({value:string(t.id),label:string(t.title)})),
     milestoneId:milestones.map(m => ({value:string(m.id),label:string(m.title)})),
+    dependsOn:milestones.map(m => ({value:string(m.id),label:string(m.title)})),
     resourceId:resources.map(r => ({value:string(r.id),label:string(r.title)})),
     integrationId:integrations.map(r => ({value:string(r.id),label:string(r.label)})),
     deliverable:deliverables.filter(d => ['submitted','under_review'].includes(string(d.status)))

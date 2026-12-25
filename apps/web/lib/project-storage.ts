@@ -2,7 +2,7 @@ import 'server-only';
 import { GatewayError, rpc, uuid } from './task-gateway';
 
 /** Narrow user-token writes. The existing project RLS policies remain authoritative. */
-export async function saveProjectRecord(projectId: string, token: string, table: 'web_project_milestones' | 'web_resources' | 'web_project_integrations' | 'web_project_deliverables',
+export async function saveProjectRecord(projectId: string, token: string, table: 'web_project_milestones' | 'web_resources' | 'web_project_integrations' | 'web_project_deliverables' | 'web_project_milestone_dependencies',
   id: string | null, fields: Record<string, unknown>) {
   if (!uuid.test(projectId) || (id && !uuid.test(id))) throw new GatewayError(400);
   if (await rpc('web_is_project_lead', { p_project_id: projectId }, token) !== true) throw new GatewayError(403);

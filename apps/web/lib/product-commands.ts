@@ -138,6 +138,8 @@ const definitions: Record<string, Command[]> = {
       text('title','Title'),{...long('description','Description'),optional:true},{...text('phase','Phase'),optional:true},
       select('status','Status',['planned','in_progress','blocked','completed','cancelled']),
       {key:'start',label:'Start date',type:'date',optional:true},{key:'due',label:'Due date',type:'date',optional:true}]},
+    {id:'project-dependency',label:'Add milestone dependency',fields:[text('milestoneId','Milestone'),
+      text('dependsOn','Depends on milestone')]},
     {id:'project-resource',label:'Save project resource',fields:[{...text('resourceId','Existing resource'),optional:true},
       text('title','Title'),{...long('description','Description'),optional:true},{key:'url',label:'Resource URL',type:'url'},
       select('category','Category',['brand_logo','brand_guidelines','design_system','ui_components','documents_templates',

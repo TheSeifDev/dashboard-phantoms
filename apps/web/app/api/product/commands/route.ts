@@ -201,6 +201,14 @@ export async function POST(request: Request) {
         if (!project || input.kind !== 'admin' || !project.choices.report.some(r => r.value === v.report)) throw new GatewayError(403);
         name = 'web_review_member_report'; args = {p_report_id:v.report,p_status:v.status,p_review_notes:v.notes ?? '',
           p_blocker_escalated:v.escalate === 'yes'}; break;
+      case 'project-dependency': {
+        if (!project || input.kind !== 'admin' || !input.projectId || v.milestoneId === v.dependsOn
+          || !project.choices.milestoneId.some(m => m.value === v.milestoneId)
+          || !project.choices.milestoneId.some(m => m.value === v.dependsOn)) throw new GatewayError(403);
+        await saveProjectRecord(input.projectId, token, 'web_project_milestone_dependencies', null,
+          {milestone_id:v.milestoneId,depends_on_milestone_id:v.dependsOn});
+        return Response.json({ok:true});
+      }
       case 'project-milestone':
       case 'project-resource':
       case 'project-integration': {
