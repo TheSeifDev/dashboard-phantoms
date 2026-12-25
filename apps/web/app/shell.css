@@ -125,6 +125,9 @@
 .dashboard-metrics article[data-state="submitted"] { --metric-tone: #b97713; }
 .dashboard-metrics article[data-state="approved"] { --metric-tone: #2c916c; }
 .dashboard-metrics strong { color: var(--metric-tone, var(--shell-accent)); }
+.performance-intro { margin: 20px 24px 0; padding: 16px 18px; border: 1px solid var(--shell-line); border-inline-start: 4px solid var(--shell-accent); border-radius: 14px; background: var(--shell-panel); }
+.performance-intro p { color: var(--shell-muted); margin: 6px 0; }
+.performance-intro a { color: var(--shell-accent); }
 .task-filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
 .task-filters label { display: grid; gap: 4px; color: var(--shell-muted); font-size: .85rem; }
 .task-filters input, .task-filters select { min-height: 42px; background: var(--shell-panel); color: var(--shell-ink); border: 1px solid var(--shell-line); border-radius: 10px; padding: 8px 12px; font: inherit; }

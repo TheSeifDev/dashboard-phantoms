@@ -237,7 +237,8 @@ export async function productPage(kind: string, section: string, teamId?: string
       add(key, s[key], { title: ['title','label','kind'], detail: ['note'], meta: ['status','amount'], date: 'occurred_on' });
   } else if (section === 'meetings') {
     const s = object(await call(kind === 'member' ? 'member_meetings' : 'admin_list_meetings', kind === 'member' ? {} : { p_limit: 100, p_offset: 0 }));
-    for (const key of ['meetings','upcoming','history']) if (Array.isArray(s[key]))
+    const meetingGroups = Array.isArray(s.meetings) ? ['meetings'] : ['upcoming','history'];
+    for (const key of meetingGroups) if (Array.isArray(s[key]))
       add(key, s[key], { title: ['title'], detail: ['description'], meta: ['mode'], date: 'starts_at', url: 'online_url' });
     if (kind === 'admin') {
       choices.meeting = rows(s.meetings).map(m => ({value:string(m.id),label:`${string(m.title)} · ${formatCairoDateTime(new Date(string(m.starts_at)).toISOString())}`}));

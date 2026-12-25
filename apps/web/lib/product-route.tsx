@@ -18,7 +18,12 @@ export async function ProductRoute({ kind, section, teamId, tab }: { kind: strin
       : {problems:['icpc-progress'],contests:['icpc-join','icpc-result'],team:['icpc-link','icpc-rating'],
         knowledge:['icpc-note'],training:['icpc-topic']};
     const title = section ? section.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Overview';
-    return <><ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
+    return <>{section === 'performance' && <div className="performance-intro">
+      <strong>Performance records</strong>
+      <p>Evaluations record grades and feedback. Notes provide context for decisions. Ranking shows the recorded contribution and bonus totals.</p>
+      {kind === 'team' && result.workspace.permissions.includes('notes') &&
+        <a href={`/team/${teamId}/notes`}>Open team notes</a>}
+    </div>}<ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
       editor={{ kind, teamId, section, initial: result.initial, choices: result.choices, initialByChoice:result.initialByChoice,
         ...(section === 'teams' && !result.workspace.permissions.includes('owner') ? {commandIds:[]} : {}),
         commandIds: section === 'icpc' ? icpcActions[tab ?? 'overview'] ?? [] : undefined }}
