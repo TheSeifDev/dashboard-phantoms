@@ -3,6 +3,7 @@ import { safeHttpUrl } from '../../../packages/domain/src/safe-url.ts';
 
 export type Field = { key: string; label: string; type?: 'text' | 'long' | 'number' | 'decimal' | 'url' | 'datetime-local' | 'date' | 'select' | 'permissions'; options?: string[]; optional?: boolean };
 export const teamPermissionKeys = ['dashboard','members','tasks','ranking','notes','announcements','whatsapp','ai_assistant'];
+export const adminPermissionKeys = [...teamPermissionKeys,'web_projects'];
 export type Command = { id: string; label: string; fields: Field[] };
 const text = (key: string, label: string): Field => ({ key, label });
 const long = (key: string, label: string): Field => ({ key, label, type: 'long' });
@@ -28,6 +29,11 @@ const definitions: Record<string, Command[]> = {
   'admin/announcements': [{id:'publish',label:'Publish announcement',fields:[text('title','Title'),long('content','Content'),
     select('priority','Priority',['low','normal','high','urgent'])]}],
   'admin/teams': [{id:'team-create',label:'Create team',fields:[text('name','Team name'),text('slug','Team slug')]}],
+  'admin/access': [{id:'admin-permissions',label:'Update admin permissions',fields:[text('user','Admin account'),
+    {key:'permissions',label:'Section permissions',type:'permissions'}]},
+    {id:'admin-capability',label:'Update permanent capability',fields:[text('user','Admin account'),
+      select('capability','Capability',['full_owner','admin_accounts','admin_password_reset','strikes','app_usage']),
+      select('granted','Granted',['yes','no'])]}],
   'admin/team-detail': [{id:'team-update',label:'Update team details',fields:[text('name','Team name'),text('slug','Team slug')]},
     {id:'team-seat',label:'Set leadership seat',fields:[select('role','Role',['head','monitor']),text('user','Account'),
       {key:'permissions',label:'Permissions',type:'permissions'}]}],
@@ -74,6 +80,7 @@ export function parseCommand(command: Command, input: unknown): Record<string,st
     if (typeof raw !== 'string' || raw.length > (field.type === 'long' ? 10000 : 2048)) throw new TypeError('INVALID_INPUT');
     const value = raw.trim();
     if (!value) {
+      if (field.type === 'permissions') { result[field.key] = ''; continue; }
       if (!field.optional) throw new TypeError('INVALID_INPUT');
       result[field.key] = null;
     } else if (field.type === 'number') {

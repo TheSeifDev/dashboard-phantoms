@@ -1,4 +1,4 @@
-import { productCommands, parseCommand, teamPermissionKeys } from '../../../../lib/product-commands';
+import { productCommands, parseCommand, teamPermissionKeys, adminPermissionKeys } from '../../../../lib/product-commands';
 import { shellData } from '../../../../lib/shell-data';
 import { navigationItems, workspaceBase } from '../../../../lib/workspace-navigation';
 import { productProject, productTeam } from '../../../../lib/product-data';
@@ -21,6 +21,7 @@ export async function POST(request: Request) {
     if (!workspace || (!project && !team && !navigationItems(workspace).some(item => item.href === path))) throw new GatewayError(403);
     const command = productCommands(workspace.kind, input.section ?? '').find(c => c.id === input.command);
     if (!command) throw new GatewayError(403);
+    if (['team-create','team-update','team-seat','admin-permissions','admin-capability'].includes(command.id) && !workspace.permissions.includes('owner')) throw new GatewayError(403);
     const v = parseCommand(command, input.values);
     const token = await sessionToken();
     // Each RPC performs its own live authorization and resource validation.
@@ -48,6 +49,14 @@ export async function POST(request: Request) {
         name = 'owner_set_team_admin_seat'; args = {p_team_id:input.teamId,p_role:v.role,p_user_id:v.user,
           p_permissions:Object.fromEntries(keys.map(k => [k,selected.includes(k)]))}; break;
       }
+      case 'admin-permissions': {
+        const selected = String(v.permissions).split(',').filter(Boolean);
+        if (!uuid.test(String(v.user)) || selected.some(k => !adminPermissionKeys.includes(k))) throw new GatewayError(400);
+        name = 'admin_update_permissions'; args = {p_user_id:v.user,p_permissions:Object.fromEntries(adminPermissionKeys.map(k => [k,selected.includes(k)]))}; break;
+      }
+      case 'admin-capability':
+        if (!uuid.test(String(v.user))) throw new GatewayError(400);
+        name = 'admin_set_capability'; args = {p_user_id:v.user,p_capability:v.capability,p_granted:v.granted==='yes'}; break;
       case 'reference': name = 'admin_save_reference'; args = { p_payload: v }; break;
       case 'announcement': name = 'team_create_announcement'; args = { p_team_id: workspace.teamId,
         p_title: v.title, p_content: v.content, p_priority: v.priority, p_member_ids: null }; break;

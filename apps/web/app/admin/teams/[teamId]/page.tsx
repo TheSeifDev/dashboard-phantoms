@@ -7,7 +7,7 @@ export default async function Page({ params }: { params: Promise<{ teamId: strin
     const {teamId} = await params;
     const result = await productTeam(teamId);
     return <ProductView title={result.title} subtitle={result.workspace.label} panels={result.panels}
-      editor={{kind:'admin',teamId,section:'team-detail',initial:result.initial,choices:result.choices}} />;
+      editor={result.editable ? {kind:'admin',teamId,section:'team-detail',initial:result.initial,choices:result.choices} : undefined} />;
   } catch (error) {
     if (error instanceof GatewayError && error.status === 404) notFound();
     if (error instanceof GatewayError && error.status === 401) return <main><h1>Session expired</h1><a href="/login">Sign in again</a></main>;

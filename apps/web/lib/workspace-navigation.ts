@@ -33,7 +33,7 @@ export function navigationItems(workspace: ShellWorkspace): NavigationItem[] {
     ['Ledger','ledger','wallet'], ['Meetings','meetings','calendar'], ['References','references','folder'],
     ['Notifications','notifications','bell'], ['Settings','settings','settings'],
   ] : workspace.kind === 'admin' ? [
-    ['Dashboard','dashboard','grid','dashboard'], ['Tasks','tasks','tasks','tasks'], ['Teams','teams','users','owner'],
+    ['Dashboard','dashboard','grid','dashboard'], ['Tasks','tasks','tasks','tasks'], ['Teams','teams','users','members'],
     ['Members','members','users','members'], ['Performance','performance','chart','ranking'],
     ['Web Projects','web-projects','folder','web_projects'], ['ICPC Hub','icpc','code','dashboard'],
     ['Ledger','ledger','wallet','members'], ['Meetings','meetings','calendar','members'],

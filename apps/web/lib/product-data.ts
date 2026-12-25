@@ -67,23 +67,27 @@ export async function productTeam(id: string) {
   if (!uuid.test(id)) throw new GatewayError(404);
   const access = await shellData();
   if (!access) throw new GatewayError(401);
-  const workspace = access.workspaces.find(w => w.kind === 'admin' && w.permissions.includes('owner'));
+  const workspace = access.workspaces.find(w => w.kind === 'admin' && w.permissions.includes('members'));
   if (!workspace) throw new GatewayError(403);
   const token = await sessionToken();
-  const teams = rows(await rpc('owner_list_teams', {}, token));
+  const owner = workspace.permissions.includes('owner');
+  const teams = owner ? rows(await rpc('owner_list_teams', {}, token))
+    : rows(object(await rpc('get_admin_access', {}, token)).teams);
   const team = teams.find(t => t.team_id === id);
   if (!team) throw new GatewayError(404);
-  const panels = [panel('Team', [team], {title:['name'],meta:['slug']}),
-    panel('Leadership', team.assignments, {title:['email'],meta:['role'],date:'created_at'})];
-  if (team.is_active) {
+  const panels = [panel('Team', [team], {title:['name'],meta:['slug']})];
+  if (owner) panels.push(panel('Leadership', team.assignments, {title:['email'],meta:['role'],date:'created_at'}));
+  if (team.is_active || !owner) {
     const roster = await rpc('team_list_roster', {p_team_id:id,p_feature:'members'}, token);
     panels.push(panel('Roster', roster, {title:['full_name'],meta:['membership_status']}));
-    const ranking = await rpc('team_list_ranking', {p_team_id:id}, token);
-    panels.push(panel('Ranking', ranking, {title:['full_name'],meta:['bonus_points']}));
+    if (workspace.permissions.includes('ranking')) {
+      const ranking = await rpc('team_list_ranking', {p_team_id:id}, token);
+      panels.push(panel('Ranking', ranking, {title:['full_name'],meta:['bonus_points']}));
+    }
   }
-  const candidates = rows(await rpc('owner_list_team_admin_candidates', {}, token));
+  const candidates = owner ? rows(await rpc('owner_list_team_admin_candidates', {}, token)) : [];
   return { title:string(team.name), workspace, panels, initial:{name:string(team.name),slug:string(team.slug)},
-    choices:{user:candidates.map(c => ({value:string(c.user_id),label:string(c.email)}))} };
+    editable:owner, choices:{user:candidates.map(c => ({value:string(c.user_id),label:string(c.email)}))} };
 }
 export async function productPage(kind: string, section: string, teamId?: string, tab?: string) {
   if (kind !== 'member' && kind !== 'admin' && kind !== 'team') throw new GatewayError(404);
@@ -100,6 +104,7 @@ export async function productPage(kind: string, section: string, teamId?: string
   const panels: ProductPanel[] = [];
   const initial: Record<string,string> = {};
   const choices: Record<string,Array<{value:string;label:string}>> = {};
+  const initialByChoice: Record<string,Record<string,string>> = {};
   const add = (title: string, value: unknown, fields: RecordFields = names) => panels.push(panel(title, value, fields));
   const teamArgs = { p_team_id: teamId };
   if (!section || section === 'dashboard') {
@@ -135,8 +140,10 @@ export async function productPage(kind: string, section: string, teamId?: string
       add('Evaluations', s.evaluations, { title: ['title'], detail: ['feedback'], meta: ['grade'], date: 'created_at' });
       add('Related notes', s.notes, { title: ['text'], date: 'created_at' });
     }
-  } else if (kind === 'admin' && section === 'teams') add('Internal teams', (await call('owner_list_teams') as Row[]).map(r => ({...r,id:r.team_id})),
-    { title: ['name'], meta: ['member_count'], href:'id' });
+  } else if (kind === 'admin' && section === 'teams') {
+    const teams = workspace.permissions.includes('owner') ? rows(await call('owner_list_teams')) : rows(object(await call('get_admin_access')).teams);
+    add('Internal teams', teams.map(r => ({...r,id:r.team_id})), {title:['name'],meta:['slug'],href:'id'});
+  }
   else if (kind === 'team' && section === 'members') add('Roster', await call('team_list_roster', { ...teamArgs, p_feature: 'members' }));
   else if (kind === 'team' && section === 'performance') {
     add('Ranking', await call('team_list_ranking', teamArgs), { title: ['full_name'], meta: ['bonus_points'] });
@@ -144,8 +151,17 @@ export async function productPage(kind: string, section: string, teamId?: string
   } else if (kind === 'team' && section === 'notes') add('Notes', await call('team_list_notes', teamArgs), { title: ['text'], meta: ['target_name'], date: 'created_at' });
   else if (kind === 'team' && section === 'announcements') add('Announcements', await call('team_list_announcements', teamArgs));
   else if (section === 'ledger') {
-    const s = object(await call(kind === 'member' ? 'member_ledger' : kind === 'team' ? 'admin_ledger_overview' : 'admin_ledger_overview',
-      kind === 'admin' ? { p_unit: null } : kind === 'team' ? { p_team_id: teamId } : {}));
+    const roster = kind === 'team' ? rows(await call('team_list_roster', {...teamArgs,p_feature:'members'})) : [];
+    const s = object(await call(kind === 'member' ? 'member_ledger' : 'admin_ledger_overview',
+      kind === 'member' ? {} : {p_unit:null}));
+    if (kind === 'team') {
+      // The legacy ledger is global. Only return records for the independently
+      // authorized team roster, and omit global expenses and aggregate totals.
+      const members = new Set(roster.map(r => string(r.member_id)));
+      s.entries = rows(s.entries).filter(r => members.has(string(r.member_id)));
+      s.dues = rows(s.dues).filter(r => members.has(string(r.member_id)));
+      s.summary = {members:members.size};
+    }
     const summary = object(s.summary);
     add('Balances', Object.entries(summary).map(([key,value]) => ({ title:key.replaceAll('_',' '), value })),
       { title:['title'], meta:['value'] });
@@ -205,7 +221,19 @@ export async function productPage(kind: string, section: string, teamId?: string
       { title: ['full_name'], meta: ['completion_rank','bonus_infinite'] });
   } else if (kind === 'admin' && section === 'members') add('Members', await table('members','id,full_name,email,work_status',token));
   else if (kind === 'admin' && section === 'announcements') add('Announcements', await table('announcements','id,title,content,created_at',token));
-  else if (kind === 'admin' && section === 'access') add('Accounts', await call('admin_list_accounts'), { title: ['email'], meta: ['role'], date:'created_at' });
+  else if (kind === 'admin' && section === 'access') {
+    const accounts = rows(await call('admin_list_accounts'));
+    add('Accounts', accounts, { title: ['email'], meta: ['role'], date:'created_at' });
+    choices.user = accounts.filter(a => a.role === 'admin').map(a => ({value:string(a.user_id),label:string(a.email)}));
+    for (const account of accounts.filter(a => a.role === 'admin')) {
+      const permissions = object(account.permissions);
+      initialByChoice[string(account.user_id)] = {permissions:Object.keys(permissions).filter(k => permissions[k] === true).join(',')};
+    }
+    const matrix = rows(await call('admin_capability_matrix'));
+    add('Capabilities', matrix.map(a => ({title:a.email,detail:Object.entries(object(a.capabilities))
+      .filter(([,v]) => object(v).allowed === true).map(([key]) => key.replaceAll('_',' ')).join(', ') || 'No additional capabilities'})),
+      {title:['title'],detail:['detail']});
+  }
   else if (kind === 'admin' && section === 'communications') {
     const state = object(await call('telegram_admin_state'));
     add('Telegram', [{ title:state.bot_username || 'Bot connection', status:state.enabled ? 'Enabled' : 'Disabled' }]);
@@ -219,5 +247,5 @@ export async function productPage(kind: string, section: string, teamId?: string
   if (kind === 'admin' && (section === 'performance' || section === 'ledger')) {
     choices.member = (await table('members','id,full_name',token)).map(r => ({value:string(r.id),label:string(r.full_name)}));
   }
-  return { workspace, panels, initial, choices };
+  return { workspace, panels, initial, choices, initialByChoice };
 }

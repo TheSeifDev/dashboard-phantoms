@@ -2,12 +2,12 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Command } from './product-commands';
-import { teamPermissionKeys } from './product-commands';
+import { adminPermissionKeys, teamPermissionKeys } from './product-commands';
 
 export type FormOptions = { value: string; label: string }[];
-export function ProductForm({ commands, kind, teamId, projectId, section, initial = {}, choices = {} }: {
+export function ProductForm({ commands, kind, teamId, projectId, section, initial = {}, choices = {}, initialByChoice = {} }: {
   commands: Command[]; kind: string; teamId?: string; projectId?: string; section: string;
-  initial?: Record<string,string>; choices?: Record<string,FormOptions>;
+  initial?: Record<string,string>; choices?: Record<string,FormOptions>; initialByChoice?: Record<string,Record<string,string>>;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState(commands[0]?.id);
@@ -19,6 +19,7 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
     event.preventDefault();
     if (!command || status === 'saving') return;
     if (command.id === 'team-seat' && !window.confirm('This replaces the current holder and permissions for the selected role. Continue?')) return;
+    if (['admin-permissions','admin-capability'].includes(command.id) && !window.confirm('Apply this access change to the selected administrator?')) return;
     setStatus('saving');
     const payload = Object.fromEntries(command.fields.map(f => [f.key, values[f.key] ?? '']));
     try {
@@ -38,9 +39,13 @@ export function ProductForm({ commands, kind, teamId, projectId, section, initia
       <div className="product-form-fields">{command.fields.map(field => {
         const options = choices[field.key] ?? field.options?.map(value => ({ value, label:value }));
         const props = { value: values[field.key] ?? '', required: !field.optional,
-          onChange: (event: { target: { value: string } }) => { setValues(old => ({ ...old, [field.key]:event.target.value })); setStatus('idle'); } };
+          onChange: (event: { target: { value: string } }) => {
+            const value = event.target.value;
+            setValues(old => ({...old,...(field.key === 'user' ? initialByChoice[value] ?? {} : {}),[field.key]:value}));
+            setStatus('idle');
+          } };
         if (field.type === 'permissions') return <fieldset key={field.key}><legend>{field.label}</legend>
-          {teamPermissionKeys.map(key => <label className="permission-choice" key={key}><input type="checkbox"
+            {(command.id === 'admin-permissions' ? adminPermissionKeys : teamPermissionKeys).map(key => <label className="permission-choice" key={key}><input type="checkbox"
             checked={(values[field.key] ?? '').split(',').includes(key)} onChange={event => {
               const current = (values[field.key] ?? '').split(',').filter(Boolean);
               setValues(old => ({...old,[field.key]:(event.target.checked ? [...current,key] : current.filter(k => k !== key)).join(',')}));

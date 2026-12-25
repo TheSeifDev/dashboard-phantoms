@@ -11,7 +11,8 @@ function displayDate(value: string) {
 }
 export function ProductView({ title, subtitle, panels, recordBase, tabs, activeTab, editor }: {
   title: string; subtitle: string; panels: ProductPanel[]; recordBase?: string; tabs?: string[]; activeTab?: string;
-  editor?: { kind: string; teamId?: string; projectId?: string; section: string; commandIds?: string[]; initial?: Record<string,string>; choices?: Record<string,FormOptions> };
+  editor?: { kind: string; teamId?: string; projectId?: string; section: string; commandIds?: string[]; initial?: Record<string,string>;
+    choices?: Record<string,FormOptions>; initialByChoice?: Record<string,Record<string,string>> };
 }) {
   const [query, setQuery] = useState('');
   return <main className="product-page">

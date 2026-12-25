@@ -226,5 +226,9 @@ test('owner and admin feature destinations render with authorized data', async (
   }
   await signIn(page,'admin');
   await page.goto('/admin/teams');
-  await expect(page.getByRole('heading',{name:'Access denied'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Teams',level:1})).toBeVisible();
+  const denied = await page.request.post('/api/product/commands',{headers:{Origin:origin},data:{
+    kind:'admin',section:'teams',command:'team-create',values:{name:'Unauthorized',slug:'unauthorized'},
+  }});
+  expect(denied.status()).toBe(403);
 });

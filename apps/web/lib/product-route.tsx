@@ -14,7 +14,8 @@ export async function ProductRoute({ kind, section, teamId, tab }: { kind: strin
       : {problems:['icpc-progress'],contests:['icpc-join'],knowledge:['icpc-note'],training:['icpc-topic']};
     const title = section ? section.replaceAll('-', ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'Overview';
     return <ProductView title={title} subtitle={result.workspace.label} panels={result.panels}
-      editor={{ kind, teamId, section, initial: result.initial, choices: result.choices,
+      editor={{ kind, teamId, section, initial: result.initial, choices: result.choices, initialByChoice:result.initialByChoice,
+        ...(section === 'teams' && !result.workspace.permissions.includes('owner') ? {commandIds:[]} : {}),
         commandIds: section === 'icpc' ? icpcActions[tab ?? 'overview'] ?? [] : undefined }}
       recordBase={section === 'projects' ? '/member/projects' : section === 'web-projects' ? '/admin/web-projects/projects'
         : kind === 'admin' && section === 'teams' ? '/admin/teams' : undefined}
