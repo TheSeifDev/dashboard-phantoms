@@ -100,4 +100,17 @@ The final report commit and its CI runs are recorded on the PR body. No producti
 
 ## Protected dashboard evidence
 
-The approved Vite dashboard and GitHub panel screenshots are linked from the UI and UX report. Their browser run passed with a disposable linked account and synthetic contribution data. Commit `4a9d48502f55e8b2d0387a29a59d89ed4f219d83` introduced capture and failed because the fixture attempted an unauthorized member update. Commit `c0073c6a2b252c0ba0e24f11fe8bf9eb77394b1e` switched to a browser-only fixture and passed the [PR rebuild gate](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51846608313), [push rebuild gate](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51846604615), and [disposable runtime validation](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51846608353). Both commits were pushed without force. The new Next.js dashboard omits GitHub visualization and controls, so dashboard cutover and PR merge remain blocked.
+The approved Vite dashboard and GitHub panel screenshots are linked from the UI and UX report. Their browser run passed with a disposable linked account and synthetic contribution data. Commit `4a9d48502f55e8b2d0387a29a59d89ed4f219d83` introduced capture and failed because the fixture attempted an unauthorized member update. Commit `c0073c6a2b252c0ba0e24f11fe8bf9eb77394b1e` switched to a browser-only fixture and passed the [PR rebuild gate](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51846608313), [push rebuild gate](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51846604615), and [disposable runtime validation](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51846608353). Both commits were pushed without force.
+
+## GitHub vertical slice continuation
+
+| Commit | Milestone | Local verification | Push |
+| --- | --- | --- | --- |
+| `5af4e8d` | restore Next GitHub contribution hive | Next typecheck, lint, build; 35 foundation tests | pushed |
+| `bd624ed` | stabilize hydration and screenshot readiness | Next typecheck and lint | pushed |
+| `c84cabb` | port interactive 3D skyline and isolate team scope | Next typecheck, lint, build; 35 foundation tests | pushed |
+| `4e869da` | authorize member contribution scope on the server | Next typecheck, lint; GitHub contract tests | pushed |
+| `965a580` | correct authorized team browser fixture | Next typecheck, lint, build | pushed |
+| `d48bea6` | add server-validated GitHub day activity | Next typecheck, lint, build; 4 GitHub contract tests | pushed |
+
+The prior successful disposable gate recorded 41 browser tests and 1,787 database assertions passing, with the Next screenshots uploaded as `phase-6-next-github-evidence`. The final run for `d48bea6` is pending at the time of this report update. PR #86 remains open as Draft and has not been merged. The Next shell still needs a separate full Main Dashboard parity pass before cutover.

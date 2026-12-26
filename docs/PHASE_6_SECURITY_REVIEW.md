@@ -28,3 +28,11 @@ Foundation tests cover all roles, cross-team and cross-member denial, revoked se
 - The assistant invokes an existing Edge Function only on an explicit authorized request. Provider behavior and external delivery need separate controlled verification before cutover.
 - Invitation onboarding and join review use the guarded existing Edge Function. Join review checks the live members capability before calling the service, which independently authorizes the actor. Full account administration parity remains open. The password and recovery forms call the guarded existing Edge Function. Successful provider paths and the configured callback origin still need controlled verification. Keep legacy entry points until reviewed.
 - No production environment, database, credentials or deployment was accessed for this review.
+
+## GitHub vertical slice review
+
+- GitHub calendar and event fetches run on the Next server. The browser receives normalized contribution and event projections only; no GitHub token or service-role key is exposed.
+- GitHub handles, contribution RPC responses, public calendars, actor identities, repositories, timestamps and URLs are validated before rendering. Calendar requests are bounded to the approved public endpoint, and the disposable endpoint is accepted only on loopback in disposable CI mode.
+- Member scope is resolved on the server through the existing `get_task_contributions` RPC. Team workspaces do not render the global GitHub roster. Invalid member identifiers and unlinked members return safe denial responses.
+- GitHub day details use the authenticated session and a bounded Cairo date window. Remote event URLs are reduced to HTTPS `github.com` URLs without credentials. Malformed or forged event actors are discarded.
+- Synthetic browser fixtures cover success, empty, disconnected, unavailable, retry, keyboard, mobile, tablet, invalid identifier and forged member requests. No production connection or migration was used.
