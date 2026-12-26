@@ -1,11 +1,18 @@
 'use client';
 
+import { useEffect } from 'react';
+
 export default function ErrorPage({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    console.error('[PHANTOMS ErrorBoundary]', { digest: error.digest ?? 'unknown' });
+  }, [error]);
+
   return (
     <div className="ph-auth-stage">
       <main className="ph-auth-card" style={{ textAlign: 'center' }}>
@@ -18,6 +25,14 @@ export default function ErrorPage({
         <p className="ph-page-desc">
           تعذر تحميل هذه الصفحة حالياً. يمكنك المحاولة مرة أخرى أو العودة لتسجيل الدخول.
         </p>
+        {error.digest && (
+          <p
+            className="ph-page-desc"
+            style={{ fontSize: 12, opacity: 0.72, fontFamily: 'var(--font-mono, monospace)' }}
+          >
+            Reference: {error.digest}
+          </p>
+        )}
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="ph-btn-primary" onClick={reset}>
             إعادة المحاولة / Retry

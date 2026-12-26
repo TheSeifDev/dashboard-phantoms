@@ -6,24 +6,18 @@ type Theme = 'light' | 'dark';
     بدل قسر النوع `as Theme` الكاذب على سلسلة عشوائية */
 export const parseTheme = (raw: string | null): Theme => (raw === 'dark' ? 'dark' : 'light');
 
-function readStoredTheme(): Theme {
-  if (typeof window === 'undefined') return 'light';
-  try {
-    return parseTheme(localStorage.getItem('tms_theme') ?? localStorage.getItem('theme'));
-  } catch {
-    return 'light';
-  }
-}
-
 interface ThemeState {
   theme: Theme;
   setTheme: (t: Theme) => void;
   toggle: () => void;
 }
 
-/** الثيم مطابق للأصل: data-theme="dark" على عنصر <html> */
+/**
+ * Always initialize with 'light' so SSR HTML and initial client hydration match deterministically.
+ * Persisted user theme is synced after hydration by ClientBootstrap (and main.tsx for Vite).
+ */
 export const useThemeStore = create<ThemeState>((set, get) => ({
-  theme: readStoredTheme(),
+  theme: 'light',
   setTheme: (theme) => {
     if (typeof window !== 'undefined') {
       try {

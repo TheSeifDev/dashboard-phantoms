@@ -24,7 +24,6 @@ import { getDashboardMetrics } from '../../features/dashboard/metrics';
 import {
   CONTRIBUTION_TIMEZONE,
   contributionCoverageDate,
-  getCairoDate,
   type TaskContributions,
 } from '../../features/dashboard/taskContributions';
 import { TaskStreakHeatmap, type PersonInfo } from '../../features/dashboard/TaskStreakHeatmap';
@@ -69,25 +68,18 @@ function QuickAction({
   );
 }
 
-function greeting(t: (arabic: string, english: string) => string): string {
-  const hour = Number(
-    new Intl.DateTimeFormat('en-GB', {
-      hour: '2-digit',
-      hourCycle: 'h23',
-      timeZone: 'Africa/Cairo',
-    }).format(new Date()),
-  );
+function greeting(t: (arabic: string, english: string) => string, hour: number): string {
   if (hour < 5) return t('سهرانين؟ أهلًا بيك', 'Burning the midnight oil');
   if (hour < 12) return t('صباح الخير', 'Good morning');
   if (hour < 18) return t('يومك سعيد', 'Good afternoon');
   return t('مساء الخير', 'Good evening');
 }
 
-function fallbackContributions(year: number): TaskContributions {
+function fallbackContributions(year: number, today: string): TaskContributions {
   return {
     timezone: CONTRIBUTION_TIMEZONE,
     tracking_started_at: null,
-    today: getCairoDate(),
+    today,
     year,
     history_complete_since: null,
     days: [],
@@ -100,6 +92,8 @@ export function ApprovedMainDashboard({
   tasks,
   notes,
   initialYear,
+  serverCairoDate,
+  serverCairoHour,
   initialContributions,
   permissions,
 }: {
@@ -107,6 +101,8 @@ export function ApprovedMainDashboard({
   tasks: Task[];
   notes: Note[];
   initialYear: number;
+  serverCairoDate: string;
+  serverCairoHour: number;
   initialContributions: TaskContributions | null;
   permissions: {
     tasks: boolean;
@@ -120,7 +116,7 @@ export function ApprovedMainDashboard({
   const root = useRef<HTMLDivElement>(null);
   const compact = useCompactViewport();
 
-  const currentYear = initialYear || Number(getCairoDate().slice(0, 4));
+  const currentYear = initialYear || Number(serverCairoDate.slice(0, 4));
   const [year, setYear] = useState(currentYear);
   const [selectedMemberId, setSelectedMemberId] = useState<number | null>(null);
   const [openDate, setOpenDate] = useState<string | null>(null);
@@ -131,7 +127,7 @@ export function ApprovedMainDashboard({
   }, []);
 
   const [contributions, setContributions] = useState<TaskContributions>(
-    initialContributions ?? fallbackContributions(currentYear),
+    initialContributions ?? fallbackContributions(currentYear, serverCairoDate),
   );
   const [isRefreshingContributions, setIsRefreshingContributions] = useState(false);
   const [contribError, setContribError] = useState<string | null>(null);
@@ -279,7 +275,7 @@ export function ApprovedMainDashboard({
               </span>
               <p className="dashboard-eyebrow">
                 <span className="live-dot" aria-hidden="true" />
-                {greeting(t)} · {t('مركز متابعة الفريق', 'TEAM COMMAND CENTER')}
+                {greeting(t, serverCairoHour)} · {t('مركز متابعة الفريق', 'TEAM COMMAND CENTER')}
               </p>
             </div>
             <h1 className="dashboard-hero-title">{t('لوحة الفريق', 'Team dashboard')}</h1>

@@ -109,6 +109,7 @@ export async function rpc(name: string, args: object, token: string): Promise<un
             : response.status === 401
               ? 401
               : 400;
+    console.error('[PHANTOMS Gateway]', { kind: 'rpc', name, status, code: error.code ?? null });
     throw new GatewayError(status);
   }
   return response.json();
@@ -128,6 +129,7 @@ export async function restSelect<T = Record<string, unknown>>(
     headers: { apikey: key, Authorization: `Bearer ${token}` },
   });
   if (!response.ok) {
+    console.error('[PHANTOMS Gateway]', { kind: 'rest', table, status: response.status });
     throw new GatewayError(response.status === 401 ? 401 : response.status === 403 ? 403 : 400);
   }
   const data = (await response.json()) as unknown;
