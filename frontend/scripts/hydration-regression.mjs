@@ -153,7 +153,15 @@ try {
     { name: 'mobile-light-ar', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', view: 'hex' },
   ];
 
-  const routes = ['/login', '/admin/dashboard', '/admin/tasks', '/admin/performance', '/member'];
+  const routes = [
+    '/login',
+    '/admin/dashboard',
+    '/admin/members',
+    '/admin/tasks',
+    '/admin/performance',
+    '/account/settings',
+    '/member',
+  ];
 
   for (const tc of testCases) {
     // 1) Unauthenticated /login pass: verify legacy PHANTOMS login card, Show/Hide Password toggle, invalid credentials, and RTL
@@ -184,9 +192,19 @@ try {
       assert.equal(await pwInput.getAttribute('type'), 'password');
       assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
       await toggleBtn.click();
+      await loginPage.waitForFunction(
+        () => document.querySelector('#member-password')?.getAttribute('type') === 'text',
+        null,
+        { timeout: 5_000 },
+      );
       assert.equal(await pwInput.getAttribute('type'), 'text');
       assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'true');
       await toggleBtn.click();
+      await loginPage.waitForFunction(
+        () => document.querySelector('#member-password')?.getAttribute('type') === 'password',
+        null,
+        { timeout: 5_000 },
+      );
       assert.equal(await pwInput.getAttribute('type'), 'password');
       if (tc.locale === 'ar') {
         assert.equal(await loginPage.locator('.auth-shell').getAttribute('dir'), 'rtl');
@@ -234,10 +252,10 @@ try {
     for (const route of routes) {
       errors.length = 0;
       const res = await page.goto(`http://127.0.0.1:${port}${route}`, {
-        waitUntil: mode === 'dev' ? 'load' : 'networkidle',
+        waitUntil: 'load',
         timeout: 60_000,
       });
-      if (mode === 'dev') await page.waitForTimeout(800);
+      await page.waitForTimeout(400);
       assert.ok(res && res.status() < 400, `[${tc.name}] ${route} returned HTTP ${res?.status()}`);
       const bodyText = await page.locator('body').innerText();
       assert.equal(
@@ -247,6 +265,12 @@ try {
       );
       if (route === '/admin/dashboard') {
         await page.locator('[data-testid="dashboard-ready"]').waitFor({ timeout: 10_000 });
+      }
+      if (route === '/admin/members') {
+        await page.locator('[data-testid="team-directory"]').waitFor({ timeout: 10_000 });
+      }
+      if (route === '/account/settings') {
+        await page.locator('[data-testid="account-settings-page"]').waitFor({ timeout: 10_000 });
       }
       if (route === '/admin/tasks' && tc.name === 'desktop-dark-en') {
         // Verify redesigned sidebar search & Cmd+K modal
