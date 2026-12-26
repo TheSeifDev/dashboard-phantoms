@@ -36,7 +36,7 @@ test('local inventory retains reconciled forwards and all forwards applied in pr
   const pending = entries.filter((entry) => entry.production_status === 'not_applied').length;
   const applied = entries.length - pending;
   assert.equal(pending, 0);
-  assert.equal(applied, 84);
+  assert.equal(applied, 85);
   const pendingScopeFix = entries.find((entry) => entry.version === '20261126130000');
   assert.equal(pendingScopeFix?.name, 'team_rpc_scope_isolation');
   assert.equal(pendingScopeFix?.production_status, 'applied');
