@@ -160,9 +160,12 @@ export function PhantomsShell({
   const [openGroup, setOpenGroup] = useState<NavigationGroupKey | null>(
     () => activeGroupKey ?? groups.find((g) => !g.home)?.key ?? null,
   );
+  const lastActiveGroup = useRef(activeGroupKey);
   useEffect(() => {
-    if (activeGroupKey && activeGroupKey !== openGroup) setOpenGroup(activeGroupKey);
-  }, [activeGroupKey, openGroup]);
+    // Re-open the active section when the route moves into it; a manual collapse stays collapsed.
+    if (activeGroupKey && activeGroupKey !== lastActiveGroup.current) setOpenGroup(activeGroupKey);
+    lastActiveGroup.current = activeGroupKey;
+  }, [activeGroupKey]);
 
   // Rail preference is read after mount (localStorage is not available during SSR).
   useEffect(() => {
@@ -375,7 +378,7 @@ export function PhantomsShell({
                 href={workspaceLandingHref(ws)}
                 className="ph-ws-pill"
                 data-active={active ? 'true' : 'false'}
-                aria-current={active ? 'page' : undefined}
+                aria-label={active ? t('مساحة العمل الحالية', 'Current workspace') : undefined}
                 onClick={() => setDrawerOpen(false)}
               >
                 <span className="ph-ws-pill-text">{locale === 'ar' ? ws.labelAr : ws.label}</span>

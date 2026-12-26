@@ -57,7 +57,114 @@ const KNOWN_RPCS = new Set([
   'team_list_ranking',
   'team_list_evaluations',
   'team_list_notes',
+  'admin_resolve_attendance',
+  'admin_record_attendance',
+  'admin_meeting_roster',
+  'member_attendance_card',
 ]);
+
+/* ── Academic-ID attendance mock state (mirrors the SQL RPC semantics) ── */
+const MOCK_MEETINGS = [
+  { id: 501, title: 'Weekly Sync', mode: 'offline', starts_at: '2026-12-27T17:00:00.000Z', status: 'scheduled' },
+  { id: 502, title: 'Contest Workshop', mode: 'online', starts_at: '2026-12-28T17:00:00.000Z', status: 'scheduled' },
+];
+const MOCK_ATT_MEMBERS = [
+  { id: 4, full_name: 'Mona Member', academic_number: '20260004', teams: ['Web Core'] },
+  { id: 11, full_name: 'Ahmed Hassan', academic_number: '20260011', teams: ['Web Core'] },
+  { id: 12, full_name: 'Sara Ali', academic_number: '2026-0012', teams: ['Web Core', 'AI'] },
+  { id: 13, full_name: 'Omar Khaled', academic_number: '20260013', teams: [] },
+];
+const attRows = new Map(); // `${meeting}:${member}` -> row
+const attReceipts = new Map(); // clientRef -> { actor, request, response }
+const attRecordCalls = []; // every record request, for retry assertions
+const norm = (v) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const attMemberJson = (member, meetingId) => {
+  const row = meetingId ? attRows.get(`${meetingId}:${member.id}`) : null;
+  return {
+    member_id: member.id,
+    full_name: member.full_name,
+    academic_number: member.academic_number,
+    normalized_academic_id: norm(member.academic_number),
+    github: null,
+    teams: member.teams,
+    work_status: 'active',
+    expected: true,
+    attendance: row ? { status: row.status, method: row.method, source: row.source, marked_at: row.marked_at } : null,
+  };
+};
+const canRecordAttendance = (roleCfg) => roleCfg?.access?.role === 'owner' || roleCfg?.access?.role === 'admin';
+function rpcError(res, code, message) {
+  res.writeHead(400, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ code, message }));
+}
+function handleAttendanceRpc(rpcName, body, roleCfg, res) {
+  const ok = (payload) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(payload));
+  };
+  if (rpcName === 'member_attendance_card') {
+    return ok(attMemberJson(MOCK_ATT_MEMBERS[0], null));
+  }
+  if (!canRecordAttendance(roleCfg)) return rpcError(res, 'P0001', 'ADMIN_SCOPE_REQUIRED: attendance is admin only');
+  const meetingId = Number(body.p_meeting_id);
+  const meeting = MOCK_MEETINGS.find((m) => m.id === meetingId);
+  if (rpcName === 'admin_resolve_attendance') {
+    if (!meeting) return ok({ status: 'meeting_not_found' });
+    const code = norm(body.p_code);
+    if (!/^[A-Z0-9]{2,32}$/.test(code)) return ok({ status: 'invalid_code' });
+    const member = MOCK_ATT_MEMBERS.find((m) => norm(m.academic_number) === code);
+    if (!member) return ok({ status: 'not_found', code });
+    return ok({ status: 'ok', meeting: { id: meeting.id, status: meeting.status }, member: attMemberJson(member, meeting.id) });
+  }
+  if (rpcName === 'admin_meeting_roster') {
+    if (!meeting) return rpcError(res, 'P0001', 'MEETING_NOT_FOUND');
+    const members = MOCK_ATT_MEMBERS.map((m) => {
+      const entry = attMemberJson(m, meeting.id);
+      const row = entry.attendance;
+      return { ...entry, present: Boolean(row && ['present', 'late'].includes(row.status)), status: row?.status ?? null };
+    });
+    const present = [...attRows.entries()]
+      .filter(([key, row]) => key.startsWith(`${meeting.id}:`) && ['present', 'late'].includes(row.status))
+      .length;
+    return ok({ meeting: { ...meeting, location: null, online_url: null, duration_minutes: 60, audience: { type: 'all' } }, members, expected: members.length, present });
+  }
+  // admin_record_attendance
+  const status = String(body.p_status || 'present');
+  const method = String(body.p_method || 'manual');
+  const memberId = Number(body.p_member_id);
+  const clientRef = body.p_client_ref;
+  attRecordCalls.push({ meeting: meetingId, member: memberId, status, method, clientRef });
+  if (!meeting) return rpcError(res, 'P0001', 'MEETING_NOT_FOUND');
+  const member = MOCK_ATT_MEMBERS.find((m) => m.id === memberId);
+  if (!member) return rpcError(res, 'P0001', 'MEMBER_NOT_FOUND');
+  if (body.p_code && norm(body.p_code) !== norm(member.academic_number)) return rpcError(res, 'P0001', 'CODE_MISMATCH');
+  const markedAt = body.p_marked_at || new Date().toISOString();
+  const request = { meeting: meetingId, member: memberId, status, method, marked_at: markedAt };
+  if (clientRef && attReceipts.has(clientRef)) {
+    const receipt = attReceipts.get(clientRef);
+    if (JSON.stringify(receipt.request) === JSON.stringify(request)) return ok(receipt.response);
+    return ok({ status: 'conflict', reason: 'idempotency_conflict', attendance: { status: receipt.response.recorded_status, marked_at: receipt.request.marked_at } });
+  }
+  const key = `${meetingId}:${memberId}`;
+  const existing = attRows.get(key);
+  let result = 'recorded';
+  if (existing && existing.status === status) {
+    result = 'duplicate';
+  } else {
+    attRows.set(key, { status, method, source: method.startsWith('offline') ? 'offline' : 'online', marked_at: markedAt });
+  }
+  const response = {
+    status: result,
+    recorded_status: status,
+    member_id: memberId,
+    verified: true,
+    marked_at: markedAt,
+    source: method.startsWith('offline') ? 'offline' : 'online',
+    member: { member_id: member.id, full_name: member.full_name, academic_number: member.academic_number },
+  };
+  if (clientRef) attReceipts.set(clientRef, { actor: roleCfg?.email, request, response });
+  return ok(response);
+}
 
 const TEAM_UUID = '11111111-2222-4333-8444-555555555555';
 
@@ -149,9 +256,24 @@ function validateSelect(table, selectParam, res) {
 }
 
 function createMockSupabase(schemaViolations) {
-  return http.createServer((req, res) => {
+  return http.createServer(async (req, res) => {
+    req.rawBody = await new Promise((resolve) => {
+      const chunks = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+      req.on('error', () => resolve(''));
+    });
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const roleCfg = resolveRole(req.headers.authorization || '');
+
+    if (url.pathname === '/__mock/state' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({
+        attendance: [...attRows.entries()].map(([key, row]) => ({ key, ...row })),
+        receipts: attReceipts.size,
+        recordCalls: attRecordCalls,
+      }));
+    }
 
     if (url.pathname === '/auth/v1/user' && req.method === 'GET') {
       res.writeHead(roleCfg ? 200 : 401, { 'Content-Type': 'application/json' });
@@ -166,6 +288,11 @@ function createMockSupabase(schemaViolations) {
         schemaViolations.push(`Unknown RPC called: ${rpcName}`);
         res.writeHead(400, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ code: 'PGRST202', message: `Could not find the function public.${rpcName}` }));
+      }
+      if (['admin_resolve_attendance', 'admin_record_attendance', 'admin_meeting_roster', 'member_attendance_card'].includes(rpcName)) {
+        let body = {};
+        try { body = JSON.parse(req.rawBody || '{}'); } catch { body = {}; }
+        return handleAttendanceRpc(rpcName, body, roleCfg, res);
       }
       if (rpcName === 'get_member_password_access') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -220,7 +347,12 @@ function createMockSupabase(schemaViolations) {
       }
       if (rpcName === 'admin_list_meetings' || rpcName === 'member_meetings') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ meetings: [], upcoming: [], history: [] }));
+        return res.end(JSON.stringify({
+          meetings: rpcName === 'admin_list_meetings' ? MOCK_MEETINGS : [],
+          upcoming: [],
+          history: [],
+          member: { member_id: 4, full_name: 'Mona Member', academic_number: '20260004', normalized_academic_id: '20260004' },
+        }));
       }
       if (rpcName === 'admin_ledger_overview' || rpcName === 'member_ledger') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -619,6 +751,316 @@ try {
       assert.deepEqual(rscErrors, [], `[${check.role}] ${route} had RSC/hydration errors: ${rscErrors.join(' | ')}`);
       console.log(`PASS [${mode}] [role=${check.role}] ${route} (HTTP ${res.status()})`);
     }
+    await context.close();
+  }
+
+
+  /* ── 5) Academic-ID attendance (QR payload, organizer, offline, idempotency) ── */
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const mockState = () => fetch(`http://127.0.0.1:${mockPort}/__mock/state`).then((r) => r.json());
+  const roleContext = async (role, options) => {
+    const context = await browser.newContext(options);
+    await context.addCookies([
+      { name: 'phantoms_access', value: ROLE_TOKENS[role].token, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' },
+    ]);
+    if (options?.locale) {
+      await context.addInitScript(({ theme, locale }) => {
+        localStorage.setItem('tms_theme', theme);
+        localStorage.setItem('phantoms_locale', locale);
+      }, { theme: options.theme ?? 'dark', locale: options.locale });
+    }
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+    return { context, page, errors };
+  };
+  const assertClean = (errors, label) => {
+    const bad = errors.filter((e) => /(#418|#441|ErrorBoundary|hydration|server components|did not match|something went wrong)/i.test(e));
+    assert.deepEqual(bad, [], `${label} had hydration/RSC errors: ${bad.join(' | ')}`);
+  };
+
+  for (const tc of [
+    { name: 'member-qr-desktop-en', role: 'member', viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'dark' },
+    { name: 'member-qr-mobile-ar', role: 'member', viewport: { width: 390, height: 844 }, locale: 'ar', theme: 'light' },
+  ]) {
+    const { context, page, errors } = await roleContext(tc.role, { viewport: tc.viewport, locale: tc.locale, theme: tc.theme });
+    const res = await page.goto(`${baseUrl}/member/meetings`, { waitUntil: 'load', timeout: 60_000 });
+    assert.ok(res && res.status() === 200, `[${tc.name}] /member/meetings HTTP ${res?.status()}`);
+    const qr = page.locator('[data-testid="member-attendance-qr"]');
+    await qr.waitFor({ timeout: 10_000 });
+    assert.equal(await qr.getAttribute('data-qr-value'), '20260004', `[${tc.name}] QR payload must be only the academic ID`);
+    const svgText = await qr.locator('svg').first().innerHTML();
+    assert.ok(/<rect|<path/.test(svgText), `[${tc.name}] QR SVG should render modules`);
+    assert.ok(!/hmac|token|expires/i.test(await qr.innerText()), `[${tc.name}] QR card must not expose tokens`);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 4, `[${tc.name}] member QR page overflow ${overflow}px`);
+    assertClean(errors, `[${tc.name}]`);
+    console.log(`PASS [${mode}] [${tc.name}] static academic-ID QR (payload=20260004, overflow=${overflow}px)`);
+    await context.close();
+  }
+
+  {
+    const { context, page, errors } = await roleContext('admin', { viewport: { width: 1100, height: 900 }, locale: 'en', theme: 'dark' });
+    await page.goto(`${baseUrl}/admin/meetings`, { waitUntil: 'load', timeout: 60_000 });
+    await page.locator('[data-testid="meetings-qr-attendance"]').waitFor({ timeout: 10_000 });
+    const meetingSelect = page.locator('[data-testid="attendance-meeting"]');
+    await meetingSelect.selectOption('501');
+    await page.locator('[data-testid="attendance-roster-count"]').waitFor({ timeout: 10_000 });
+    const input = page.locator('[data-testid="attendance-manual-input"]');
+    const submit = page.locator('[data-testid="attendance-manual-submit"]');
+    const confirm = page.locator('[data-testid="attendance-confirm"]');
+    const feedback = page.locator('[data-testid="attendance-feedback"]');
+    const row = (academic) => page.locator(`[data-testid="attendance-record"]:has-text("${academic}")`);
+    const lookup = async (code) => {
+      await input.fill(code);
+      await submit.click();
+    };
+
+    // Valid academic ID → resolved member + explicit confirmation before recording.
+    await lookup('2026-0011');
+    await confirm.waitFor({ timeout: 10_000 });
+    assert.equal(await confirm.getAttribute('data-verification'), 'online');
+    assert.match(await page.locator('[data-testid="attendance-confirm-name"]').innerText(), /Ahmed Hassan/);
+    assert.equal((await mockState()).attendance.length, 0, 'resolving must not record attendance');
+    await page.locator('[data-testid="attendance-status-late"]').click();
+    await page.locator('[data-testid="attendance-confirm-submit"]').click();
+    await feedback.waitFor({ timeout: 10_000 });
+    assert.match(await feedback.innerText(), /Recorded Ahmed Hassan — late/);
+    await page.waitForFunction(() => document.querySelector('[data-testid="attendance-record"][data-state="verified"]'));
+    let state = await mockState();
+    assert.ok(state.attendance.some((r) => r.key === '501:11' && r.status === 'late'), 'valid academic ID recorded as late');
+
+    // Duplicate attendance for the same member + meeting is not written twice.
+    await lookup('20260011');
+    await confirm.waitFor({ timeout: 10_000 });
+    assert.match(await page.locator('[data-testid="attendance-confirm-existing"]').innerText(), /Late/);
+    await page.locator('[data-testid="attendance-status-late"]').click();
+    await page.locator('[data-testid="attendance-confirm-submit"]').click();
+    await page.waitForFunction(() => /already recorded/i.test(document.querySelector('[data-testid="attendance-feedback"]')?.textContent || ''));
+    state = await mockState();
+    assert.equal(state.attendance.filter((r) => r.key === '501:11').length, 1, 'duplicate must not create a second record');
+    console.log('PASS [attendance] duplicate attendance blocked (server duplicate)');
+
+    // Invalid / unknown academic ID.
+    await lookup('ZZZ999');
+    await page.waitForFunction(() => /No member has the academic ID ZZZ999/i.test(document.querySelector('[data-testid="attendance-feedback"]')?.textContent || ''));
+    assert.equal(await confirm.count(), 0, 'unknown academic ID must not open confirmation');
+    await input.fill('!-@  ');
+    assert.equal(await input.inputValue(), '', 'invalid characters are stripped from manual entry');
+    assert.equal(await submit.isDisabled(), true, 'empty academic ID cannot be submitted');
+    assert.equal(await confirm.count(), 0, 'empty academic ID does not open confirmation');
+    console.log('PASS [attendance] invalid academic ID rejected');
+
+    // Multiple meetings: same member, different meeting.
+    await meetingSelect.selectOption('502');
+    await page.locator('[data-testid="attendance-roster-count"]').waitFor({ timeout: 10_000 });
+    await lookup('20260011');
+    await confirm.waitFor({ timeout: 10_000 });
+    await page.locator('[data-testid="attendance-status-present"]').click();
+    await page.locator('[data-testid="attendance-confirm-submit"]').click();
+    await page.waitForFunction(() => /Recorded Ahmed Hassan — present/.test(document.querySelector('[data-testid="attendance-feedback"]')?.textContent || ''));
+    state = await mockState();
+    assert.ok(state.attendance.some((r) => r.key === '502:11' && r.status === 'present'), 'meeting 502 record');
+    assert.ok(state.attendance.some((r) => r.key === '501:11' && r.status === 'late'), 'meeting 501 record unchanged');
+    console.log('PASS [attendance] multiple meetings kept separate');
+
+    // Offline: roster cached, scan/manual resolve offline, durable queue + CSV export.
+    await meetingSelect.selectOption('501');
+    await page.locator('[data-testid="attendance-roster-count"]').waitFor({ timeout: 10_000 });
+    await context.setOffline(true);
+    const syncStatus = page.locator('[data-testid="attendance-sync-status"]');
+    await page.waitForFunction(() => document.querySelector('[data-testid="attendance-sync-status"]')?.getAttribute('data-online') === 'false');
+    await lookup('20260012');
+    await confirm.waitFor({ timeout: 10_000 });
+    assert.equal(await confirm.getAttribute('data-verification'), 'offline', 'offline resolution uses cached roster');
+    assert.match(await page.locator('[data-testid="attendance-confirm-name"]').innerText(), /Sara Ali/);
+    await page.locator('[data-testid="attendance-status-present"]').click();
+    await page.locator('[data-testid="attendance-confirm-submit"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="attendance-record"][data-state="pending"]'));
+    assert.ok((await syncStatus.getAttribute('data-pending')) === '1', 'one record pending sync');
+    state = await mockState();
+    assert.equal(state.attendance.filter((r) => r.key === '501:12').length, 0, 'offline record must not reach the server yet');
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 10_000 }),
+      page.locator('[data-testid="attendance-export-csv"]').click(),
+    ]);
+    const csvPath = await download.path();
+    const csv = fs.readFileSync(csvPath, 'utf8');
+    assert.match(csv, /Sara Ali/);
+    assert.match(csv, /20260012/);
+    assert.match(csv, /pending \(unverified\)/);
+    console.log('PASS [attendance] offline queue + CSV export (pending/unverified)');
+
+    // Reconnect → automatic idempotent sync.
+    await context.setOffline(false);
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid="attendance-record"][data-state="verified"] [data-testid], [data-testid="attendance-record"][data-state="verified"]')?.textContent?.includes('Sara Ali'),
+      null,
+      { timeout: 20_000 },
+    );
+    state = await mockState();
+    const synced = state.attendance.find((r) => r.key === '501:12');
+    assert.ok(synced, 'offline record synced after reconnect');
+    assert.equal(synced.source, 'offline');
+    assert.equal(synced.method, 'offline_manual');
+    assert.equal(state.recordCalls.filter((c) => c.meeting === 501 && c.member === 12).length, 1, 'sync must send exactly one record request');
+    assert.equal(await syncStatus.getAttribute('data-pending'), '0');
+    console.log('PASS [attendance] reconnect sync (single request, marked offline source)');
+
+    // Retry / idempotency: same clientRef replayed returns the stored receipt; reuse for another member is a conflict.
+    const replay = await page.evaluate(async () => {
+      const clientRef = crypto.randomUUID();
+      const body = { meetingId: 501, memberId: 13, status: 'excused', method: 'offline_manual', clientRef, markedAt: new Date().toISOString(), code: '20260013' };
+      const post = (payload) =>
+        fetch('/api/meetings/attendance/record', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+          .then(async (r) => ({ status: r.status, json: await r.json() }));
+      const first = await post(body);
+      const retry = await post(body);
+      const hijack = await post({ ...body, memberId: 11, code: '20260011' });
+      const badRef = await post({ ...body, clientRef: 'not-a-uuid', memberId: 12 });
+      return { first, retry, hijack, badRef };
+    });
+    assert.equal(replay.first.status, 200, `replay failed: ${JSON.stringify(replay.first.json)}`);
+    assert.equal(replay.first.json.result?.status, 'recorded');
+    assert.deepEqual(replay.retry.json.result, replay.first.json.result, 'retry with the same key returns the same receipt');
+    assert.equal(replay.hijack.json.result.status, 'conflict');
+    assert.equal(replay.hijack.json.result.reason, 'idempotency_conflict');
+    assert.equal(replay.badRef.status, 400, 'clientRef must be a UUID');
+    state = await mockState();
+    assert.equal(state.attendance.filter((r) => r.key === '501:13').length, 1);
+    assert.ok(state.attendance.some((r) => r.key === '501:13' && r.status === 'excused'));
+    console.log('PASS [attendance] retry idempotency + conflict + clientRef validation');
+
+    // Foreign origin is rejected (CSRF protection stays on).
+    const foreign = await page.request.post(`${baseUrl}/api/meetings/attendance/resolve`, {
+      headers: { Origin: 'https://evil.example' },
+      data: { meetingId: 501, code: '20260011' },
+    });
+    assert.equal(foreign.status(), 403, 'foreign origin must be rejected (CSRF)');
+    const sameOrigin = await page.request.post(`${baseUrl}/api/meetings/attendance/resolve`, {
+      headers: { Origin: baseUrl },
+      data: { meetingId: 501, code: '20260011' },
+    });
+    assert.equal(sameOrigin.status(), 200, 'same-origin organizer resolve works');
+    console.log('PASS [attendance] CSRF: foreign origin 403, same origin 200');
+    assertClean(errors, '[attendance admin]');
+    await context.close();
+  }
+
+  // Unauthorized organizer (member / head / monitor sessions) must get 403 from the server.
+  for (const role of ['member', 'head', 'monitor']) {
+    const { context, page } = await roleContext(role, { viewport: { width: 1024, height: 800 } });
+    await page.goto(`${baseUrl}/member`, { waitUntil: 'load', timeout: 60_000 });
+    const result = await page.evaluate(async () => {
+      const post = (path, body) =>
+        fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, json: await r.json() }));
+      return {
+        resolve: await post('/api/meetings/attendance/resolve', { meetingId: 501, code: '20260011' }),
+        record: await post('/api/meetings/attendance/record', {
+          meetingId: 501,
+          memberId: 11,
+          status: 'present',
+          method: 'manual',
+          clientRef: crypto.randomUUID(),
+          markedAt: new Date().toISOString(),
+          code: '20260011',
+        }),
+      };
+    });
+    assert.equal(result.resolve.status, 403, `${role} resolve must be 403`);
+    assert.equal(result.record.status, 403, `${role} record must be 403`);
+    assert.ok(!result.resolve.json.result, `${role} must not see member data`);
+    await context.close();
+    console.log(`PASS [attendance] unauthorized organizer blocked (role=${role})`);
+  }
+
+  /* ── 6) Navigation: one model, active route, collapse, drawer, keyboard, roles ── */
+  {
+    const { context, page, errors } = await roleContext('admin', { viewport: { width: 1440, height: 900 }, locale: 'en', theme: 'dark' });
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    const sidebar = page.locator('[data-testid="ph-sidebar"]');
+    const hrefs = await sidebar.locator('a.ph-nav-link').evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    assert.ok(hrefs.includes('/admin/tasks'), 'admin nav contains Tasks');
+    assert.equal(new Set(hrefs).size, hrefs.length, `navigation has duplicate destinations: ${hrefs.join(',')}`);
+    assert.ok(!hrefs.some((h) => h.includes('?')), 'no query-tab duplicates in navigation');
+    const current = await sidebar.locator('a.ph-nav-link[aria-current="page"]').getAttribute('href');
+    assert.equal(current, '/admin/tasks', 'active route is visible via aria-current');
+    assert.equal(await page.locator('[data-testid="nav-section-operations"]').getAttribute('aria-expanded'), 'true', 'active group auto-opens');
+
+    // Keyboard: the group toggle is a real button that responds to Enter.
+    const toggle = page.locator('[data-testid="nav-section-operations"]');
+    await toggle.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    await page.keyboard.press('Enter');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    console.log('PASS [nav] admin: unique destinations, aria-current, group toggle keyboard');
+
+    // Collapse/expand rail, persisted.
+    await page.locator('[data-testid="sidebar-collapse"]').click();
+    assert.equal(await sidebar.getAttribute('data-collapsed'), 'true');
+    assert.equal(await page.evaluate(() => localStorage.getItem('phantoms_sidebar_collapsed')), 'true');
+    assert.ok(await sidebar.locator('a.ph-nav-link[href="/admin/tasks"]').getAttribute('title'), 'collapsed links keep an accessible label');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('[data-testid="ph-sidebar"]')?.getAttribute('data-collapsed') === 'true');
+    await page.locator('[data-testid="sidebar-collapse"]').click();
+    assert.equal(await sidebar.getAttribute('data-collapsed'), 'false');
+    assert.equal(await page.evaluate(() => localStorage.getItem('phantoms_sidebar_collapsed')), 'false');
+    console.log('PASS [nav] collapse/expand persisted');
+
+    // Keyboard Tab reaches navigation links in order.
+    await page.locator('a.ph-nav-link[href="/admin/dashboard"]').focus();
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement;
+      return { tag: el?.tagName, href: el?.getAttribute('href') ?? null, inSidebar: Boolean(el?.closest('[data-testid="ph-sidebar"]')) };
+    });
+    assert.ok(focused.inSidebar, `Tab should keep keyboard focus inside the sidebar (got ${JSON.stringify(focused)})`);
+    assert.ok(focused.tag === 'A' || focused.tag === 'BUTTON', 'sidebar focus targets are links or buttons');
+    assertClean(errors, '[nav admin]');
+    await context.close();
+  }
+
+  {
+    const { context, page } = await roleContext('member', { viewport: { width: 390, height: 844 }, locale: 'ar', theme: 'light' });
+    await page.goto(`${baseUrl}/member`, { waitUntil: 'load', timeout: 60_000 });
+    const memberHrefs = await page.evaluate(() => {
+      const drawerSource = document.querySelector('[data-testid="ph-sidebar"]');
+      return drawerSource ? [...drawerSource.querySelectorAll('a.ph-nav-link')].map((a) => a.getAttribute('href')) : [];
+    });
+    assert.ok(memberHrefs.every((h) => h.startsWith('/member')), `member nav must stay inside /member (${memberHrefs.join(',')})`);
+    assert.ok(!memberHrefs.includes('/admin/tasks'), 'member nav must not expose admin routes');
+    await page.locator('[data-testid="ph-menu-open"]').click();
+    const drawer = page.locator('[data-testid="ph-drawer"]');
+    await drawer.waitFor({ timeout: 5_000 });
+    await drawer.locator('a[href="/member/tasks"]').click();
+    await page.waitForURL('**/member/tasks', { timeout: 10_000 });
+    await drawer.waitFor({ state: 'detached', timeout: 5_000 });
+    await page.locator('[data-testid="ph-menu-open"]').click();
+    await drawer.waitFor({ timeout: 5_000 });
+    assert.equal(await drawer.locator('a[href="/member/tasks"]').getAttribute('aria-current'), 'page');
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'detached', timeout: 5_000 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 4, `mobile member overflow ${overflow}px`);
+    console.log(`PASS [nav] mobile AR member: drawer closes after navigation, active route, Escape (overflow=${overflow}px)`);
+    await context.close();
+  }
+
+  for (const [role, expected, forbidden] of [
+    ['head', `/team/${TEAM_UUID}/tasks`, '/admin/tasks'],
+    ['monitor', `/team/${TEAM_UUID}/members`, '/admin/tasks'],
+  ]) {
+    const { context, page } = await roleContext(role, { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'dark' });
+    await page.goto(`${baseUrl}/team/${TEAM_UUID}`, { waitUntil: 'load', timeout: 60_000 });
+    const hrefs = await page.locator('[data-testid="ph-sidebar"] a.ph-nav-link').evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    assert.ok(hrefs.includes(expected), `${role} nav contains ${expected} (${hrefs.join(',')})`);
+    assert.ok(!hrefs.includes(forbidden), `${role} nav must not contain ${forbidden}`);
+    console.log(`PASS [nav] role=${role} scoped team navigation`);
     await context.close();
   }
 

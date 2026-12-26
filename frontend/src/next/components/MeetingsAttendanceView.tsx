@@ -596,11 +596,12 @@ export function MeetingsAttendanceView({
 
   function exportCsv() {
     const rows = [
-      ['Meeting ID', 'Member Name', 'Academic ID', 'Status', 'Source', 'Method', 'Recorded At (ISO)', 'Verification'],
+      ['Meeting ID', 'Member Name', 'Academic ID', 'Normalized ID', 'Status', 'Source', 'Method', 'Recorded At (ISO)', 'Verification'],
       ...visibleRecords.map((r) => [
         String(r.meetingId),
         r.memberName,
         r.academicId,
+        normalizeCode(r.academicId),
         r.status,
         r.source,
         r.method,
