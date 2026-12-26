@@ -1,7 +1,7 @@
 import 'server-only';
 import { getCairoDate } from '../../features/dashboard/taskContributions';
 import { SAFE_MEMBER_COLUMNS } from './dashboard-data';
-import { restSelect, sessionToken } from './gateway';
+import { isAuthError, logServerLoaderError, restSelect, sessionToken } from './gateway';
 
 export interface DirectoryMemberCard {
   id: number;
@@ -77,15 +77,23 @@ interface RawTeam {
 interface RawTeamMember {
   team_id: string;
   member_id: number;
-  role?: string | null;
+  status?: string | null;
 }
 
 interface RawTask {
   id: number;
   title: string | null;
-  status: string | null;
-  deadline: string | null;
+  has_deadline: boolean | null;
+  deadline_date: string | null;
   tracking: Record<string, { status?: string; updated_at?: string; submitted_at?: string }> | null;
+}
+
+function safeCairoDateFromValue(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return value.trim();
+  const d = new Date(value);
+  if (!Number.isFinite(d.getTime())) return null;
+  return getCairoDate(d);
 }
 
 export async function loadTeamDirectoryData(options: {
@@ -105,21 +113,61 @@ export async function loadTeamDirectoryData(options: {
     };
   }
 
+  const route = options.teamId ? `/team/${options.teamId}/members` : '/admin/members';
   const [rawMembers, rawTeams, rawTeamMembers, rawTasks] = await Promise.all([
-    restSelect<RawMember>(
-      token,
-      'members',
-      `select=${SAFE_MEMBER_COLUMNS}&order=completion_rank.asc.nullslast,full_name.asc&limit=250`,
-    ).catch(() => []),
-    restSelect<RawTeam>(token, 'teams', 'select=id,name&order=name.asc&limit=100').catch(() => []),
-    restSelect<RawTeamMember>(token, 'team_members', 'select=team_id,member_id,role&limit=500').catch(
-      () => [],
-    ),
+    restSelect<RawMember>('members', SAFE_MEMBER_COLUMNS, token, {
+      order: 'completion_rank.asc.nullslast,full_name.asc',
+      limit: '250',
+    }).catch((error) => {
+      logServerLoaderError({
+        route,
+        loader: 'loadTeamDirectoryData',
+        operation: 'rest:members',
+        error,
+      });
+      if (isAuthError(error)) throw error;
+      return [] as RawMember[];
+    }),
+    restSelect<RawTeam>('teams', 'id,name', token, {
+      order: 'name.asc',
+      limit: '100',
+    }).catch((error) => {
+      logServerLoaderError({
+        route,
+        loader: 'loadTeamDirectoryData',
+        operation: 'rest:teams',
+        error,
+      });
+      if (isAuthError(error)) throw error;
+      return [] as RawTeam[];
+    }),
+    restSelect<RawTeamMember>('team_memberships', 'team_id,member_id,status', token, {
+      limit: '500',
+    }).catch((error) => {
+      logServerLoaderError({
+        route,
+        loader: 'loadTeamDirectoryData',
+        operation: 'rest:team_memberships',
+        error,
+      });
+      if (isAuthError(error)) throw error;
+      return [] as RawTeamMember[];
+    }),
     restSelect<RawTask>(
-      token,
       'tasks',
-      'select=id,title,status,deadline,tracking&order=created_at.desc&limit=250',
-    ).catch(() => []),
+      'id,title,has_deadline,deadline_date,tracking',
+      token,
+      { order: 'created_at.desc', limit: '250' },
+    ).catch((error) => {
+      logServerLoaderError({
+        route,
+        loader: 'loadTeamDirectoryData',
+        operation: 'rest:tasks',
+        error,
+      });
+      if (isAuthError(error)) throw error;
+      return [] as RawTask[];
+    }),
   ]);
 
   const teamNameById = new Map(rawTeams.map((t) => [t.id, t.name]));
@@ -128,7 +176,7 @@ export async function loadTeamDirectoryData(options: {
     if (!membershipByMember.has(tm.member_id) || (options.teamId && tm.team_id === options.teamId)) {
       membershipByMember.set(tm.member_id, {
         teamId: tm.team_id,
-        role: tm.role || 'member',
+        role: tm.status && tm.status !== 'active' ? tm.status : 'member',
       });
     }
   }
@@ -155,7 +203,8 @@ export async function loadTeamDirectoryData(options: {
 
   for (const task of rawTasks) {
     const tracking = task.tracking && typeof task.tracking === 'object' ? task.tracking : {};
-    const deadlineCairo = task.deadline ? getCairoDate(new Date(task.deadline)) : null;
+    const deadlineCairo =
+      task.has_deadline !== false ? safeCairoDateFromValue(task.deadline_date) : null;
     const isPastDeadline = Boolean(deadlineCairo && deadlineCairo < todayCairo);
 
     for (const [key, entry] of Object.entries(tracking)) {
@@ -250,9 +299,9 @@ export async function loadTeamDirectoryData(options: {
       rank: m.completion_rank ?? null,
       attendanceCount,
       lastActivityCairo: stat.lastActivityIso
-        ? getCairoDate(new Date(stat.lastActivityIso))
+        ? safeCairoDateFromValue(stat.lastActivityIso)
         : m.created_at
-          ? getCairoDate(new Date(m.created_at))
+          ? safeCairoDateFromValue(m.created_at)
           : null,
     };
   });

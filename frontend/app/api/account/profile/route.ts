@@ -38,9 +38,10 @@ export async function PATCH(request: Request) {
     }
 
     const existing = await restSelect<{ id: number; custom_fields: Record<string, unknown> | null }>(
-      token,
       'members',
-      `select=id,custom_fields&email=eq.${encodeURIComponent(email)}&limit=1`,
+      'id,custom_fields',
+      token,
+      { email: `eq.${email}`, limit: '1' },
     );
     const selfRow = existing[0];
     if (!selfRow) {

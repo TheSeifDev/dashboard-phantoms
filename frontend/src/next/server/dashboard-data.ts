@@ -5,7 +5,7 @@ import {
   parseTaskContributions,
   type TaskContributions,
 } from '../../features/dashboard/taskContributions';
-import { restSelect, rpc, sessionToken } from './gateway';
+import { isAuthError, logServerLoaderError, restSelect, rpc, sessionToken } from './gateway';
 
 /**
  * Explicit non-sensitive columns granted SELECT to `authenticated` on `public.members`.
@@ -37,23 +37,37 @@ export const SAFE_MEMBER_COLUMNS = [
   'created_at',
 ].join(',');
 
-const DASHBOARD_TASK_COLUMNS = [
+/**
+ * Explicit columns matching live `public.tasks` schema.
+ */
+export const DASHBOARD_TASK_COLUMNS = [
   'id',
+  'created_at',
+  'team_id',
   'title',
   'description',
-  'deadline',
-  'status',
+  'has_deadline',
+  'deadline_date',
   'assigned_to',
   'tracking',
-  'created_at',
+  'bonus_points',
 ].join(',');
 
-const DASHBOARD_NOTE_COLUMNS = [
+/**
+ * Explicit columns matching live `public.notes` schema.
+ */
+export const DASHBOARD_NOTE_COLUMNS = [
   'id',
-  'member_id',
-  'content',
-  'category',
   'created_at',
+  'team_id',
+  'text',
+  'author',
+  'author_role',
+  'date',
+  'target_member_id',
+  'target_name',
+  'source_task_id',
+  'source_member_id',
 ].join(',');
 
 export function getCairoHour(now: Date = new Date()): number {
@@ -84,13 +98,53 @@ export async function loadMainDashboardData(): Promise<MainDashboardServerData> 
   const initialYear = Number(serverCairoDate.slice(0, 4));
 
   const [members, tasks, notes, rawContributions] = await Promise.all([
-    restSelect<Member>('members', SAFE_MEMBER_COLUMNS, token, { order: 'id.asc', limit: '500' }),
-    restSelect<Task>('tasks', DASHBOARD_TASK_COLUMNS, token, { order: 'created_at.desc', limit: '500' }),
+    restSelect<Member>('members', SAFE_MEMBER_COLUMNS, token, { order: 'id.asc', limit: '500' }).catch(
+      (error) => {
+        logServerLoaderError({
+          route: '/admin/dashboard',
+          loader: 'loadMainDashboardData',
+          operation: 'rest:members',
+          error,
+        });
+        if (isAuthError(error)) throw error;
+        return [] as Member[];
+      },
+    ),
+    restSelect<Task>('tasks', DASHBOARD_TASK_COLUMNS, token, { order: 'created_at.desc', limit: '500' }).catch(
+      (error) => {
+        logServerLoaderError({
+          route: '/admin/dashboard',
+          loader: 'loadMainDashboardData',
+          operation: 'rest:tasks',
+          error,
+        });
+        if (isAuthError(error)) throw error;
+        return [] as Task[];
+      },
+    ),
     restSelect<Note>('notes', DASHBOARD_NOTE_COLUMNS, token, { order: 'created_at.desc', limit: '250' }).catch(
-      () => [] as Note[],
+      (error) => {
+        logServerLoaderError({
+          route: '/admin/dashboard',
+          loader: 'loadMainDashboardData',
+          operation: 'rest:notes',
+          error,
+        });
+        if (isAuthError(error)) throw error;
+        return [] as Note[];
+      },
     ),
     rpc('get_task_contributions', { p_year: initialYear, p_member_id: null }, token).catch(
-      () => null,
+      (error) => {
+        logServerLoaderError({
+          route: '/admin/dashboard',
+          loader: 'loadMainDashboardData',
+          operation: 'rpc:get_task_contributions',
+          error,
+        });
+        if (isAuthError(error)) throw error;
+        return null;
+      },
     ),
   ]);
 
