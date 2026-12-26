@@ -1,4 +1,6 @@
 import { notFound } from 'next/navigation';
+import { FinanceLedgerView } from '../../../src/next/components/FinanceLedgerView';
+import { MeetingsAttendanceView } from '../../../src/next/components/MeetingsAttendanceView';
 import { ProductSectionView } from '../../../src/next/components/ProductSectionView';
 import { GatewayError } from '../../../src/next/server/gateway';
 import { productCommands } from '../../../src/next/server/product-commands';
@@ -51,7 +53,12 @@ export default async function AdminSectionPage({
     section === 'icpc' && !data.icpcCanManage
       ? []
       : productCommands('admin', section).filter(
-          (cmd) => !(section === 'performance' && cmd.id === 'note' && !workspace.permissions.includes('notes')),
+          (cmd) =>
+            !(
+              section === 'performance' &&
+              cmd.id === 'note' &&
+              !workspace.permissions.includes('notes')
+            ),
         );
   const activeTab =
     section === 'icpc'
@@ -61,27 +68,41 @@ export default async function AdminSectionPage({
       : undefined;
 
   return (
-    <ProductSectionView
-      kicker={meta.kicker}
-      kickerAr={meta.kickerAr}
-      title={meta.title}
-      titleAr={meta.titleAr}
-      description={meta.description}
-      descriptionAr={meta.descriptionAr}
-      kind="admin"
-      section={section}
-      panels={data.panels}
-      commands={commands}
-      initial={data.initial}
-      choices={data.choices}
-      initialByChoice={data.initialByChoice}
-      kpis={data.kpis}
-      tabs={
-        section === 'icpc'
-          ? ICPC_TABS.map((t) => ({ ...t, href: `/admin/icpc?tab=${t.key}` }))
-          : undefined
-      }
-      activeTab={activeTab}
-    />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {section === 'ledger' && (
+        <FinanceLedgerView
+          panels={data.panels}
+          memberChoices={data.choices.member ?? []}
+        />
+      )}
+      {section === 'meetings' && (
+        <MeetingsAttendanceView
+          meetingChoices={data.choices.meeting ?? []}
+          canGenerateQr={true}
+        />
+      )}
+      <ProductSectionView
+        kicker={meta.kicker}
+        kickerAr={meta.kickerAr}
+        title={section === 'ledger' ? 'Record Financial Entry & Adjustments' : meta.title}
+        titleAr={section === 'ledger' ? 'تسجيل قيد مالي أو تسوية' : meta.titleAr}
+        description={meta.description}
+        descriptionAr={meta.descriptionAr}
+        kind="admin"
+        section={section}
+        panels={data.panels}
+        commands={commands}
+        initial={data.initial}
+        choices={data.choices}
+        initialByChoice={data.initialByChoice}
+        kpis={section === 'ledger' ? [] : data.kpis}
+        tabs={
+          section === 'icpc'
+            ? ICPC_TABS.map((t) => ({ ...t, href: `/admin/icpc?tab=${t.key}` }))
+            : undefined
+        }
+        activeTab={activeTab}
+      />
+    </div>
   );
 }

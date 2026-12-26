@@ -158,6 +158,8 @@ try {
     '/admin/dashboard',
     '/admin/members',
     '/admin/tasks',
+    '/admin/meetings',
+    '/admin/ledger',
     '/admin/performance',
     '/account/settings',
     '/member',
@@ -271,6 +273,12 @@ try {
       }
       if (route === '/account/settings') {
         await page.locator('[data-testid="account-settings-page"]').waitFor({ timeout: 10_000 });
+      }
+      if (route === '/admin/meetings') {
+        await page.locator('[data-testid="meetings-qr-attendance"]').waitFor({ timeout: 10_000 });
+      }
+      if (route === '/admin/ledger') {
+        await page.locator('[data-testid="finance-ledger-dashboard"]').waitFor({ timeout: 10_000 });
       }
       if (route === '/admin/tasks' && tc.name === 'desktop-dark-en') {
         // Verify redesigned sidebar search & Cmd+K modal
