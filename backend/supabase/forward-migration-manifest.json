@@ -838,5 +838,15 @@
     "remote_applied_timestamp": "20261226142138",
     "original_source_version": "20261226180000",
     "original_source_filename": "backend/supabase/migrations/20261226180000_work_task_edit.sql"
+  },
+  {
+    "version": "20261227010000",
+    "name": "meeting_attendance_academic_id_offline",
+    "canonical_repository_filename": "backend/supabase/migrations/20261227010000_meeting_attendance_academic_id_offline.sql",
+    "sha256": "c18f9a77d81f523db32c1aae124cbd1d8a8fd5e7cb0579869b9a45bbee081a21",
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261226223722",
+    "original_source_version": "20261227010000",
+    "original_source_filename": "backend/supabase/migrations/20261227010000_meeting_attendance_academic_id_offline.sql"
   }
 ]
