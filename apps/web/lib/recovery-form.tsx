@@ -24,7 +24,7 @@ export function RecoveryForm({callback = false}: {callback?:boolean}) {
     } catch { setError('Recovery could not be completed. Request a new link or try again.'); }
     finally { setBusy(false); }
   }
-  return <main className="product-page"><section className="product-editor"><h1>Account recovery</h1>
+  return <main className="auth-page"><section className="auth-card"><div className="auth-brand">PHANTOMS <strong>Team Dashboard</strong></div><h1>Account recovery</h1>
     {stage === 'sent' ? <p role="status">If the address is eligible, a recovery email will arrive. Open it in this browser.</p>
       : stage === 'done' ? <p role="status">Password changed. <a href="/login">Sign in</a></p>
       : <form onSubmit={e => void submit(e)}>

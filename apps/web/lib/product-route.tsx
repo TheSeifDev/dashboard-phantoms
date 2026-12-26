@@ -46,8 +46,8 @@ export async function ProductRoute({ kind, section, teamId, tab, year, member }:
       {kind === 'member' && section === 'settings' && <div className="product-page"><PasswordForm /></div>}</>;
   } catch (error) {
     if (error instanceof GatewayError && error.status === 404) notFound();
-    if (error instanceof GatewayError && error.status === 401) return <main className="product-page"><h1>Session expired</h1><a href="/login">Sign in again</a></main>;
-    if (error instanceof GatewayError && error.status === 403) return <main className="product-page"><h1>Access denied</h1><a href="/">Workspaces</a></main>;
+    if (error instanceof GatewayError && error.status === 401) return <main className="work-page"><h1>Session expired</h1><p>Your session ended. Sign in again to continue.</p><a href="/login">Sign in again</a></main>;
+    if (error instanceof GatewayError && error.status === 403) return <main className="work-page"><h1>Access denied</h1><p>You do not have access to this workspace.</p><a href="/">Back to workspaces</a></main>;
     throw error;
   }
 }

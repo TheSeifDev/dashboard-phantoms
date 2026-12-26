@@ -52,7 +52,8 @@ export function InvitationForm({ reset = false }: { reset?: boolean }) {
     return field === 'device' ? MEMBER_DEVICE_OPTIONS : field === 'gender' ? MEMBER_GENDER_OPTIONS
       : field === 'specialization' ? MEMBER_SPECIALIZATION_OPTIONS : null;
   }
-  return <main className="product-page"><section className="product-editor">
+  return <main className="auth-page"><section className="auth-card">
+    <div className="auth-brand">PHANTOMS <strong>Team Dashboard</strong></div>
     <h1>{reset ? 'Reset member password' : 'Accept member invitation'}</h1>
     {complete ? <p role="status">{message}</p> : <>
       {!token && <p>Open the invitation link provided by your administrator to continue.</p>}
