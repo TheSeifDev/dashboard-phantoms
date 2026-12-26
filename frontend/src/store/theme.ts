@@ -6,6 +6,15 @@ type Theme = 'light' | 'dark';
     بدل قسر النوع `as Theme` الكاذب على سلسلة عشوائية */
 export const parseTheme = (raw: string | null): Theme => (raw === 'dark' ? 'dark' : 'light');
 
+function readStoredTheme(): Theme {
+  if (typeof window === 'undefined') return 'light';
+  try {
+    return parseTheme(localStorage.getItem('tms_theme') ?? localStorage.getItem('theme'));
+  } catch {
+    return 'light';
+  }
+}
+
 interface ThemeState {
   theme: Theme;
   setTheme: (t: Theme) => void;
@@ -14,15 +23,21 @@ interface ThemeState {
 
 /** الثيم مطابق للأصل: data-theme="dark" على عنصر <html> */
 export const useThemeStore = create<ThemeState>((set, get) => ({
-  theme: parseTheme(localStorage.getItem('tms_theme') ?? localStorage.getItem('theme')),
+  theme: readStoredTheme(),
   setTheme: (theme) => {
-    localStorage.setItem('tms_theme', theme);
-    localStorage.removeItem('theme');
-    document.documentElement.setAttribute('data-theme', theme);
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('tms_theme', theme);
+        localStorage.removeItem('theme');
+      } catch { /* ignore storage errors */ }
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', theme);
+      if (theme === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
     }
     set({ theme });
   },

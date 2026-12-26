@@ -17,10 +17,6 @@
     {
       "source": "/api/sb/:path*",
       "destination": "https://wxwoaputugxwysuhcebv.supabase.co/:path*"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
     }
   ],
   "headers": [
