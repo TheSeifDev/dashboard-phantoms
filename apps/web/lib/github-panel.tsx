@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import dynamic from 'next/dynamic';
-import { contributionStatistics, type GithubSnapshot } from './github-contributions';
+import { contributionStatistics, type GithubDayEvent, type GithubSnapshot } from './github-contributions';
 import type { SkylineCell } from './github-skyline-3d';
 
 const GithubSkyline3D = dynamic(() => import('./github-skyline-3d'), {ssr:false,
@@ -15,6 +15,7 @@ export function GithubContributionPanel({snapshot,allowMemberScope}: {snapshot: 
   const [enabled, setEnabled] = useState(true);
   const [view, setView] = useState<'hex'|'3d'>('hex');
   const [selected, setSelected] = useState<string | null>(null);
+  const [dayDetails, setDayDetails] = useState<{events:GithubDayEvent[];failed:string[];unavailable:boolean} | 'loading' | 'error' | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [compact, setCompact] = useState(false);
@@ -51,6 +52,17 @@ export function GithubContributionPanel({snapshot,allowMemberScope}: {snapshot: 
   }))) ?? [], [calendar,stats]);
   const activeView = compact ? 'hex' : view;
   const selectedDay = selected ? stats?.byDate.get(selected) : null;
+  useEffect(() => {
+    if (!selected || !enabled || !selectedDay?.github) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({date:selected});
+    if (scope !== null) query.set('member',String(scope));
+    fetch(`/api/product/github-day?${query}`,{signal:controller.signal,cache:'no-store'})
+      .then(async response => {if (!response.ok) throw new Error('Day request failed');
+        return response.json() as Promise<{events:GithubDayEvent[];failed:string[];unavailable:boolean}>;})
+      .then(setDayDetails).catch(() => {if (!controller.signal.aborted) setDayDetails('error');});
+    return () => controller.abort();
+  }, [selected,enabled,scope,selectedDay?.github]);
   const tabStop = focused ?? (insight?.today.startsWith(`${insight.year}-`) ? insight.today : `${insight?.year}-01-01`);
   const changeView = (next: 'hex'|'3d') => { setView(next); try { localStorage.setItem('phantoms_contrib_view',next); } catch {} };
   const changeYear = (year: string) => { const url = new URL(window.location.href); url.searchParams.set('year',year); window.location.assign(url.toString()); };
@@ -120,7 +132,7 @@ export function GithubContributionPanel({snapshot,allowMemberScope}: {snapshot: 
                   data-untracked={day.isUntracked || undefined} data-today={day.date === insight?.today || undefined}
                   style={{'--c':col,'--r':row,'--o':row%2} as CSSProperties}
                   aria-label={`${dateLabel(day.date)}: ${day.count} contributions, ${stats?.byDate.get(day.date)?.approvals ?? 0} task approvals, ${stats?.byDate.get(day.date)?.github ?? 0} on GitHub${day.isUntracked ? ', incomplete history' : ''}`}
-                  tabIndex={day.date === tabStop ? 0 : -1} onFocus={() => setFocused(day.date)} onClick={() => setSelected(day.date)}><span aria-hidden="true" /></button>
+                  tabIndex={day.date === tabStop ? 0 : -1} onFocus={() => setFocused(day.date)} onClick={() => {setDayDetails('loading');setSelected(day.date);}}><span aria-hidden="true" /></button>
               : <span key={`${col}-${row}`} className="gh-future" style={{'--c':col,'--r':row,'--o':row%2} as CSSProperties} aria-hidden="true" />)}
           </div></div>
       </div>
@@ -129,10 +141,22 @@ export function GithubContributionPanel({snapshot,allowMemberScope}: {snapshot: 
       label="3D skyline of the year’s contributions. Use Hive view for keyboard navigation."
       hint="Drag to orbit · scroll to zoom · click a column to open the day"
       unavailable="WebGL is unavailable in this browser. Use Hive view."
-      onSelect={setSelected} onHover={date => setHovered(date)} />}
+      onSelect={date => {setDayDetails('loading');setSelected(date);}} onHover={date => setHovered(date)} />}
     {activeView === '3d' && hovered && <p className="gh-3d-hover" role="status">{dateLabel(hovered)}</p>}
-    {selected && <div className="gh-day" role="status"><strong>{dateLabel(selected)}</strong><span>{selectedDay?.approvals ?? 0} task approvals · {enabled ? selectedDay?.github ?? 0 : 0} GitHub contributions</span>
-      <button type="button" onClick={() => setSelected(null)} aria-label="Close contribution day">×</button></div>}
+    {selected && <div className="gh-day" role="region" aria-label={`Contribution history for ${dateLabel(selected)}`}>
+      <div className="gh-day-header"><strong>{dateLabel(selected)}</strong><span>{selectedDay?.approvals ?? 0} task approvals · {enabled ? selectedDay?.github ?? 0 : 0} GitHub contributions</span>
+        <button type="button" onClick={() => {setSelected(null);setDayDetails(null);}} aria-label="Close contribution day">×</button></div>
+      {enabled && snapshot?.calendars.filter(calendar => (calendar.days[selected] ?? 0) > 0).map(calendar => <p key={calendar.handle}>
+        <a href={`https://github.com/${encodeURIComponent(calendar.handle)}`} target="_blank" rel="noopener noreferrer">@{calendar.handle}</a>
+        {' · '}{calendar.days[selected]} contributions</p>)}
+      {enabled && Boolean(selectedDay?.github) && (dayDetails === 'loading' ? <p role="status">Loading public GitHub events…</p>
+        : dayDetails === 'error' ? <p role="alert">Public GitHub event details are unavailable.</p>
+        : dayDetails && dayDetails.unavailable ? <p>Public event details are available for the most recent 90 days.</p>
+        : dayDetails && <>{dayDetails.failed.length > 0 && <p role="alert">Some public GitHub events are unavailable.</p>}
+          {dayDetails.events.length ? <ul>{dayDetails.events.map(event => <li key={event.id}><a href={event.url} target="_blank" rel="noopener noreferrer">{event.title}</a>
+            <span>{event.kind} · {event.repo} · {new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit'}).format(new Date(event.at))}</span></li>)}</ul>
+            : <p>No public GitHub events were returned for this day.</p>}</>)}
+    </div>}
     <footer className="gh-footer"><div className="gh-legend" aria-label="Contribution intensity: less to more">Less {[0,1,2,3,4].map(level => <span key={level} data-level={level} aria-label={`Intensity ${level}`} />)} More</div>
       <div className="gh-crew-legend" aria-label="Team heat: one to four or more contributors">Team heat {[1,2,3,4].map(crew => <span key={crew} data-crew={crew} aria-label={`${crew} contributors`}>⬡ {crew === 4 ? '4+' : crew}</span>)}</div>
       <div className="gh-legend"><span data-untracked="true" /> Incomplete history</div></footer>

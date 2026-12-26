@@ -7,6 +7,7 @@ export type GithubCalendar = { handle: string; year: number; days: Record<string
 export type Insight = { year: number; today: string; days: ContributionDay[]; links: GithubLink[]; coverageSince: string | null; selectedMemberId: number | null };
 export type GithubState = 'connected' | 'disconnected' | 'empty' | 'error' | 'unavailable';
 export type GithubSnapshot = { insight: Insight; calendars: GithubCalendar[]; failed: string[]; state: GithubState };
+export type GithubDayEvent = { id:string; kind:string; repo:string; title:string; detail:string; at:string; url:string };
 
 export function normalizeGithubHandle(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -109,3 +110,38 @@ export function contributionStatistics(insight: Insight, calendars: readonly Git
 }
 
 export const cairoToday = () => getCairoDate();
+
+function safeGithubUrl(value: unknown, fallback: string): string {
+  if (typeof value !== 'string' || value.length > 2048) return fallback;
+  try { const url = new URL(value); return url.protocol === 'https:' && url.hostname === 'github.com'
+    && !url.username && !url.password ? url.toString() : fallback; } catch { return fallback; }
+}
+
+/** Public-event metadata only. Never trust remote actor, repository, title or URL fields. */
+export function parseGithubEvents(handle: string, value: unknown): GithubDayEvent[] | null {
+  if (!normalizeGithubHandle(handle) || !Array.isArray(value) || value.length > 100) return null;
+  const events: GithubDayEvent[] = [];
+  const seen = new Set<string>();
+  for (const item of value) {
+    const event = record(item);
+    const actor = record(event?.actor);
+    const repo = record(event?.repo);
+    const payload = record(event?.payload);
+    const name = repo?.name;
+    const created = event?.created_at;
+    if (!event || typeof event.id !== 'string' || event.id.length > 100 || seen.has(event.id)
+      || typeof actor?.login !== 'string' || actor.login.toLowerCase() !== handle.toLowerCase()
+      || typeof name !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(name)
+      || typeof created !== 'string' || !Number.isFinite(Date.parse(created))) continue;
+    seen.add(event.id);
+    const repoUrl = `https://github.com/${name}`;
+    const kind = typeof event.type === 'string' && /^[A-Za-z]+Event$/.test(event.type) ? event.type.replace(/Event$/,'') : 'Activity';
+    const subject = record(payload?.pull_request) ?? record(payload?.issue) ?? record(payload?.release);
+    const rawTitle = subject?.title ?? subject?.name ?? payload?.ref ?? kind;
+    const title = typeof rawTitle === 'string' ? rawTitle.slice(0,180) : kind;
+    const detail = typeof payload?.action === 'string' ? payload.action.slice(0,80) : '';
+    events.push({id:event.id,kind,repo:name,title,detail,at:created,
+      url:safeGithubUrl(subject?.html_url,repoUrl)});
+  }
+  return events;
+}

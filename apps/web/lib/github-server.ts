@@ -34,6 +34,8 @@ export async function githubSnapshot(requestedYear?: string, memberId: number | 
   const calendars: GithubCalendar[] = [];
   const failed: string[] = [];
   const base = calendarBase();
+  // One deadline bounds dashboard rendering even when many linked accounts exist.
+  const deadline = AbortSignal.timeout(6500);
   let cursor = 0;
   const links = memberId === null ? insight.links : insight.links.filter(link => link.memberId === memberId);
   const workers = Array.from({length:Math.min(6, links.length)}, async () => {
@@ -41,7 +43,7 @@ export async function githubSnapshot(requestedYear?: string, memberId: number | 
       const link = links[cursor++];
       try {
         const response = await fetch(`${base}/v4/${encodeURIComponent(link.handle)}?y=${year}`, {
-          headers:{Accept:'application/json'}, signal:AbortSignal.timeout(6500),
+          headers:{Accept:'application/json'}, signal:deadline,
           ...(process.env.PHANTOMS_DISPOSABLE_E2E === '1' ? {cache:'no-store' as const} : {next:{revalidate:1800}}),
         });
         if (!response.ok || Number(response.headers.get('content-length') ?? 0) > 200_000) throw new Error('Calendar unavailable');

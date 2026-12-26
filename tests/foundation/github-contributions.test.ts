@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contributionStatistics, normalizeGithubHandle, parseGithubCalendar, parseInsight } from '../../apps/web/lib/github-contributions';
+import { contributionStatistics, normalizeGithubHandle, parseGithubCalendar, parseGithubEvents, parseInsight } from '../../apps/web/lib/github-contributions';
 
 const year = 2026;
 const today = '2026-03-05';
@@ -16,6 +16,15 @@ test('GitHub handles follow Vite validation and reject unsafe account values', (
   assert.equal(normalizeGithubHandle('@fixture-two'), 'fixture-two');
   for (const value of ['https://evil.example/fixture','github.com/x@y','a--b','/repo','settings','x'.repeat(40),42])
     assert.equal(normalizeGithubHandle(value), null);
+});
+
+test('public event details reject forged actor and unsafe links', () => {
+  const valid = {id:'1',type:'PullRequestEvent',created_at:'2026-03-03T12:00:00Z',actor:{login:'fixture-one'},
+    repo:{name:'fixture-one/repo'},payload:{pull_request:{title:'Review',html_url:'https://github.com/fixture-one/repo/pull/1'}}};
+  assert.equal(parseGithubEvents('fixture-one',[valid])?.[0].url,'https://github.com/fixture-one/repo/pull/1');
+  assert.equal(parseGithubEvents('fixture-one',[{...valid,actor:{login:'attacker'}}])?.length,0);
+  assert.equal(parseGithubEvents('fixture-one',[{...valid,payload:{pull_request:{title:'Review',html_url:'https://evil.example/pull/1'}}}])?.[0].url,
+    'https://github.com/fixture-one/repo');
 });
 
 test('contribution RPC projection and public calendar are strictly validated', () => {

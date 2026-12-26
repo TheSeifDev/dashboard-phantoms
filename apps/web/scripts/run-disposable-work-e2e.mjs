@@ -85,6 +85,15 @@ const server = createServer(async (request,response) => {
     const contributions = scenario === 'empty' ? [] : dates.filter(date => Number(date.slice(0,4))===year).map((date,index) => ({date,count:3-index}));
     response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({contributions})); return;
   }
+  if (request.method === 'GET' && url.pathname === '/users/fixture-owner/events/public') {
+    if (scenario === 'error') {response.writeHead(503).end(); return;}
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part => [part.type,part.value]));
+    const at = new Date(`${parts.year}-${parts.month}-${parts.day}T12:00:00Z`).toISOString();
+    const events = scenario === 'empty' ? [] : [{id:'synthetic-event-1',type:'PullRequestEvent',created_at:at,
+      actor:{login:'fixture-owner'},repo:{name:'fixture-owner/synthetic-repo'},
+      payload:{action:'opened',pull_request:{title:'Synthetic review',html_url:'https://github.com/fixture-owner/synthetic-repo/pull/1'}}}];
+    response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(events)); return;
+  }
   response.writeHead(404).end();
 });
 await new Promise((resolveListen,rejectListen) => {server.once('error',rejectListen);server.listen(4318,'127.0.0.1',resolveListen);});
@@ -92,7 +101,7 @@ const require = createRequire(import.meta.url);
 const childEnv = Object.fromEntries(['PATH','HOME','CI','TMPDIR','SYSTEMROOT'].filter(k => process.env[k]).map(k => [k,process.env[k]]));
 Object.assign(childEnv, { SUPABASE_URL: env.API_URL, SUPABASE_ANON_KEY: env.ANON_KEY, PHANTOMS_APP_ORIGIN: 'http://127.0.0.1:4317',
   PHANTOMS_E2E_FIXTURES: JSON.stringify(fixtures), NEXT_TELEMETRY_DISABLED: '1', PHANTOMS_DISPOSABLE_E2E:'1',
-  PHANTOMS_GITHUB_CONTRIB_BASE:'http://127.0.0.1:4318' });
+  PHANTOMS_GITHUB_CONTRIB_BASE:'http://127.0.0.1:4318', PHANTOMS_GITHUB_EVENTS_BASE:'http://127.0.0.1:4318' });
 const result = await new Promise(resolveChild => {
   const child = spawn(process.execPath, [require.resolve('@playwright/test/cli'), 'test'], {
     cwd: resolve(root,'apps/web'), env: childEnv, stdio:'inherit',

@@ -79,7 +79,20 @@ test('hive supports keyboard movement and a Cairo-local day disclosure', async (
   await page.keyboard.press('Enter');
   await expect(panel(page).locator('.gh-day')).toBeVisible();
   await panel(page).getByRole('button',{name:'Close contribution day'}).click();
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part => [part.type,part.value]));
+  await panel(page).locator(`.gh-cell[data-contribution-date="${parts.year}-${parts.month}-${parts.day}"]`).click();
+  await expect(panel(page).getByRole('link',{name:'Synthetic review'})).toHaveAttribute('href',
+    'https://github.com/fixture-owner/synthetic-repo/pull/1');
+  await panel(page).getByRole('button',{name:'Close contribution day'}).click();
   await expect(panel(page).locator('.gh-day')).toHaveCount(0);
+});
+
+test('GitHub day endpoint rejects malformed and unlinked requests', async ({page}) => {
+  await signIn(page);
+  expect((await page.request.get('/api/product/github-day?date=not-a-date')).status()).toBe(400);
+  const date = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const parts = Object.fromEntries(date.map(part => [part.type,part.value]));
+  expect((await page.request.get(`/api/product/github-day?date=${parts.year}-${parts.month}-${parts.day}&member=99999999`)).status()).toBe(404);
 });
 
 test('team workspace does not display the global GitHub roster', async ({page}) => {
@@ -99,6 +112,10 @@ test('desktop and mobile GitHub panels preserve the approved hierarchy without p
   mkdirSync(directory,{recursive:true});
   await page.screenshot({path:resolve(directory,'main-dashboard-1440.png'),fullPage:true});
   await panel(page).screenshot({path:resolve(directory,'github-experience-1440.png')});
+  await page.setViewportSize({width:768,height:1024});
+  await page.reload();
+  await expect(panel(page).getByTestId('github-total')).toHaveText('6');
+  await expect.poll(async () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.setViewportSize({width:390,height:844});
   await page.reload();
   await expect(panel(page).getByTestId('github-total')).toHaveText('6');
