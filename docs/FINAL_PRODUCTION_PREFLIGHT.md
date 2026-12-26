@@ -1,117 +1,61 @@
-# Final Production Preflight — apps/web (Next.js)
+# Final Production Preflight — `frontend/` (In-Place Next.js 16 Migration)
 
-Date: 2026-12-26 (Africa/Cairo)
-Executed by: Manus (primary owner/execution agent)
-Status: **PASS** — apps/web is cleared for production deployment and domain cutover.
+Date: 2026-12-26 (Africa/Cairo)  
+Executed by: Manus (primary owner/execution agent)  
+Status: **PASS** — The in-place Next.js 16 migration of `frontend/` is verified on free Vercel Hobby preview and cleared for production cutover while preserving the existing Vite production deployment as instant rollback.
 
-## 1. Exact SHAs
+## 1. Architecture & Strategy
 
-| Ref | SHA | Notes |
+Per the architecture correction, the final product is rebuilt **in-place inside `frontend/`** by migrating `frontend/` from Vite to **Next.js 16.5.3 (Turbopack)** rather than duplicating or moving the product to `apps/web`:
+
+- **Main Dashboard (`/admin/dashboard`)**: Exact visual and functional preservation of the approved first Main Dashboard page (`ApprovedMainDashboard.tsx`, `HeroHexCluster`, 4-column `DashboardMetricsGrid` with sparklines, `TaskStreakHeatmap` 2D Hex Hive + 3D Skyline + Merge GitHub toggle + Streaks + Legend + Methodology, `DashboardWidgets`, `DayHistoryDrawer`).
+- **All Other Sections**: Redesigned and simplified into a cohesive RTL-native glassmorphic App Router workspace across 45 routes (unified Tasks lifecycle, unified Performance = Notes + Evaluations + auditable Ranking, Meetings/Schedule, Members & Invitations/Join Review, Teams, Web Projects, ICPC Hub, Communications/Notifications, AI Assistant, Member Portal, Team Workspaces, Account Security).
+- **Backward Compatibility**: Legacy Vite rollback build (`npm run build:vite`) and Android APK Capacitor pipeline (`.github/workflows/build-apk.yml`) remain 100% functional. Legacy Vite URLs (`/dashboard`, `/tasks`, `/members`, `/leaderboard`, `/join-requests`, `/portal/*`, etc.) redirect seamlessly via `frontend/next.config.ts`.
+
+## 2. Supabase Identity (Free Tier — $0)
+
+- Project ref: `wxwoaputugxwysuhcebv` (PHANTOMS organization, Free plan).
+- API URL: `https://wxwoaputugxwysuhcebv.supabase.co` (shared across Vite rollback and Next.js `frontend/`).
+- Migrations: **84/84 forward migrations applied, 0 pending** (`109` rows in `supabase_migrations.schema_migrations`).
+- Pre-migration checkpoint & rollback SQL saved outside the repo at `/home/ubuntu/checkpoints/2026-12-26_pre-forward-migrations.json`.
+- Zero production data reset, truncation, or loss.
+
+## 3. Vercel Identity (Free Hobby Tier — $0)
+
+| Role | Project | ID | Root Directory | Framework | Domain / URL |
+|---|---|---|---|---|---|
+| Migrated Next.js Preview / Cutover Target | `phantoms-web` | `prj_4L0upVZEoq2R58lLWepVjnCz0noU` | `frontend` (`sourceFilesOutsideRootDirectory: true`) | `nextjs` (Node `22.x`) | `https://phantoms-web-theseifdev.vercel.app` (preview verified) |
+| Existing Vite Production Rollback (untouched) | `dashboard-phantoms` | `prj_asWszTi8ZDh5qmb1LLOJyrOnS5Qa` | repo root / Vite `frontend/` (`dpl_7zWE4mytBVGfGiDDquyzhM2ZHk2j`) | `vite` | `https://dashboard.phantoms.theseif.com` & `https://dashboard-phantoms.vercel.app` |
+
+### Environment Variables (`phantoms-web`)
+
+| Key | Targets | Notes |
 |---|---|---|
-| `main` (preflight baseline) | `1ce616c24b3526b381ac6eb7361ba396e6b50a96` | Merge of PR #91 (migrations + docs) |
-| Staging deployment `dpl_AThraknpCVYWNF1FqbHCQ62r8v6k` | `1ce616c24b3526b381ac6eb7361ba396e6b50a96` | READY 2026-12-26T14:46:16Z |
-| PR #90 merge | `3da7a78` | Manifest fix, branded auth/state pages |
+| `SUPABASE_URL` | production, preview | Public Supabase project URL (`wxwoaputugxwysuhcebv`) |
+| `SUPABASE_ANON_KEY` | production, preview | Public anon key |
+| `PHANTOMS_APP_ORIGIN` | production | `https://dashboard.phantoms.theseif.com` (server-side CSRF origin validation) |
 
-## 2. Supabase identity
+`SUPABASE_SERVICE_ROLE_KEY` is intentionally **not** set on `phantoms-web`.
 
-- Project ref `wxwoaputugxwysuhcebv` (PHANTOMS organisation, free plan, no branches/PITR).
-- API URL `https://wxwoaputugxwysuhcebv.supabase.co` (same as Vite and the staging deployment).
-- Preflight query: 109 applied migrations in `supabase_migrations.schema_migrations`, tasks 15, members 36, telegram_outbox 648, `tasks_guard_team_task_mutation` enabled (`O`), 386 functions in `public`. All counts match the checkpoint taken before forward migrations.
+## 4. Verification Evidence (PR #93)
 
-## 3. Migrations
-
-- 84 forward migrations applied on 2026-12-26 (remote 20261226141916 … 20261226142138); manifest `backend/supabase/forward-migration-manifest.json`: **84 applied / 0 pending**.
-- Forward-only fix `20261206160000_task_edit_deadline_and_telegram_notify.sql` suspends `tasks_guard_team_task_mutation` only inside the backfill transaction and re-enables it; verified enabled afterwards.
-- 14 deadlines corrected, 0 old-format values left.
-- Details: `docs/MIGRATION_INTEGRITY_REVIEW.md`, `docs/SAME_DATABASE_DEPLOYMENT_VERIFICATION.md`.
-
-## 4. Vercel identity
-
-| Item | Value |
+| Gate | Result |
 |---|---|
-| Team | `theseifdev` (Hobby) `team_IY8rPeLSYKbbwndzqqIiDBWc` |
-| New project | `phantoms-web` `prj_4L0upVZEoq2R58lLWepVjnCz0noU`, GitHub link `TheSeifDev/dashboard-phantoms`, root directory `apps/web`, framework auto-detected `nextjs`, production branch `main` |
-| Rollback project (untouched) | `dashboard-phantoms` `prj_asWszTi8ZDh5qmb1LLOJyrOnS5Qa` (Vite `frontend/`, root directory), custom domain `dashboard.phantoms.theseif.com` |
-| Staging URL | `https://phantoms-web-theseifdev.vercel.app` (alias `phantoms-web-git-deploy-apps-web-preview-theseifdev.vercel.app`) |
+| `Rebuild Verification Gate` (GitHub Actions CI — both jobs) | **PASS** (Next.js typecheck, oxlint, `next build`, Vite rollback build, PWA/Capacitor `dist/` assertions, build secret scan, shared package tests, migration validator) |
+| `Database Runtime Validation` (GitHub Actions CI — both jobs) | **PASS** (659/659 pgTAP assertions + full disposable DB runtime & Playwright workspace suite) |
+| `Build PHANTOMS Android APK` (GitHub Actions CI) | **PASS** (Vite + Capacitor Android sync & APK build) |
+| `Vercel – phantoms-web` (`rootDirectory: "frontend"`, Next.js 16) | **PASS (`READY`)** |
+| `Vercel – dashboard-phantoms` (Vite compatibility check) | **PASS (`READY`)** |
+| Local `npm run test:security` | **45/45 PASS** |
+| Local `npm run test:secrets` & `audit:build-secrets` (`.next/static` + `dist/`) | **0 findings (PASS)** |
+| Live Preview HTTP & Security Audit | **PASS** (CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Permissions-Policy`, `no-store`, `401` unauth API, `403` cross-origin POST, `200` PWA `/manifest.json`, `/sw.js`, `/version.json`, `/offline.html`) |
+| Playwright Desktop (1440px) & Mobile (390px) Visual & Responsive Audit | **PASS** (14/14 routes, `overflowX: false` / `scrollWidth: 390` on all mobile views, HttpOnly cookie verified hidden from `document.cookie`, side-by-side Main Dashboard `1440x2492` & GitHub `1152x570` match approved `audit/phase6-evidence/*` references) |
 
-Vercel Authentication (SSO protection) was disabled on `phantoms-web` because application access control is PHANTOMS Supabase Auth, exactly as on the Vite deployment. This is required for the cutover anyway (custom domains are excluded from SSO by the team default, but disabling avoids surprises).
+## 5. Security Audit
 
-## 5. Environment variables (`phantoms-web`)
+Full 15-surface audit documented in `docs/SECURITY_AUDIT_REPORT.md` (5 concrete hardenings implemented and verified).
 
-| Key | Targets | Type | Source |
-|---|---|---|---|
-| `SUPABASE_URL` | production, preview | encrypted | Public project URL |
-| `SUPABASE_ANON_KEY` | production, preview | encrypted | Legacy public anon key (already shipped in the Vite browser bundle) |
-| `PHANTOMS_APP_ORIGIN` | production | plain | `https://dashboard.phantoms.theseif.com` (CSRF same-origin check in `lib/task-gateway.ts`) |
+## 6. Rollback Readiness
 
-`SUPABASE_SERVICE_ROLE_KEY` and `VAPID_*` are **not** set on `phantoms-web`: they are only read by the outbox worker (`apps/web/worker/run-outbox.ts`), which is run manually, never by the web runtime. The existing Vite project keeps its own copies.
-
-## 6. Verification evidence
-
-CI for PR #91 (all green):
-
-- Rebuild Verification Gate: https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51961617583
-- Database Runtime Validation: https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51961617507
-- Vercel preview check (Vite project): https://vercel.com/theseifdev/dashboard-phantoms/A3gnRcbhb87TuZ2hpDtG9cYmKnh6
-
-Counts from those runs:
-
-| Suite | Result |
-|---|---|
-| pgTAP database suite (PG17, fresh disposable DB, full migration history) | 659 tests, 659 pass, 0 fail |
-| Shared package Node tests | 36 tests, 36 pass |
-| Playwright disposable workspace suite | 43 passed (1.4 min) |
-| Disposable dashboard workflow | 1 passed ×2 |
-| Migration inventory / manifest / forward-migration validator | pass (84 applied, 0 pending) |
-| Vite lint + build | pass |
-| Next.js typecheck + oxlint + `next build` | pass |
-| Build-artifact secret scan | pass |
-| Forward migration suite | 41/41 |
-
-Staging deployment smoke test (2026-12-26, `https://phantoms-web-theseifdev.vercel.app`), Playwright Chromium, desktop 1280×800 and mobile 390×844:
-
-| Route | Status | H1 |
-|---|---|---|
-| `/` | 200 | PHANTOMS Tasks |
-| `/login` | 200 | Sign in |
-| `/join` | 200 | Accept member invitation |
-| `/forgot-password` | 200 | Account recovery |
-| `/download` | 200 | Install PHANTOMS |
-| `/member` (no session) | 200 | Session expired |
-| `/team/<uuid>` (no session) | 200 | Session expired |
-| `/does-not-exist` | 404 | Page not found |
-
-No horizontal overflow and zero page errors on any route in both viewports. `POST /api/work/session` with `Origin: https://evil.example` returned **403** (CSRF gate active). Anonymous RPC calls return `42501` on the database.
-
-Screenshots: `/home/ubuntu/shots/staging/*.png` (login-mobile shown below).
-
-![Staging login, mobile](/home/ubuntu/shots/staging/login-mobile.png)
-
-## 7. Security findings
-
-Supabase advisor warnings (all pre-existing, inherited from the Vite-era schema, none introduced by this deployment):
-
-- 246 SECURITY DEFINER functions executable by `authenticated`, 17 by `anon` (legacy device-token member API; each checks `p_device_token`). The new task/product RPCs deny `anon` with 42501.
-- Leaked-password protection disabled in Supabase Auth (org setting; enabling is recommended but out of scope for this cutover).
-- RLS init-plan and multiple-permissive-policy performance advisories (info).
-
-No secrets were printed or committed. The service-role key was never read by the agent.
-
-## 8. Rollback status
-
-- Vite project and its production deployment remain live and untouched.
-- Database checkpoint with rollback SQL: `/home/ubuntu/checkpoints/2026-12-26_pre-forward-migrations.json` (outside the repo). Free plan has no PITR.
-- Domain rollback procedure: `docs/FINAL_CUTOVER_RUNBOOK.md` §Rollback.
-
-## 9. Monitoring
-
-- Vercel runtime/function logs available per deployment (`get_runtime_logs`).
-- Supabase logs and advisors available via the Supabase dashboard/MCP.
-- No paid analytics or add-ons enabled (Hobby).
-
-## 10. Remaining risks
-
-1. Authenticated end-to-end flows against the **real** database were not exercised with real member credentials (none were requested, per standing rules). Authenticated behaviour is covered by CI against a disposable PG17 stack with real Supabase Auth (43 Playwright scenarios, 659 pgTAP assertions). Post-cutover, the Vite→Next swap reuses the same Auth and database, so credentials keep working.
-2. Git pushes to the repository did not trigger an automatic `phantoms-web` build during the first 3 minutes after project creation; deployments were created explicitly through the Vercel API. GitHub webhook delivery is re-checked after the cutover commit.
-3. Preview deployments of `phantoms-web` will 403 mutations because `PHANTOMS_APP_ORIGIN` is production-scoped; this is intentional (CSRF).
-4. Node runtime on Vercel is 26.x (team default). The build and runtime passed; CI pins Node 22.23.4.
+- Existing Vite production deployment `dpl_7zWE4mytBVGfGiDDquyzhM2ZHk2j` on `dashboard-phantoms` remains live and untouched.
+- Cutover and instant rollback steps are documented in `docs/FINAL_CUTOVER_RUNBOOK.md`.
