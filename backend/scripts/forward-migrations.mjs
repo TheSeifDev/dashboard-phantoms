@@ -49,7 +49,9 @@ export function validateForwardMigrations({ rootDir, lastInitializationVersion, 
     if (pendingState) pendingSeen = true;
     if (appliedState) {
       if (pendingSeen) errors.push(`${label}: an applied migration cannot follow an unapplied forward migration.`);
-      if (typeof version === 'string' && remote < version) errors.push(`${label}: remote_applied_timestamp cannot precede the source migration version.`);
+      // remote_applied_timestamp is the platform's UTC apply time. Source versions may be
+      // forward-dated (authored for a planned later time), so an earlier remote timestamp is
+      // valid; source order and strictly increasing remote timestamps still pin the order.
       if (previousRemoteTimestamp !== null && remote <= previousRemoteTimestamp) {
         errors.push(`${label}: remote_applied_timestamp values must be strictly increasing.`);
       }

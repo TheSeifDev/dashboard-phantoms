@@ -286,11 +286,12 @@ test('path traversal, mismatched names and invalid timestamps are rejected', () 
   });
 });
 
-test('an applied registration with a remote timestamp before its source version is rejected', () => {
+test('an applied forward-dated registration applied earlier in UTC time is accepted', () => {
   withFixture((f) => {
     f.entry.production_status = 'applied';
     f.entry.remote_applied_timestamp = '20261116090000';
-    invalid(f, /remote_applied_timestamp cannot precede the source migration version/);
+    const result = validateMigrationManifest({ rootDir: f.dir });
+    assert.equal(result.valid, true, result.errors.join('\n'));
   });
 });
 
@@ -316,14 +317,13 @@ test('inconsistent forward status and timestamp pairs are rejected fail-closed',
   for (const [status, remote] of [
     ['pending', null],
     ['applied', null],
-    ['applied', '20261116090000'],
     ['applied', 'not-a-timestamp'],
     ['not_applied', '20261116110000'],
   ]) {
     withFixture((f) => {
       f.entry.production_status = status;
       f.entry.remote_applied_timestamp = remote;
-      invalid(f, /production_status\/remote_applied_timestamp|remote_applied_timestamp cannot precede/);
+      invalid(f, /production_status\/remote_applied_timestamp/);
     });
   }
 });
