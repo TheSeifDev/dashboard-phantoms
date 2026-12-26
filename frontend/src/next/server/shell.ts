@@ -1,5 +1,6 @@
 import 'server-only';
-import { GatewayError, rpc, sessionToken } from './gateway';
+import { cache } from 'react';
+import { GatewayError, getMemberPasswordAccess, rawSessionToken, rpc } from './gateway';
 import { shellWorkspaces, workspaceLandingHref, type ShellWorkspace } from './navigation';
 
 export type ShellData = {
@@ -10,17 +11,18 @@ export type ShellData = {
   defaultHref: string;
 };
 
-export async function shellData(): Promise<ShellData | null> {
+export const shellData = cache(async (): Promise<ShellData | null> => {
   try {
-    const token = await sessionToken();
-    const member = (await rpc('get_member_password_access', {}, token)) as {
-      active?: boolean;
-      email?: string;
-      member_id?: number;
-    } | null;
-    const access = (await rpc('get_admin_access', {}, token)) as Parameters<
-      typeof shellWorkspaces
-    >[1];
+    const token = await rawSessionToken();
+    if (!token) return null;
+    const [member, access] = (await Promise.all([
+      getMemberPasswordAccess(token),
+      rpc('get_admin_access', {}, token),
+    ])) as [
+      { active?: boolean; email?: string; member_id?: number; must_change_password?: boolean } | null,
+      Parameters<typeof shellWorkspaces>[1],
+    ];
+    if (member?.must_change_password) return null;
     const workspaces = shellWorkspaces(member?.active === true, access ?? {});
     if (!workspaces.length) return null;
     const primary = workspaces[0];
@@ -37,4 +39,4 @@ export async function shellData(): Promise<ShellData | null> {
     }
     throw error;
   }
-}
+});
