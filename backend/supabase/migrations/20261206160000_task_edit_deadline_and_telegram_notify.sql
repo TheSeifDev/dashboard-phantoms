@@ -5,6 +5,10 @@ BEGIN;
 
 -- 1) Fix existing tasks created with `${YYYY-MM-DD}T23:59:59.999Z` (UTC),
 --    which rendered as the next calendar day in Africa/Cairo (+02:00/+03:00).
+--    tasks_guard_team_task_mutation() rejects every team-task UPDATE that has no
+--    authenticated actor, so the one-off backfill suspends it for the statement
+--    only. The ALTER TABLE statements are transactional: a failure restores it.
+ALTER TABLE public.tasks DISABLE TRIGGER tasks_guard_team_task_mutation;
 UPDATE public.tasks
 SET deadline_date = pg_catalog.to_char(
   ((pg_catalog.left(deadline_date, 10) || ' 23:59:00')::timestamp AT TIME ZONE 'Africa/Cairo') AT TIME ZONE 'UTC',
@@ -13,6 +17,7 @@ SET deadline_date = pg_catalog.to_char(
 WHERE has_deadline = true
   AND deadline_date IS NOT NULL
   AND deadline_date ~ '^\d{4}-\d{2}-\d{2}T23:59:59\.999Z$';
+ALTER TABLE public.tasks ENABLE TRIGGER tasks_guard_team_task_mutation;
 
 -- 2) Human-readable Arabic deadline formatter for Telegram (prevents BiDi scrambling
 --    of raw ISO timestamps and converts UTC timestamps to Africa/Cairo).
