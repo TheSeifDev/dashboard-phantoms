@@ -37,6 +37,25 @@ export const SAFE_MEMBER_COLUMNS = [
   'created_at',
 ].join(',');
 
+const DASHBOARD_TASK_COLUMNS = [
+  'id',
+  'title',
+  'description',
+  'deadline',
+  'status',
+  'assigned_to',
+  'tracking',
+  'created_at',
+].join(',');
+
+const DASHBOARD_NOTE_COLUMNS = [
+  'id',
+  'member_id',
+  'content',
+  'category',
+  'created_at',
+].join(',');
+
 export function getCairoHour(now: Date = new Date()): number {
   return Number(
     new Intl.DateTimeFormat('en-GB', {
@@ -66,8 +85,8 @@ export async function loadMainDashboardData(): Promise<MainDashboardServerData> 
 
   const [members, tasks, notes, rawContributions] = await Promise.all([
     restSelect<Member>('members', SAFE_MEMBER_COLUMNS, token, { order: 'id.asc', limit: '500' }),
-    restSelect<Task>('tasks', '*', token, { order: 'created_at.desc', limit: '1000' }),
-    restSelect<Note>('notes', '*', token, { order: 'created_at.desc', limit: '500' }).catch(
+    restSelect<Task>('tasks', DASHBOARD_TASK_COLUMNS, token, { order: 'created_at.desc', limit: '500' }),
+    restSelect<Note>('notes', DASHBOARD_NOTE_COLUMNS, token, { order: 'created_at.desc', limit: '250' }).catch(
       () => [] as Note[],
     ),
     rpc('get_task_contributions', { p_year: initialYear, p_member_id: null }, token).catch(

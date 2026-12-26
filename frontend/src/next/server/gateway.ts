@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import type { TaskDetailRecord } from '../../../../packages/api/src/task-commands.ts';
 import { asInstant } from '../../../../packages/domain/src/date-time.ts';
@@ -68,17 +69,24 @@ export async function rawSessionToken(): Promise<string | null> {
   return (await cookies()).get('phantoms_access')?.value ?? null;
 }
 
-export async function sessionToken(): Promise<string> {
-  const token = await rawSessionToken();
-  if (!token) throw new GatewayError(401, 'Sign in required.');
-  const access = (await rpc('get_member_password_access', {}, token)) as {
+export const getMemberPasswordAccess = cache(async (token: string) => {
+  return (await rpc('get_member_password_access', {}, token)) as {
+    active?: boolean;
+    email?: string;
+    member_id?: number;
     must_change_password?: boolean;
   } | null;
+});
+
+export const sessionToken = cache(async (): Promise<string> => {
+  const token = await rawSessionToken();
+  if (!token) throw new GatewayError(401, 'Sign in required.');
+  const access = await getMemberPasswordAccess(token);
   if (access?.must_change_password) {
     throw new GatewayError(403, 'Password update required before continuing.');
   }
   return token;
-}
+});
 
 export async function rpc(name: string, args: object, token: string): Promise<unknown> {
   const { base, key } = supabaseConfig();

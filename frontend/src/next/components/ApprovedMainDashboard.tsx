@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   ArrowUpLeft,
@@ -15,8 +16,12 @@ import { PhantomsSymbol } from '../../components/brand/PhantomsLogo';
 import { useReveal } from '../../components/motion/AnimatedNumber';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { DashboardMetricsGrid, type MetricSeries } from '../../features/dashboard/DashboardMetrics';
-import { DashboardWidgetsInner } from '../../features/dashboard/DashboardWidgets';
 import { DayHistoryDrawer } from '../../features/dashboard/DayHistoryDrawer';
+
+const DashboardWidgetsInner = dynamic(
+  () => import('../../features/dashboard/DashboardWidgets').then((mod) => mod.DashboardWidgetsInner),
+  { ssr: false },
+);
 import { readGithubSyncPreference, writeGithubSyncPreference } from '../../features/dashboard/github';
 import { GithubMark } from '../../features/dashboard/GithubMark';
 import { HeroHexCluster } from '../../features/dashboard/HeroHexCluster';

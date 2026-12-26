@@ -220,3 +220,4 @@ try {
   mockSupa.closeAllConnections?.();
   mockSupa.close();
 }
+process.exit(0);
