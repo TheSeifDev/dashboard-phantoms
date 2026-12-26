@@ -15,6 +15,8 @@ export default async function AdminMainDashboardPage() {
       tasks={data.tasks}
       notes={data.notes}
       initialYear={data.initialYear}
+      serverCairoDate={data.serverCairoDate}
+      serverCairoHour={data.serverCairoHour}
       initialContributions={data.initialContributions}
       permissions={{
         tasks: isOwner || workspace.permissions.includes('tasks'),

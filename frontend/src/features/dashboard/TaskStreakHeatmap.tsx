@@ -108,9 +108,13 @@ export function TaskStreakHeatmap({
   const scrollRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const totalRef = useRef<HTMLSpanElement>(null);
-  const [view, setView] = useState<HeatmapView>(readView);
+  const [view, setView] = useState<HeatmapView>('hex');
   const [focusedDate, setFocusedDate] = useState<string | null>(null);
   const [tip, setTip] = useState<TipState | null>(null);
+
+  useEffect(() => {
+    setView(readView());
+  }, []);
   const dataYear = contributions.year;
   const coverageSince = contributionCoverageDate(contributions.history_complete_since);
   const calendar = useMemo(

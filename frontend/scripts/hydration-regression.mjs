@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { chromium } from '@playwright/test';
+
+const RESTRICTED_MEMBER_COLUMNS = new Set(['*', 'session_token', 'push_subscription']);
+
+function createMockSupabase() {
+  return http.createServer((req, res) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    const auth = req.headers.authorization || '';
+    const authed = auth === 'Bearer test_valid_jwt';
+
+    if (url.pathname === '/auth/v1/user' && req.method === 'GET') {
+      res.writeHead(authed ? 200 : 401, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(authed ? { id: 'u-admin', email: 'admin@phantoms.test' } : { message: 'Unauthorized' }));
+    }
+
+    if (url.pathname === '/rest/v1/members') {
+      const select = (url.searchParams.get('select') || '').split(',').map((c) => c.trim());
+      if (select.some((col) => RESTRICTED_MEMBER_COLUMNS.has(col))) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ code: '42501', message: 'permission denied for table members' }));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify([
+          {
+            id: 1,
+            full_name: 'Seif Admin',
+            email: 'admin@phantoms.test',
+            phone: null,
+            residence: 'Cairo',
+            device: 'Laptop',
+            work_status: 'active',
+            work_conditions: null,
+            can_go_alexandria: true,
+            meeting_attendance: 10,
+            completion_rank: 1,
+            team_notes: null,
+            bonus_infinite: false,
+            custom_fields: { github: 'TheSeifDev' },
+            gender: 'male',
+            bio: null,
+            specialization: 'Frontend',
+            academic_number: null,
+            academic_group: null,
+            university_email: null,
+            linkedin_url: null,
+            portfolio_url: null,
+            created_at: '2026-01-10T10:00:00.000Z',
+          },
+        ]),
+      );
+    }
+
+    if (url.pathname === '/rest/v1/tasks') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify([
+          {
+            id: 101,
+            title: 'Ship Next.js hydration fix',
+            description: 'Verify zero React #418/#441 errors',
+            status: 'active',
+            deadline: '2026-12-30T12:00:00.000Z',
+            created_at: '2026-12-20T09:00:00.000Z',
+            tracking: { '1': { status: 'approved', updated_at: '2026-12-25T14:00:00.000Z' } },
+          },
+        ]),
+      );
+    }
+
+    if (url.pathname === '/rest/v1/rpc/get_member_password_access') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ active: true, must_change_password: false }));
+    }
+
+    if (url.pathname === '/rest/v1/rpc/get_admin_access') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          role: 'owner',
+          permissions: { owner: true, tasks: true, members: true, ranking: true, ai_assistant: true },
+          teams: [],
+        }),
+      );
+    }
+
+    if (url.pathname === '/rest/v1/rpc/get_task_contributions') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(
+        JSON.stringify({
+          timezone: 'Africa/Cairo',
+          tracking_started_at: '2026-01-01T00:00:00.000Z',
+          today: '2026-12-26',
+          year: 2026,
+          history_complete_since: '2026-01-01T00:00:00.000Z',
+          days: [{ date: '2026-12-25', count: 2 }],
+          total_approvals: 2,
+        }),
+      );
+    }
+
+    if (url.pathname.startsWith('/rest/v1/')) {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify([]));
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+}
+
+async function waitForServer(url) {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Timed out waiting for ${url}`);
+}
+
+const mode = process.argv.includes('--dev') ? 'dev' : 'start';
+const port = mode === 'dev' ? 3212 : 3211;
+const mockSupa = createMockSupabase();
+await new Promise((resolve) => mockSupa.listen(0, '127.0.0.1', resolve));
+const mockPort = mockSupa.address().port;
+
+const nextProc = spawn('npx', ['next', mode, '-H', '127.0.0.1', '-p', String(port)], {
+  cwd: new URL('..', import.meta.url).pathname,
+  env: {
+    ...process.env,
+    NODE_ENV: mode === 'dev' ? 'development' : 'production',
+    PHANTOMS_APP_ORIGIN: `http://127.0.0.1:${port}`,
+    SUPABASE_URL: `http://127.0.0.1:${mockPort}`,
+    SUPABASE_ANON_KEY: 'mock-anon-key',
+  },
+  stdio: 'pipe',
+});
+
+let browser;
+try {
+  await waitForServer(`http://127.0.0.1:${port}/api/version`);
+  const executablePath = fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined;
+  browser = await chromium.launch({ headless: true, executablePath });
+
+  const testCases = [
+    { name: 'desktop-dark-en', viewport: { width: 1440, height: 900 }, theme: 'dark', locale: 'en', view: '3d' },
+    { name: 'mobile-light-ar', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', view: 'hex' },
+  ];
+
+  const routes = ['/login', '/admin/dashboard', '/admin/tasks', '/admin/performance', '/member'];
+
+  for (const tc of testCases) {
+    const context = await browser.newContext({ viewport: tc.viewport });
+    await context.addCookies([
+      {
+        name: 'phantoms_access',
+        value: 'test_valid_jwt',
+        domain: '127.0.0.1',
+        path: '/',
+        httpOnly: true,
+        sameSite: 'Lax',
+      },
+    ]);
+    await context.addInitScript(
+      ({ theme, locale, view }) => {
+        localStorage.setItem('tms_theme', theme);
+        localStorage.setItem('phantoms_locale', locale);
+        localStorage.setItem('phantoms_contrib_view', view);
+      },
+      { theme: tc.theme, locale: tc.locale, view: tc.view },
+    );
+
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    for (const route of routes) {
+      errors.length = 0;
+      const res = await page.goto(`http://127.0.0.1:${port}${route}`, {
+        waitUntil: mode === 'dev' ? 'load' : 'networkidle',
+        timeout: 60_000,
+      });
+      if (mode === 'dev') await page.waitForTimeout(800);
+      assert.ok(res && res.status() < 400, `[${tc.name}] ${route} returned HTTP ${res?.status()}`);
+      const bodyText = await page.locator('body').innerText();
+      assert.equal(
+        bodyText.includes('Something went wrong'),
+        false,
+        `[${tc.name}] ${route} rendered error boundary`,
+      );
+      if (route === '/admin/dashboard') {
+        await page.locator('[data-testid="dashboard-ready"]').waitFor({ timeout: 10_000 });
+      }
+      const hydrationOrRscErrors = errors.filter((e) =>
+        /(#418|#441|hydration|server components|did not match|something went wrong)/i.test(e),
+      );
+      assert.deepEqual(
+        hydrationOrRscErrors,
+        [],
+        `[${tc.name}] ${route} had hydration/RSC errors: ${hydrationOrRscErrors.join(' | ')}`,
+      );
+      console.log(`PASS [${mode}] [${tc.name}] ${route} (HTTP ${res.status()}, 0 hydration/RSC errors)`);
+    }
+    await context.close();
+  }
+
+  console.log(`ALL HYDRATION & RSC REGRESSION CHECKS PASSED (${mode} mode)`);
+} finally {
+  if (browser) await browser.close();
+  nextProc.kill('SIGTERM');
+  mockSupa.closeAllConnections?.();
+  mockSupa.close();
+}
