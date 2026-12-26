@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import type { TaskDetailRecord } from '../../../../packages/api/src/task-commands.ts';
 import { asInstant } from '../../../../packages/domain/src/date-time.ts';
 import type { WorkspaceRef } from '../../../../packages/domain/src/workspaces.ts';
+import { checkSameOrigin } from './origin';
 
 export class GatewayError extends Error {
   constructor(
@@ -54,40 +55,12 @@ export function clientKey(request: Request, scope: string): string {
 }
 
 export function requireSameOrigin(request: Request) {
-  const origin = request.headers.get('origin');
-  if (!origin) throw new GatewayError(403, 'Missing request origin.');
-  const allowed = new Set<string>();
-  const configured = process.env.PHANTOMS_APP_ORIGIN;
-  if (configured) {
-    for (const entry of configured.split(',')) {
-      const trimmed = entry.trim();
-      if (trimmed) {
-        try {
-          allowed.add(new URL(trimmed).origin);
-        } catch {
-          // Ignore malformed entry
-        }
-      }
-    }
-  }
-  if (process.env.VERCEL_URL) {
-    allowed.add(`https://${process.env.VERCEL_URL.replace(/^https?:\/\//, '')}`);
-  }
-  if (process.env.VERCEL_BRANCH_URL) {
-    allowed.add(`https://${process.env.VERCEL_BRANCH_URL.replace(/^https?:\/\//, '')}`);
-  }
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    allowed.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.replace(/^https?:\/\//, '')}`);
-  }
-  if (allowed.size === 0 || process.env.NODE_ENV !== 'production') {
-    try {
-      allowed.add(new URL(request.url).origin);
-    } catch {
-      // Ignore
-    }
-  }
-  if (!allowed.has(origin)) {
-    throw new GatewayError(403, 'Cross-origin request rejected.');
+  const result = checkSameOrigin(request, process.env);
+  if (!result.ok) {
+    throw new GatewayError(
+      403,
+      result.reason === 'missing' ? 'Missing request origin.' : 'Cross-origin request rejected.',
+    );
   }
 }
 
