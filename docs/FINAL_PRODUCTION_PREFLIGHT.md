@@ -27,13 +27,20 @@ Per the architecture correction, the final product is rebuilt **in-place inside 
 | Migrated Next.js Preview / Cutover Target | `phantoms-web` | `prj_4L0upVZEoq2R58lLWepVjnCz0noU` | `frontend` (`sourceFilesOutsideRootDirectory: true`) | `nextjs` (Node `22.x`) | `https://phantoms-web-theseifdev.vercel.app` (preview verified) |
 | Existing Vite Production Rollback (untouched) | `dashboard-phantoms` | `prj_asWszTi8ZDh5qmb1LLOJyrOnS5Qa` | repo root / Vite `frontend/` (`dpl_7zWE4mytBVGfGiDDquyzhM2ZHk2j`) | `vite` | `https://dashboard.phantoms.theseif.com` & `https://dashboard-phantoms.vercel.app` |
 
+### `phantoms-web-red.vercel.app` Status
+
+- **Vercel Project**: `phantoms-web` (`prj_4L0upVZEoq2R58lLWepVjnCz0noU`) — same project as `https://phantoms-web-theseifdev.vercel.app`.
+- **Branch & Commit**: Tracks `main` production deployment (verified at `916fb02` via `/api/version`, `env: "production"`).
+- **Classification**: Auto-assigned Vercel production alias (not an old preview; it is an active production alias assigned automatically by Vercel when `phantoms-web.vercel.app` was already taken globally).
+- **Policy**: Intentionally **not** included in `PHANTOMS_APP_ORIGIN` and rejected by `requireSameOrigin` in production so only the canonical approved origins (`https://phantoms-web-theseifdev.vercel.app` and `https://dashboard.phantoms.theseif.com`) are accepted. Retained untouched until explicitly confirmed for removal.
+
 ### Environment Variables (`phantoms-web`)
 
 | Key | Targets | Notes |
 |---|---|---|
 | `SUPABASE_URL` | production, preview | Public Supabase project URL (`wxwoaputugxwysuhcebv`) |
 | `SUPABASE_ANON_KEY` | production, preview | Public anon key |
-| `PHANTOMS_APP_ORIGIN` | production | `https://dashboard.phantoms.theseif.com` (server-side CSRF origin validation) |
+| `PHANTOMS_APP_ORIGIN` | production, preview | `https://phantoms-web-theseifdev.vercel.app,https://dashboard.phantoms.theseif.com` (strict exact-origin CSRF allowlist; Preview additionally permits only its own exact `VERCEL_URL` and `VERCEL_BRANCH_URL`) |
 
 `SUPABASE_SERVICE_ROLE_KEY` is intentionally **not** set on `phantoms-web`.
 
