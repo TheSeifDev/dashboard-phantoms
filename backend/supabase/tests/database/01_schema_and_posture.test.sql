@@ -42,7 +42,7 @@ SELECT tables_are('public', ARRAY[
   'team_member_metrics', 'team_member_custom_field_values', 'announcement_recipients', 'team_profiles',
   'team_performance_goals',
   'work_tasks', 'work_assignments', 'work_submissions', 'work_reviews', 'work_domain_events',
-  'work_performance_events', 'work_notification_outbox', 'work_command_receipts', 'work_in_app_notifications',
+  'work_performance_events', 'work_notification_outbox', 'work_command_receipts', 'work_in_app_notifications', 'work_task_edits',
   'web_idea_contributors', 'web_idea_reviews', 'web_ideas', 'web_program_admin_audit',
   'web_project_activity_logs', 'web_project_agreement_acceptances', 'web_project_agreements',
   'web_project_consents', 'web_project_deliverables', 'web_project_integrations',

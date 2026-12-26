@@ -768,5 +768,75 @@
     "remote_applied_timestamp": null,
     "original_source_version": "20261225120000",
     "original_source_filename": "backend/supabase/migrations/20261225120000_work_task_slice.sql"
+  },
+  {
+    "version": "20261226120000",
+    "name": "product_member_snapshot",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226120000_product_member_snapshot.sql",
+    "sha256": "2609f8f616db5083db9548907198adc3913dea26e0eca2304442520f0c28da67",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226120000",
+    "original_source_filename": "backend/supabase/migrations/20261226120000_product_member_snapshot.sql"
+  },
+  {
+    "version": "20261226130000",
+    "name": "product_task_targets",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226130000_product_task_targets.sql",
+    "sha256": "26c16ee1a93b865d1f5cf72776d2892a7b8126fa044cb8086c1b06a4e1e5f77a",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226130000",
+    "original_source_filename": "backend/supabase/migrations/20261226130000_product_task_targets.sql"
+  },
+  {
+    "version": "20261226140000",
+    "name": "product_inbox",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226140000_product_inbox.sql",
+    "sha256": "c41a6e66852b3e43420878742f13969c1757254f0f80c20785a3151a84ec7bbd",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226140000",
+    "original_source_filename": "backend/supabase/migrations/20261226140000_product_inbox.sql"
+  },
+  {
+    "version": "20261226150000",
+    "name": "product_publish_announcement",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226150000_product_publish_announcement.sql",
+    "sha256": "8d478cf653de931deddecda47ca9e09d73b170da37dfab8355b676140e324e3e",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226150000",
+    "original_source_filename": "backend/supabase/migrations/20261226150000_product_publish_announcement.sql"
+  },
+  {
+    "version": "20261226160000",
+    "name": "product_performance_evaluation",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226160000_product_performance_evaluation.sql",
+    "sha256": "32b4bd3bc9239c4f60248ede7f7f1dae071a4d6754049370f45689d0055ea147",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226160000",
+    "original_source_filename": "backend/supabase/migrations/20261226160000_product_performance_evaluation.sql"
+  },
+  {
+    "version": "20261226170000",
+    "name": "product_targeted_announcement",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226170000_product_targeted_announcement.sql",
+    "sha256": "e4aaaa2a22ccf236c924a2143aa33d8de82f9c6ba4da60b38fb5c4f82a3db41a",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226170000",
+    "original_source_filename": "backend/supabase/migrations/20261226170000_product_targeted_announcement.sql"
+  },
+  {
+    "version": "20261226180000",
+    "name": "work_task_edit",
+    "canonical_repository_filename": "backend/supabase/migrations/20261226180000_work_task_edit.sql",
+    "sha256": "9248bcab618ea7b82d77fb8cb4bd404f84ae375c4dbb52c58ad0cc23d2cd6c4c",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261226180000",
+    "original_source_filename": "backend/supabase/migrations/20261226180000_work_task_edit.sql"
   }
 ]

@@ -1,5 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -35,7 +36,7 @@ try {
     fixtures.teams[slug] = rows[0].id;
   }
   const permissions = Object.fromEntries(['dashboard','members','tasks','ranking','notes','announcements','whatsapp','ai_assistant'].map(k => [k, true]));
-  for (const role of ['owner','admin','head','monitor','member','other']) {
+  for (const role of ['owner','admin','head','monitor','member','other','temporary']) {
     const email = `${role}-${randomUUID()}@phantoms-test.example`;
     const password = randomBytes(32).toString('base64url');
     const response = await fetch(`${env.API_URL}/auth/v1/admin/users`, { method: 'POST',
@@ -45,6 +46,7 @@ try {
     const user = await response.json();
     const { rows: [member] } = await db.query('insert into public.members(email,full_name,completion_rank) values($1,$2,0) returning id', [email, `Fixture ${role}`]);
     await db.query('insert into public.member_auth_bindings(member_id,auth_user_id,normalized_email,password_ready) values($1,$2,$3,true)', [member.id,user.id,email]);
+    if (role === 'temporary') await db.query('update public.member_auth_bindings set must_change_password=true where member_id=$1',[member.id]);
     const team = role === 'other' ? fixtures.teams.hardware : fixtures.teams.software;
     await db.query("insert into public.team_memberships(team_id,member_id,status) values($1,$2,'active')", [team,member.id]);
     if (['owner','admin'].includes(role)) await db.query('insert into public.admin_accounts(user_id,role,permissions) values($1,$2,$3)', [user.id,role,{ ...permissions, web_projects: false }]);
@@ -58,12 +60,55 @@ try {
     await db.query("select public.work_emit($1,$2,$3,0,'task_assigned')", [task.id,assignment.id,fixtures.users.member.memberId]);
     fixtures.assignments[name] = assignment.id;
   }
-} finally { await db.end(); }
+  await db.query("update public.members set custom_fields=coalesce(custom_fields,'{}'::jsonb)||jsonb_build_object('github','fixture-owner') where id=$1", [fixtures.users.owner.memberId]);
+} catch (error) { await db.end(); throw error; }
+let scenario = 'normal';
+const server = createServer(async (request,response) => {
+  if (request.socket.remoteAddress !== '127.0.0.1' && request.socket.remoteAddress !== '::ffff:127.0.0.1') { response.writeHead(403).end(); return; }
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1:4318');
+  if (request.method === 'POST' && url.pathname === '/scenario') {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    if (Buffer.concat(chunks).length > 1000) { response.writeHead(413).end(); return; }
+    const next = JSON.parse(Buffer.concat(chunks).toString()).scenario;
+    if (!['normal','empty','error','disconnected'].includes(next)) { response.writeHead(400).end(); return; }
+    scenario = next;
+    await db.query("update public.members set custom_fields=coalesce(custom_fields,'{}'::jsonb)-'github'||case when $1='disconnected' then '{}'::jsonb else jsonb_build_object('github','fixture-owner') end where id=$2", [scenario,fixtures.users.owner.memberId]);
+    response.writeHead(204).end(); return;
+  }
+  if (request.method === 'GET' && /^\/v4\/fixture-owner$/.test(url.pathname)) {
+    if (scenario === 'error') { response.writeHead(503).end(); return; }
+    const year = Number(url.searchParams.get('y'));
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part => [part.type,part.value]));
+    const day = `${parts.year}-${parts.month}-${parts.day}`;
+    const dates = [0,1,2].map(offset => { const date = new Date(`${day}T12:00:00Z`); date.setUTCDate(date.getUTCDate()-offset); return date.toISOString().slice(0,10); });
+    const contributions = scenario === 'empty' ? [] : dates.filter(date => Number(date.slice(0,4))===year).map((date,index) => ({date,count:3-index}));
+    response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({contributions})); return;
+  }
+  if (request.method === 'GET' && url.pathname === '/users/fixture-owner/events/public') {
+    if (scenario === 'error') {response.writeHead(503).end(); return;}
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part => [part.type,part.value]));
+    const at = new Date(`${parts.year}-${parts.month}-${parts.day}T12:00:00Z`).toISOString();
+    const events = scenario === 'empty' ? [] : [{id:'synthetic-event-1',type:'PullRequestEvent',created_at:at,
+      actor:{login:'fixture-owner'},repo:{name:'fixture-owner/synthetic-repo'},
+      payload:{action:'opened',pull_request:{title:'Synthetic review',html_url:'https://github.com/fixture-owner/synthetic-repo/pull/1'}}}];
+    response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(events)); return;
+  }
+  response.writeHead(404).end();
+});
+await new Promise((resolveListen,rejectListen) => {server.once('error',rejectListen);server.listen(4318,'127.0.0.1',resolveListen);});
 const require = createRequire(import.meta.url);
 const childEnv = Object.fromEntries(['PATH','HOME','CI','TMPDIR','SYSTEMROOT'].filter(k => process.env[k]).map(k => [k,process.env[k]]));
 Object.assign(childEnv, { SUPABASE_URL: env.API_URL, SUPABASE_ANON_KEY: env.ANON_KEY, PHANTOMS_APP_ORIGIN: 'http://127.0.0.1:4317',
-  PHANTOMS_E2E_FIXTURES: JSON.stringify(fixtures), NEXT_TELEMETRY_DISABLED: '1' });
-const result = spawnSync(process.execPath, [require.resolve('@playwright/test/cli'), 'test'], {
-  cwd: resolve(root,'apps/web'), env: childEnv, stdio: 'inherit',
+  PHANTOMS_E2E_FIXTURES: JSON.stringify(fixtures), NEXT_TELEMETRY_DISABLED: '1', PHANTOMS_DISPOSABLE_E2E:'1',
+  PHANTOMS_GITHUB_CONTRIB_BASE:'http://127.0.0.1:4318', PHANTOMS_GITHUB_EVENTS_BASE:'http://127.0.0.1:4318' });
+const result = await new Promise(resolveChild => {
+  const child = spawn(process.execPath, [require.resolve('@playwright/test/cli'), 'test'], {
+    cwd: resolve(root,'apps/web'), env: childEnv, stdio:'inherit',
+  });
+  child.once('error', () => resolveChild(1));
+  child.once('exit', code => resolveChild(code ?? 1));
 });
-process.exitCode = result.status ?? 1;
+server.close();
+await db.end();
+process.exitCode = result;

@@ -16,6 +16,8 @@ export function workspaceFromPath(kind: string, teamId?: string): WorkspaceRef {
 export async function sessionToken(): Promise<string> {
   const token = (await cookies()).get('phantoms_access')?.value;
   if (!token) throw new GatewayError(401);
+  const access = await rpc('get_member_password_access', {}, token) as {must_change_password?:boolean} | null;
+  if (access?.must_change_password) throw new GatewayError(403);
   return token;
 }
 export async function rpc(name: string, args: object, token: string): Promise<unknown> {
@@ -37,16 +39,17 @@ export async function rpc(name: string, args: object, token: string): Promise<un
   return response.json();
 }
 interface DetailRow {
-  task: { id: string; team_id: string | null; title: string; description: string; deadline: string | null; points: number };
+  task: { id: string; team_id: string | null; title: string; description: string; deadline: string | null; points: number; edit_version: number };
   assignment: { id: string; task_id: string; member_id: number; state: TaskDetailRecord['assignment']['state']; version: number };
   submissions: Array<{ id: string; assignment_id: string; submitted_at: string; note: string; url: string | null }>;
   reviews: Array<{ id: string; submission_id: string; reviewer_id: string; decision: TaskDetailRecord['reviews'][number]['decision']; feedback: string; reviewed_at: string }>;
   events: Array<{ id: string; type: TaskDetailRecord['events'][number]['type']; task_id: string; assignment_id: string; member_id: number; occurred_at: string }>;
 }
-export async function taskDetail(id: string, workspace: WorkspaceRef): Promise<TaskDetailRecord> {
+export async function taskDetail(id: string, workspace: WorkspaceRef): Promise<TaskDetailRecord & { editVersion: number }> {
   if (!uuid.test(id)) throw new GatewayError(404);
   const row = await rpc('work_task_detail', { p_assignment: id, p_workspace: workspace.kind, p_team: workspace.teamId ?? null }, await sessionToken()) as DetailRow;
   return {
+    editVersion: row.task.edit_version,
     task: { id: row.task.id, teamId: row.task.team_id, title: row.task.title, description: row.task.description,
       deadline: row.task.deadline ? asInstant(new Date(row.task.deadline).toISOString()) : null, points: row.task.points },
     assignment: { id: row.assignment.id, taskId: row.assignment.task_id, memberId: row.assignment.member_id, state: row.assignment.state, version: row.assignment.version },

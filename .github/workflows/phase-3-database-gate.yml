@@ -32,7 +32,7 @@ jobs:
       - name: Verify migration inventory
         run: |
           node backend/scripts/migration-manifest.mjs
-          node --test backend/scripts/migration-manifest.test.mjs backend/scripts/forward-migrations.test.mjs
+          node --test backend/scripts/migration-manifest.test.mjs backend/scripts/forward-migrations.test.mjs backend/scripts/product-migration-dry-run.test.mjs
       - name: Check web application
         run: |
           npm run typecheck --prefix apps/web
@@ -91,4 +91,11 @@ jobs:
         with:
           name: phase-3-database-logs
           path: gate-logs/
+          if-no-files-found: warn
+      - name: Upload protected dashboard comparison screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase-6-next-github-evidence
+          path: audit/phase6-evidence/next/*.png
           if-no-files-found: warn

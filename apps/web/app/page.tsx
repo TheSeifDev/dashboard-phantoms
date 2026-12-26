@@ -1,5 +1,4 @@
 import { GatewayError, rpc, sessionToken, uuid } from '../lib/task-gateway';
-import { SignOut } from '../lib/sign-out';
 export default async function Home() {
   try {
     const token = await sessionToken();
@@ -16,7 +15,7 @@ export default async function Home() {
           <li><a href="/admin/tasks">Admin Workspace</a></li>}
         {access.teams?.filter(t => uuid.test(t.team_id) && (t.role === 'head' || t.role === 'monitor') && t.permissions?.tasks)
           .map(t => <li key={t.team_id}><a href={`/team/${t.team_id}/tasks`}>{t.name} Team Console</a></li>)}
-      </ul></nav><SignOut /></main>;
+      </ul></nav></main>;
   } catch (error) {
     if (error instanceof GatewayError && error.status === 401) return <main><h1>PHANTOMS Tasks</h1><a href="/login">Sign in</a></main>;
     throw error;
