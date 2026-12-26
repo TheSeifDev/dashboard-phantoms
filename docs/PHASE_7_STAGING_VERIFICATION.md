@@ -12,14 +12,14 @@ This execution uses the repository's disposable GitHub Actions Supabase stack an
 
 | Check | Environment/evidence | Result |
 | --- | --- | --- |
-| Branch and source | `rebuild/phase-7-staging-execution` from merged `main` | In progress |
-| Disposable Supabase | `Rebuild Verification Gate` local Supabase on `ubuntu-latest`, generated `phantoms-disposable-*` project id | Pending CI |
-| Migration chain and RLS/RPC | `supabase migration list --local` and `supabase test db --workdir backend` | Pending CI |
-| Auth/runtime | `Database Runtime Validation` with local Auth/API/Postgres/Edge Function | Pending CI |
-| Browser workspace acceptance | Disposable synthetic fixture runner and Playwright | Pending CI |
-| Vite/Next checks | Full typecheck, lint, and build gates | Pending CI |
-| APK | QA/debug APK workflow; no production release | Pending CI |
-| Visual protection | Main Dashboard and GitHub screenshots compared with Phase 6 approved evidence | Pending evidence |
+| Branch and source | `rebuild/phase-7-staging-execution` from merged `main` | Passed at `f7ccfd86f41bf7325d72320430fe45d8e3f72b98` |
+| Disposable Supabase | `Rebuild Verification Gate` local Supabase on `ubuntu-latest`, generated `phantoms-disposable-*` project id | Passed |
+| Migration chain and RLS/RPC | 54 database files, 1,787 assertions; `44_identity_workspace_gate` and task/notification/product tests passed | Passed |
+| Auth/runtime | `Database Runtime Validation` with local Auth/API/Postgres/Edge Function | Passed |
+| Browser workspace acceptance | Disposable synthetic fixture runner and Playwright | 43 passed |
+| Vite/Next checks | Full typecheck, lint, and build gates | Passed |
+| APK | QA/debug/release artifact workflow; no production release | Passed; QA artifact produced |
+| Visual protection | Main Dashboard and GitHub screenshots compared with Phase 6 approved evidence | Protected source retained; fresh hosted staging capture pending |
 
 ## Required role and workspace checks
 
@@ -94,11 +94,13 @@ Production cutover remains blocked until all of the following are true:
 
 ## Final run record
 
-- Rebuild Verification Gate: _pending_
-- Database Runtime Validation: _pending_
-- APK workflow: _pending_
-- Database assertion count: _pending_
-- Browser test count: _pending_
-- Foundation/typecheck/lint/build results: _pending_
-- Screenshot/artifact links: _pending_
-- Remaining blockers: disposable CI execution and staging evidence must complete; no production cutover is authorized.
+- Rebuild Verification Gate: [run 51948383103](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51948383103) — passed.
+- Database Runtime Validation: [run 51948809421](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51948809421) — passed.
+- APK workflow: [run 51948813671](https://github.com/TheSeifDev/dashboard-phantoms/actions/runs/51948813671) — passed.
+- Database assertion count: 1,787 across 54 files; result `PASS`.
+- Browser test count: 43 passed; result `PASS`.
+- Foundation/typecheck/lint/build results: passed in the Rebuild Verification Gate. Vite typecheck is covered by its build `tsc -b` step because the Vite package has no standalone `typecheck` script.
+- Runtime Auth evidence: passed; real member-password migration, isolated sessions, invitations, recovery, wrong-password, non-member rejection, public-signup-disabled, and cleanup checks passed in the disposable runtime artifact.
+- APK evidence: QA APK workflow passed and produced an artifact; this is not a production release.
+- Database/browser logs: artifacts `phase-3-database-logs` and `phase-6-next-github-evidence` are attached to run `51948383103`.
+- Remaining blockers: no hosted staging Supabase/Vercel environment has been provisioned, no device-level APK/PWA rehearsal has been performed, no real staging notification sink has been exercised, no fresh hosted-staging responsive screenshot set exists, and rollback/kill-switch has only been documented—not rehearsed. No production cutover is authorized.
