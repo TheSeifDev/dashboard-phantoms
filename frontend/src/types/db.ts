@@ -77,6 +77,12 @@ export interface TaskTrackingEntry {
   /** النقاط التي زادت فعلياً بعد حد 100، لعكس الاعتماد بدقة */
   rank_awarded?: number;
   bonus_note_id?: number | null;
+  /** وقت أول تسليم من السيرفر (task automation) — الترتيب يُحسب به لا بوقت المراجعة */
+  submitted_at?: string;
+  /** هل هذا التسليم هو الأول على المهمة كلها؟ */
+  is_first_submission?: boolean;
+  /** بونص "الأول" المدفوع عند الاعتماد فقط */
+  first_submission_bonus?: number;
   approval_reversal_reason?: string;
   approval_reversed_at?: string;
   approval_reversed_by?: string;
@@ -96,6 +102,11 @@ export type Task = {
   tracking: Record<string, TaskTrackingEntry> | null;
   /** بونص يُمنح لكل عضو عند اعتماد تسليمه (0-50) — migration 0012. قد يغيب قبل تطبيقها. */
   bonus_points?: number | null;
+  /** أول من سلّم على المهمة (task automation) */
+  first_submitted_member_id?: number | null;
+  first_submitted_at?: string | null;
+  /** الـ deadline الفعلي بعد أي تمديد Strike 2 */
+  automation_deadline_at?: string | null;
 }
 
 export type TaskInsert = Omit<Task, 'id' | 'created_at'>;
