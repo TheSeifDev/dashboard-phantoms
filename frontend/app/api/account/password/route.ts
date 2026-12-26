@@ -54,7 +54,7 @@ export async function POST(request: Request) {
       signal: AbortSignal.timeout(5000),
     }).catch(() => undefined);
     (await cookies()).delete('phantoms_access');
-    return Response.json({ ok: true });
+    return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return failure(error instanceof SyntaxError ? new GatewayError(400) : error);
   }

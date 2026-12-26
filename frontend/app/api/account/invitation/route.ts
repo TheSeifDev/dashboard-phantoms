@@ -58,10 +58,13 @@ export async function POST(request: Request) {
     if (!result.ok || data?.ok !== true || !['active', 'pending_review'].includes(data.membership ?? '')) {
       return Response.json(
         { error: 'The invitation could not be completed. Check your details or contact an administrator.' },
-        { status: result.status === 429 ? 429 : result.status >= 500 ? 503 : 400 },
+        {
+          status: result.status === 429 ? 429 : result.status >= 500 ? 503 : 400,
+          headers: { 'Cache-Control': 'no-store' },
+        },
       );
     }
-    return Response.json({ membership: data.membership });
+    return Response.json({ membership: data.membership }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     return failure(error instanceof SyntaxError ? new GatewayError(400) : error);
   }

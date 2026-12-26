@@ -8,6 +8,7 @@ import type { TaskDetailRecord } from '../../../../packages/api/src/task-command
 import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input.ts';
 import { formatCairoDateTime } from '../../../../packages/domain/src/date-time.ts';
 import { useLocale } from '../../i18n/useLocale';
+import { safeExternalUrl } from '../lib/safe-url';
 
 export function TaskDetailView({
   kind,
@@ -255,9 +256,9 @@ export function TaskDetailView({
                         {formatCairoDateTime(String(sub.submittedAt))}
                       </span>
                     </div>
-                    {sub.url && (
+                    {safeExternalUrl(sub.url) && (
                       <a
-                        href={sub.url}
+                        href={safeExternalUrl(sub.url) ?? undefined}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="ph-btn-secondary"

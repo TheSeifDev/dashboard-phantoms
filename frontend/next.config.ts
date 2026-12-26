@@ -54,6 +54,18 @@ const config: NextConfig = {
   },
   async redirects() {
     return [
+      { source: '/dashboard', destination: '/admin/dashboard', permanent: false },
+      { source: '/tasks', destination: '/admin/tasks', permanent: false },
+      { source: '/members', destination: '/admin/members', permanent: false },
+      { source: '/leaderboard', destination: '/admin/performance?tab=ranking', permanent: false },
+      { source: '/join-requests', destination: '/admin/members?tab=requests', permanent: false },
+      { source: '/meetings', destination: '/admin/meetings', permanent: false },
+      { source: '/resources', destination: '/admin/resources', permanent: false },
+      { source: '/treasury', destination: '/admin/treasury', permanent: false },
+      { source: '/teams', destination: '/admin/teams', permanent: false },
+      { source: '/web-projects', destination: '/admin/web-projects', permanent: false },
+      { source: '/icpc', destination: '/admin/icpc', permanent: false },
+      { source: '/settings', destination: '/account/settings', permanent: false },
       { source: '/admin/login', destination: '/login', permanent: false },
       { source: '/portal', destination: '/member', permanent: false },
       { source: '/portal/tasks', destination: '/member/tasks', permanent: false },

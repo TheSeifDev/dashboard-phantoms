@@ -24,8 +24,10 @@ const STATE_META: Record<
   { ar: string; en: string; tone: 'primary' | 'success' | 'warning' | 'danger' }
 > = {
   assigned: { ar: 'مُكلَّفة', en: 'Assigned', tone: 'primary' },
+  started: { ar: 'قيد التنفيذ', en: 'Started', tone: 'primary' },
   in_progress: { ar: 'قيد التنفيذ', en: 'In progress', tone: 'primary' },
   submitted: { ar: 'تحت المراجعة', en: 'Submitted', tone: 'warning' },
+  reviewed: { ar: 'تمت المراجعة', en: 'Reviewed', tone: 'warning' },
   revision_requested: { ar: 'مطلوب تعديل', en: 'Revision requested', tone: 'danger' },
   approved: { ar: 'معتمدة', en: 'Approved', tone: 'success' },
 };

@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import { ExternalLink, Search, SlidersHorizontal } from 'lucide-react';
 import { formatCairoDateTime } from '../../../../packages/domain/src/date-time.ts';
 import { useLocale } from '../../i18n/useLocale';
+import { safeExternalUrl } from '../lib/safe-url';
 import {
   adminPermissionKeys,
   teamPermissionKeys,
@@ -452,7 +453,7 @@ export function ProductSectionView({
                                 fontWeight: 700,
                                 color: 'var(--primary)',
                                 textDecoration: 'none',
-                                display: 'inline-block',
+                                display: 'block',
                               }}
                             >
                               {rec.title}
@@ -493,9 +494,9 @@ export function ProductSectionView({
                               {rec.meta.replaceAll('_', ' ')}
                             </span>
                           )}
-                          {rec.url && (
+                          {safeExternalUrl(rec.url) && (
                             <a
-                              href={rec.url}
+                              href={safeExternalUrl(rec.url) ?? undefined}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="ph-btn-secondary"

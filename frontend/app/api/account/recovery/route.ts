@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       });
       if (!result.ok) throw new GatewayError(result.status === 429 ? 429 : 503);
       jar.set('phantoms_recovery_verifier', verifier, cookieOptions());
-      return Response.json({ ok: true });
+      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (input.action === 'verify') {
@@ -88,7 +88,7 @@ export async function POST(request: Request) {
         sameSite: 'strict',
         maxAge: Math.min(600, session.expires_in ?? 600),
       });
-      return Response.json({ ok: true });
+      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     if (input.action === 'complete') {
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
         headers: { apikey: key, Authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(5000),
       }).catch(() => undefined);
-      return Response.json({ ok: true });
+      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
     }
 
     throw new GatewayError(400);

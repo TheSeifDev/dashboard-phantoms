@@ -22,7 +22,7 @@
   position: sticky;
   top: 0;
   height: 100dvh;
-  width: 268px;
+  width: 244px;
   flex-shrink: 0;
   display: none;
   flex-direction: column;
@@ -234,7 +234,7 @@
 
 @media (min-width: 1024px) {
   .ph-content {
-    padding: 24px 28px 40px;
+    padding: 24px 22px 40px;
   }
 }
 
