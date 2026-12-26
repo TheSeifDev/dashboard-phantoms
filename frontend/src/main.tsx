@@ -8,6 +8,7 @@ import { AmbientBackdrop } from './components/motion/AmbientBackdrop';
 import { MotionLayer } from './components/motion/MotionLayer';
 import { UpdateBanner } from './features/app-update/UpdateBanner';
 import { useThemeStore, parseTheme } from './store/theme';
+import { useLocaleStore, parseLocale } from './i18n/useLocale';
 import { registerSW } from 'virtual:pwa-register';
 import { initCapacitorNativeBridge, isRunningInNativeApk } from './lib/capacitor';
 import { installBrowserInstallPromptGuard } from './lib/pwa-install';
@@ -37,6 +38,9 @@ const queryClient = new QueryClient({
 // تطبيق الثيم المحفوظ قبل أول رسم (يمنع وميض الوضع الداكن)
 useThemeStore.getState().setTheme(
   parseTheme(localStorage.getItem('tms_theme') ?? localStorage.getItem('theme'))
+);
+useLocaleStore.getState().setLocale(
+  parseLocale(localStorage.getItem('phantoms_locale'))
 );
 
 createRoot(document.getElementById('root')!).render(
