@@ -2,19 +2,17 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   BarChart3,
   Bell,
   BookOpen,
   CalendarDays,
   CheckSquare,
+  ChevronDown,
   ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Code2,
   Command,
-  Download,
   FolderKanban,
   Globe,
   LayoutDashboard,
@@ -23,6 +21,8 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   ShieldCheck,
@@ -36,16 +36,20 @@ import {
 import { useLocale } from '../../i18n/useLocale';
 import { useThemeStore } from '../../store/theme';
 import {
-  navigationItems,
+  navigationGroups,
   workspaceBase,
   workspaceFromLocation,
   workspaceLandingHref,
+  type NavigationGroup,
+  type NavigationGroupKey,
   type NavigationIcon,
   type NavigationItem,
   type ShellWorkspace,
 } from '../server/navigation';
 
-function NavIcon({ name, size = 17 }: { name: NavigationIcon; size?: number }) {
+const COLLAPSE_KEY = 'phantoms_sidebar_collapsed';
+
+function NavIcon({ name, size = 18 }: { name: NavigationIcon; size?: number }) {
   const props = { size, 'aria-hidden': true as const };
   switch (name) {
     case 'grid':
@@ -81,13 +85,6 @@ function NavIcon({ name, size = 17 }: { name: NavigationIcon; size?: number }) {
   }
 }
 
-const GROUP_LABELS: Record<NavigationItem['group'], [string, string]> = {
-  core: ['الأساسي', 'Core'],
-  work: ['العمل والمشاريع', 'Work & Teams'],
-  operations: ['العمليات', 'Operations'],
-  system: ['النظام والحساب', 'System'],
-};
-
 function initialsFromEmail(email: string | null): string {
   if (!email) return 'PH';
   const local = email.split('@')[0] || 'PH';
@@ -96,6 +93,30 @@ function initialsFromEmail(email: string | null): string {
   return local.slice(0, 2).toUpperCase();
 }
 
+function workspaceKey(ws: ShellWorkspace): string {
+  return `${ws.kind}:${ws.teamId ?? 'root'}`;
+}
+
+function activeGroupFor(groups: NavigationGroup[], pathname: string, base: string): NavigationGroupKey | null {
+  for (const group of groups) {
+    if (group.home) continue;
+    const hit = group.items.some((item) =>
+      item.href === base ? pathname === base : pathname === item.href || pathname.startsWith(`${item.href}/`),
+    );
+    if (hit) return group.key;
+  }
+  return null;
+}
+
+/**
+ * Unified PHANTOMS shell (Admin / Team / Member).
+ *
+ * Mirrors the older PHANTOMS sidebar: a fixed home item, flat collapsible
+ * sections (one open at a time, the active section opens automatically), a
+ * compact rail that can collapse, a mobile drawer that closes after every
+ * navigation, and a footer account card. Permissions come from the server —
+ * the shell only renders routes the server already authorized.
+ */
 export function PhantomsShell({
   workspaces,
   email,
@@ -109,104 +130,155 @@ export function PhantomsShell({
   const router = useRouter();
   const { locale, setLocale, t } = useLocale();
   const { theme, toggle: toggleTheme } = useThemeStore();
+  const groupIdBase = useId();
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [highlight, setHighlight] = useState(0);
   const [profileOpen, setProfileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuRef = useRef<HTMLButtonElement>(null);
 
   const activeWorkspace = workspaceFromLocation(pathname, workspaces) ?? workspaces[0];
-  const items = activeWorkspace ? navigationItems(activeWorkspace) : [];
   const base = activeWorkspace ? workspaceBase(activeWorkspace) : '/';
+  const groups = useMemo(() => (activeWorkspace ? navigationGroups(activeWorkspace) : []), [activeWorkspace]);
+  const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
 
-  const isActiveItem = (item: NavigationItem) => {
-    if (item.href === base) return pathname === base;
-    return pathname === item.href || pathname.startsWith(`${item.href}/`);
-  };
+  const isActiveItem = useCallback(
+    (item: NavigationItem) => (item.href === base ? pathname === base : pathname === item.href || pathname.startsWith(`${item.href}/`)),
+    [base, pathname],
+  );
+  const activeItem = flatItems.find(isActiveItem);
+  const activeGroupKey = activeGroupFor(groups, pathname, base);
 
-  const activeItem = items.find(isActiveItem);
+  // One section open at a time; follows the active route. Deterministic on the
+  // server (first non-home section) so hydration matches.
+  const [openGroup, setOpenGroup] = useState<NavigationGroupKey | null>(
+    () => activeGroupKey ?? groups.find((g) => !g.home)?.key ?? null,
+  );
+  useEffect(() => {
+    if (activeGroupKey && activeGroupKey !== openGroup) setOpenGroup(activeGroupKey);
+  }, [activeGroupKey, openGroup]);
 
-  const searchableItems = useMemo(() => {
-    const seen = new Set<string>();
-    const list: Array<NavigationItem & { workspaceLabel: string; workspaceLabelAr: string }> = [];
-    for (const ws of workspaces) {
-      for (const item of navigationItems(ws)) {
-        if (seen.has(item.href)) continue;
-        seen.add(item.href);
-        list.push({
-          ...item,
-          workspaceLabel: ws.label,
-          workspaceLabelAr: ws.labelAr,
-        });
-      }
+  // Rail preference is read after mount (localStorage is not available during SSR).
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(COLLAPSE_KEY) === 'true');
+    } catch {
+      /* blocked storage keeps the expanded default */
     }
-    list.push({
-      key: 'account-settings',
-      href: '/account/settings',
-      label: 'Profile & Settings',
-      labelAr: 'الملف الشخصي والإعدادات',
-      icon: 'settings',
-      group: 'system',
-      workspaceLabel: 'Account',
-      workspaceLabelAr: 'الحساب',
+  }, []);
+
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem(COLLAPSE_KEY, String(next));
+      } catch {
+        /* preference stays in memory */
+      }
+      return next;
     });
-    return list;
-  }, [workspaces]);
+  }, []);
 
-  const filteredSearchItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return searchableItems.slice(0, 10);
-    return searchableItems
-      .filter(
-        (item) =>
-          item.label.toLowerCase().includes(q) ||
-          item.labelAr.toLowerCase().includes(q) ||
-          item.workspaceLabel.toLowerCase().includes(q) ||
-          item.workspaceLabelAr.toLowerCase().includes(q) ||
-          item.href.toLowerCase().includes(q),
-      )
-      .slice(0, 12);
-  }, [searchableItems, searchQuery]);
+  // The drawer closes after any navigation (legacy behavior).
+  useEffect(() => {
+    setDrawerOpen(false);
+    setProfileOpen(false);
+  }, [pathname]);
 
-  // Global Cmd+K / Ctrl+K shortcut and Escape close
+  const closeDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    mobileMenuRef.current?.focus();
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setSearchQuery('');
+  }, []);
+
+  // Global ⌘K / Ctrl+K opens search; Escape closes overlays.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setSearchOpen((open) => !open);
       } else if (event.key === 'Escape') {
-        setSearchOpen(false);
+        if (searchOpen) closeSearch();
         setDrawerOpen(false);
         setProfileOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [searchOpen, closeSearch]);
 
   useEffect(() => {
     if (searchOpen) {
-      setTimeout(() => searchInputRef.current?.focus(), 20);
-    } else {
-      setSearchQuery('');
+      const timer = window.setTimeout(() => searchInputRef.current?.focus(), 20);
+      return () => window.clearTimeout(timer);
     }
   }, [searchOpen]);
 
   useEffect(() => {
+    if (drawerOpen) drawerCloseRef.current?.focus();
+  }, [drawerOpen]);
+
+  useEffect(() => {
     if (!profileOpen) return;
-    const onClickOutside = (event: MouseEvent) => {
+    const onPointer = (event: MouseEvent) => {
       if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
         setProfileOpen(false);
       }
     };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
+    document.addEventListener('mousedown', onPointer);
+    return () => document.removeEventListener('mousedown', onPointer);
   }, [profileOpen]);
 
-  const groups: Array<NavigationItem['group']> = ['core', 'work', 'operations', 'system'];
+  const searchable = useMemo(() => {
+    const seen = new Set<string>();
+    const list: Array<NavigationItem & { wsLabel: string; wsLabelAr: string }> = [];
+    for (const ws of workspaces) {
+      for (const item of navigationGroups(ws).flatMap((g) => g.items)) {
+        if (seen.has(item.href)) continue;
+        seen.add(item.href);
+        list.push({ ...item, wsLabel: ws.label, wsLabelAr: ws.labelAr });
+      }
+    }
+    if (!seen.has('/account/settings')) {
+      list.push({
+        key: 'account-settings',
+        href: '/account/settings',
+        label: 'Profile & Settings',
+        labelAr: 'الحساب والإعدادات',
+        icon: 'settings',
+        group: 'account',
+        wsLabel: 'Account',
+        wsLabelAr: 'الحساب',
+      });
+    }
+    return list;
+  }, [workspaces]);
+
+  const filtered = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return searchable.slice(0, 8);
+    return searchable
+      .filter(
+        (item) =>
+          item.label.toLowerCase().includes(q) ||
+          item.labelAr.includes(searchQuery.trim()) ||
+          item.wsLabel.toLowerCase().includes(q) ||
+          item.href.toLowerCase().includes(q),
+      )
+      .slice(0, 10);
+  }, [searchable, searchQuery]);
+
+  useEffect(() => setHighlight(0), [searchQuery, searchOpen]);
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -224,6 +296,29 @@ export function PhantomsShell({
       ? '/admin/notifications'
       : '/account/settings';
 
+  const showText = (isDrawer: boolean) => isDrawer || !collapsed;
+
+  const navLink = (item: NavigationItem, isDrawer: boolean) => {
+    const active = isActiveItem(item);
+    const text = locale === 'ar' ? item.labelAr : item.label;
+    return (
+      <li key={item.href}>
+        <Link
+          href={item.href}
+          className="ph-nav-link"
+          data-active={active ? 'true' : 'false'}
+          aria-current={active ? 'page' : undefined}
+          title={showText(isDrawer) ? undefined : text}
+          aria-label={showText(isDrawer) ? undefined : text}
+          onClick={() => setDrawerOpen(false)}
+        >
+          <NavIcon name={item.icon} />
+          {showText(isDrawer) && <span className="ph-nav-link-text">{text}</span>}
+        </Link>
+      </li>
+    );
+  };
+
   const sidebarBody = (isDrawer: boolean) => (
     <>
       <div className="ph-brand-row">
@@ -231,138 +326,93 @@ export function PhantomsShell({
           href={activeWorkspace ? workspaceLandingHref(activeWorkspace) : '/'}
           className="ph-brand-link"
           aria-label={t('PHANTOMS — الرئيسية', 'PHANTOMS — Home')}
-          onClick={() => isDrawer && setDrawerOpen(false)}
         >
-          <img src="/branding/phantoms-mark.png" alt="PHANTOMS" />
-          {(!collapsed || isDrawer) && (
-            <div style={{ minWidth: 0 }}>
+          <img src="/branding/phantoms-mark.png" alt="" />
+          {showText(isDrawer) && (
+            <span style={{ minWidth: 0 }}>
               <span className="font-brand" style={{ fontSize: 15.5, display: 'block', lineHeight: 1.1 }}>
                 PHANTOMS
               </span>
-              <span style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-                {activeWorkspace
-                  ? locale === 'ar'
-                    ? activeWorkspace.roleLabelAr
-                    : activeWorkspace.roleLabel
-                  : 'Workspace'}
+              <span className="ph-brand-role">
+                {activeWorkspace ? (locale === 'ar' ? activeWorkspace.roleLabelAr : activeWorkspace.roleLabel) : ''}
               </span>
-            </div>
+            </span>
           )}
         </Link>
         {isDrawer ? (
           <button
+            ref={drawerCloseRef}
             type="button"
             className="ph-icon-btn"
-            aria-label={t('إغلاق القائمة', 'Close navigation')}
-            onClick={() => setDrawerOpen(false)}
-            style={{ minWidth: 34, height: 34, padding: 0 }}
+            aria-label={t('إغلاق القائمة', 'Close menu')}
+            onClick={closeDrawer}
           >
-            <X size={17} />
+            <X size={18} aria-hidden="true" />
           </button>
         ) : (
           <button
             type="button"
             className="ph-icon-btn"
-            aria-label={
-              collapsed ? t('توسيع القائمة', 'Expand sidebar') : t('طي القائمة', 'Collapse sidebar')
-            }
-            onClick={() => setCollapsed((c) => !c)}
-            style={{ minWidth: 32, height: 32, padding: 0 }}
+            data-testid="sidebar-collapse"
+            aria-label={collapsed ? t('توسيع القائمة', 'Expand sidebar') : t('طي القائمة', 'Collapse sidebar')}
+            aria-expanded={!collapsed}
+            onClick={toggleCollapsed}
+            title={collapsed ? t('توسيع القائمة', 'Expand sidebar') : t('طي القائمة', 'Collapse sidebar')}
           >
-            {collapsed ? <ChevronsRight size={15} /> : <ChevronsLeft size={15} />}
+            {collapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}
           </button>
         )}
       </div>
 
-      {(!collapsed || isDrawer) ? (
-        <button
-          type="button"
-          className="ph-sidebar-search"
-          onClick={() => {
-            if (isDrawer) setDrawerOpen(false);
-            setSearchOpen(true);
-          }}
-          aria-label={t('بحث سريع في الصفحات', 'Quick search navigation')}
-        >
-          <Search size={14} aria-hidden="true" />
-          <span style={{ flex: 1, textAlign: 'start' }}>{t('بحث سريع…', 'Search…')}</span>
-          <kbd className="ph-kbd">⌘K</kbd>
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="ph-icon-btn"
-          style={{ width: '100%', height: 38, padding: 0 }}
-          onClick={() => setSearchOpen(true)}
-          aria-label={t('بحث سريع في الصفحات', 'Quick search navigation')}
-          title={t('بحث سريع (⌘K)', 'Quick search (⌘K)')}
-        >
-          <Search size={16} aria-hidden="true" />
-        </button>
-      )}
-
-      {(!collapsed || isDrawer) && workspaces.length > 0 && (
+      {workspaces.length > 1 && showText(isDrawer) && (
         <div className="ph-ws-switcher" aria-label={t('مساحات العمل', 'Workspaces')}>
-          <span className="ph-ws-label">
-            {workspaces.length > 1
-              ? t('التبديل بين المساحات', 'Switch workspace')
-              : t('مساحة العمل', 'Workspace')}
-          </span>
+          <span className="ph-ws-label">{t('مساحة العمل', 'Workspace')}</span>
           {workspaces.map((ws) => {
-            const active =
-              ws.kind === activeWorkspace?.kind && ws.teamId === activeWorkspace?.teamId;
+            const active = ws.kind === activeWorkspace?.kind && ws.teamId === activeWorkspace?.teamId;
             return (
               <Link
-                key={`${ws.kind}:${ws.teamId ?? 'root'}`}
+                key={workspaceKey(ws)}
                 href={workspaceLandingHref(ws)}
                 className="ph-ws-pill"
                 data-active={active ? 'true' : 'false'}
-                onClick={() => isDrawer && setDrawerOpen(false)}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => setDrawerOpen(false)}
               >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {locale === 'ar' ? ws.labelAr : ws.label}
-                </span>
-                <span className="ph-ws-badge">
-                  {locale === 'ar' ? ws.roleLabelAr : ws.roleLabel}
-                </span>
+                <span className="ph-ws-pill-text">{locale === 'ar' ? ws.labelAr : ws.label}</span>
+                <span className="ph-ws-badge">{locale === 'ar' ? ws.roleLabelAr : ws.roleLabel}</span>
               </Link>
             );
           })}
         </div>
       )}
 
-      <nav aria-label={t('التنقل الرئيسي', 'Primary navigation')} style={{ flex: 1 }}>
-        {groups.map((group) => {
-          const groupItems = items.filter((item) => item.group === group);
-          if (!groupItems.length) return null;
+      <nav aria-label={t('التنقل الرئيسي', 'Primary navigation')} className="ph-nav">
+        {groups.map((group, index) => {
+          const expanded = group.home || isDrawer || collapsed ? true : openGroup === group.key;
+          const sectionId = `${groupIdBase}-section-${index}`;
+          const title = locale === 'ar' ? group.labelAr : group.label;
           return (
-            <div key={group} className="ph-nav-group">
-              {(!collapsed || isDrawer) && (
-                <span className="ph-nav-group-title">
-                  {t(GROUP_LABELS[group][0], GROUP_LABELS[group][1])}
-                </span>
-              )}
-              <div className={(!collapsed || isDrawer) ? 'ph-nav-tree' : undefined}>
-                {groupItems.map((item) => {
-                  const active = isActiveItem(item);
-                  const text = locale === 'ar' ? item.labelAr : item.label;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className="ph-nav-link"
-                      data-active={active ? 'true' : 'false'}
-                      aria-current={active ? 'page' : undefined}
-                      title={collapsed && !isDrawer ? text : undefined}
-                      onClick={() => isDrawer && setDrawerOpen(false)}
-                    >
-                      <NavIcon name={item.icon} />
-                      {(!collapsed || isDrawer) && <span className="ph-nav-link-text">{text}</span>}
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
+            <section key={group.key} className="ph-nav-section" data-home={group.home ? 'true' : 'false'}>
+              {!group.home &&
+                (showText(isDrawer) ? (
+                  <button
+                    type="button"
+                    className="ph-nav-section-toggle"
+                    aria-expanded={expanded}
+                    aria-controls={sectionId}
+                    data-testid={`nav-section-${group.key}`}
+                    onClick={() => setOpenGroup((current) => (current === group.key ? null : group.key))}
+                  >
+                    <span className="ph-nav-group-title">{title}</span>
+                    <ChevronDown size={15} aria-hidden="true" className="ph-nav-chevron" />
+                  </button>
+                ) : (
+                  <span className="ph-nav-group-rule" aria-hidden="true" />
+                ))}
+              <ul id={sectionId} className="ph-nav-list" hidden={!expanded}>
+                {group.items.map((item) => navLink(item, isDrawer))}
+              </ul>
+            </section>
           );
         })}
       </nav>
@@ -370,51 +420,37 @@ export function PhantomsShell({
       <div className="ph-sidebar-footer">
         <Link
           href="/account/settings"
-          className="ph-nav-link"
+          className="ph-sidebar-user"
           data-active={pathname === '/account/settings' ? 'true' : 'false'}
-          title={collapsed && !isDrawer ? t('الملف الشخصي والإعدادات', 'Profile & Settings') : undefined}
-          onClick={() => isDrawer && setDrawerOpen(false)}
+          aria-current={pathname === '/account/settings' ? 'page' : undefined}
+          title={showText(isDrawer) ? undefined : t('الحساب والإعدادات', 'Profile & settings')}
         >
-          <Settings size={17} aria-hidden="true" />
-          {(!collapsed || isDrawer) && (
-            <span className="ph-nav-link-text">{t('الملف والإعدادات', 'Profile & Settings')}</span>
+          <span className="ph-avatar-btn" aria-hidden="true">{initialsFromEmail(email)}</span>
+          {showText(isDrawer) && (
+            <span className="ph-sidebar-user-text">
+              <strong>{email ?? 'PHANTOMS'}</strong>
+              <span>{activeWorkspace ? (locale === 'ar' ? activeWorkspace.labelAr : activeWorkspace.label) : ''}</span>
+            </span>
           )}
-        </Link>
-        <Link
-          href="/download"
-          className="ph-nav-link"
-          data-active={pathname === '/download' ? 'true' : 'false'}
-          title={collapsed && !isDrawer ? t('تطبيق الهاتف', 'Mobile & PWA') : undefined}
-          onClick={() => isDrawer && setDrawerOpen(false)}
-        >
-          <Download size={17} aria-hidden="true" />
-          {(!collapsed || isDrawer) && <span className="ph-nav-link-text">{t('تطبيق الهاتف', 'Mobile & PWA')}</span>}
         </Link>
         <button
           type="button"
-          className="ph-nav-link"
+          className="ph-nav-link ph-signout"
           onClick={handleSignOut}
           disabled={signingOut}
-          title={collapsed && !isDrawer ? t('تسجيل الخروج', 'Sign out') : undefined}
-          style={{ width: '100%', cursor: 'pointer', background: 'transparent', textAlign: 'start' }}
+          title={showText(isDrawer) ? undefined : t('تسجيل الخروج', 'Sign out')}
+          aria-label={t('تسجيل الخروج', 'Sign out')}
         >
-          <LogOut size={17} aria-hidden="true" />
-          {(!collapsed || isDrawer) && (
-            <span className="ph-nav-link-text">
-              {signingOut ? t('جارٍ الخروج…', 'Signing out…') : t('تسجيل الخروج', 'Sign out')}
-            </span>
-          )}
+          <LogOut size={18} aria-hidden="true" />
+          {showText(isDrawer) && <span className="ph-nav-link-text">{signingOut ? t('جارٍ الخروج…', 'Signing out…') : t('تسجيل الخروج', 'Sign out')}</span>}
         </button>
       </div>
     </>
   );
 
-  const mobileQuickItems = items.slice(0, 3);
-  const avatarInitials = initialsFromEmail(email);
-
   return (
     <div className="ph-app-frame">
-      <aside className="ph-sidebar" data-collapsed={collapsed ? 'true' : 'false'}>
+      <aside className="ph-sidebar" data-collapsed={collapsed ? 'true' : 'false'} data-testid="ph-sidebar">
         {sidebarBody(false)}
       </aside>
 
@@ -423,8 +459,9 @@ export function PhantomsShell({
           className="ph-drawer-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={t('القائمة الجانبية', 'Navigation menu')}
-          onClick={() => setDrawerOpen(false)}
+          aria-label={t('القائمة', 'Menu')}
+          data-testid="ph-drawer"
+          onClick={closeDrawer}
         >
           <aside className="ph-drawer-panel" onClick={(e) => e.stopPropagation()}>
             {sidebarBody(true)}
@@ -437,8 +474,8 @@ export function PhantomsShell({
           className="ph-cmd-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={t('البحث السريع في PHANTOMS', 'PHANTOMS Quick Search')}
-          onClick={() => setSearchOpen(false)}
+          aria-label={t('البحث السريع', 'Quick search')}
+          onClick={closeSearch}
         >
           <div className="ph-cmd-modal" onClick={(e) => e.stopPropagation()}>
             <div className="ph-cmd-input-row">
@@ -449,38 +486,42 @@ export function PhantomsShell({
                 className="ph-cmd-input"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('ابحث عن صفحة أو مساحة عمل…', 'Jump to a page or workspace…')}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setHighlight((h) => Math.min(h + 1, filtered.length - 1));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setHighlight((h) => Math.max(h - 1, 0));
+                  } else if (e.key === 'Enter' && filtered[highlight]) {
+                    e.preventDefault();
+                    const target = filtered[highlight].href;
+                    closeSearch();
+                    router.push(target);
+                  }
+                }}
+                placeholder={t('انتقل إلى صفحة…', 'Go to a page…')}
               />
-              <button
-                type="button"
-                className="ph-icon-btn"
-                style={{ minWidth: 30, height: 30, padding: 0 }}
-                aria-label={t('إغلاق البحث', 'Close search')}
-                onClick={() => setSearchOpen(false)}
-              >
-                <X size={15} />
+              <button type="button" className="ph-icon-btn" aria-label={t('إغلاق البحث', 'Close search')} onClick={closeSearch}>
+                <X size={15} aria-hidden="true" />
               </button>
             </div>
             <ul className="ph-cmd-list">
-              {filteredSearchItems.length === 0 ? (
-                <li style={{ padding: '18px 14px', textAlign: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-                  {t('لا توجد نتائج مطابقة.', 'No matching pages found.')}
-                </li>
+              {filtered.length === 0 ? (
+                <li className="ph-cmd-empty">{t('لا توجد نتائج.', 'No results.')}</li>
               ) : (
-                filteredSearchItems.map((item) => (
+                filtered.map((item, index) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}
                       className="ph-cmd-item"
-                      onClick={() => setSearchOpen(false)}
+                      data-highlight={index === highlight ? 'true' : 'false'}
+                      onMouseEnter={() => setHighlight(index)}
+                      onClick={closeSearch}
                     >
                       <NavIcon name={item.icon} size={16} />
-                      <span style={{ flex: 1, fontWeight: 600 }}>
-                        {locale === 'ar' ? item.labelAr : item.label}
-                      </span>
-                      <span className="ph-ws-badge">
-                        {locale === 'ar' ? item.workspaceLabelAr : item.workspaceLabel}
-                      </span>
+                      <span style={{ flex: 1, fontWeight: 600 }}>{locale === 'ar' ? item.labelAr : item.label}</span>
+                      <span className="ph-ws-badge">{locale === 'ar' ? item.wsLabelAr : item.wsLabel}</span>
                     </Link>
                   </li>
                 ))
@@ -494,25 +535,24 @@ export function PhantomsShell({
         <header className="ph-topbar">
           <div className="ph-topbar-left">
             <button
+              ref={mobileMenuRef}
               type="button"
-              className="ph-icon-btn lg:hidden"
+              className="ph-icon-btn ph-menu-btn"
+              data-testid="ph-menu-open"
               aria-label={t('فتح القائمة', 'Open menu')}
+              aria-expanded={drawerOpen}
               onClick={() => setDrawerOpen(true)}
             >
-              <Menu size={18} />
+              <Menu size={19} aria-hidden="true" />
             </button>
             <nav aria-label={t('مسار التنقل', 'Breadcrumb')} className="ph-breadcrumb">
               <span className="ph-breadcrumb-ws">
-                {activeWorkspace
-                  ? locale === 'ar'
-                    ? activeWorkspace.labelAr
-                    : activeWorkspace.label
-                  : 'PHANTOMS'}
+                {activeWorkspace ? (locale === 'ar' ? activeWorkspace.labelAr : activeWorkspace.label) : 'PHANTOMS'}
               </span>
-              {activeItem && (
+              {activeItem && activeItem.key !== 'overview' && activeItem.key !== 'dashboard' && (
                 <>
                   <ChevronRight size={14} aria-hidden="true" className="ph-breadcrumb-sep" />
-                  <strong className="ph-breadcrumb-page">
+                  <strong className="ph-breadcrumb-page" data-testid="ph-breadcrumb-page">
                     {locale === 'ar' ? activeItem.labelAr : activeItem.label}
                   </strong>
                 </>
@@ -526,47 +566,23 @@ export function PhantomsShell({
               className="ph-pill-btn"
               onClick={() => setSearchOpen(true)}
               aria-label={t('بحث سريع', 'Quick search')}
-              title={t('بحث سريع (⌘K)', 'Quick search (⌘K)')}
             >
               <Search size={15} aria-hidden="true" />
-              <span className="hidden sm:inline" style={{ fontSize: 12.5 }}>
-                {t('بحث', 'Search')}
-              </span>
-              <kbd className="ph-kbd hidden md:inline-flex">
+              <span className="ph-hide-sm" style={{ fontSize: 12.5 }}>{t('بحث', 'Search')}</span>
+              <kbd className="ph-kbd ph-hide-sm">
                 <Command size={10} aria-hidden="true" />K
               </kbd>
             </button>
 
-            <div
-              className="ph-theme-segment"
-              role="group"
-              aria-label={t('تبديل المظهر', 'Theme switch')}
+            <button
+              type="button"
+              className="ph-pill-icon"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? t('الوضع الفاتح', 'Light mode') : t('الوضع الداكن', 'Dark mode')}
+              title={theme === 'dark' ? t('الوضع الفاتح', 'Light mode') : t('الوضع الداكن', 'Dark mode')}
             >
-              <button
-                type="button"
-                className="ph-theme-seg-btn"
-                data-active={theme === 'dark' ? 'true' : 'false'}
-                onClick={() => {
-                  if (theme !== 'dark') toggleTheme();
-                }}
-                aria-label={t('الوضع الداكن', 'Dark mode')}
-                aria-pressed={theme === 'dark'}
-              >
-                <Moon size={14} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="ph-theme-seg-btn"
-                data-active={theme === 'light' ? 'true' : 'false'}
-                onClick={() => {
-                  if (theme !== 'light') toggleTheme();
-                }}
-                aria-label={t('الوضع الفاتح', 'Light mode')}
-                aria-pressed={theme === 'light'}
-              >
-                <Sun size={14} aria-hidden="true" />
-              </button>
-            </div>
+              {theme === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            </button>
 
             <button
               type="button"
@@ -578,20 +594,8 @@ export function PhantomsShell({
               <span style={{ fontSize: 12.5, fontWeight: 700 }}>{locale === 'ar' ? 'EN' : 'عربي'}</span>
             </button>
 
-            <Link
-              href={notificationsHref}
-              className="ph-pill-icon"
-              aria-label={t('الإشعارات', 'Notifications')}
-            >
+            <Link href={notificationsHref} className="ph-pill-icon" aria-label={t('الإشعارات', 'Notifications')}>
               <Bell size={15} aria-hidden="true" />
-            </Link>
-
-            <Link
-              href="/account/settings"
-              className="ph-pill-icon hidden sm:inline-flex"
-              aria-label={t('الإعدادات', 'Settings')}
-            >
-              <Settings size={15} aria-hidden="true" />
             </Link>
 
             <div className="ph-profile-wrap" ref={profileMenuRef}>
@@ -603,46 +607,21 @@ export function PhantomsShell({
                 aria-haspopup="menu"
                 aria-label={t('قائمة الحساب', 'Account menu')}
               >
-                <span>{avatarInitials}</span>
+                <span>{initialsFromEmail(email)}</span>
               </button>
               {profileOpen && (
                 <div className="ph-profile-menu" role="menu">
                   <div className="ph-profile-menu-head">
                     <strong>{email ?? 'PHANTOMS'}</strong>
                     <span>
-                      {activeWorkspace
-                        ? locale === 'ar'
-                          ? activeWorkspace.roleLabelAr
-                          : activeWorkspace.roleLabel
-                        : t('حساب موثق', 'Verified Account')}
+                      {activeWorkspace ? (locale === 'ar' ? activeWorkspace.roleLabelAr : activeWorkspace.roleLabel) : t('حساب', 'Account')}
                     </span>
                   </div>
-                  <Link
-                    href="/account/settings"
-                    role="menuitem"
-                    className="ph-profile-menu-item"
-                    onClick={() => setProfileOpen(false)}
-                  >
+                  <Link href="/account/settings" role="menuitem" className="ph-profile-menu-item">
                     <User size={15} aria-hidden="true" />
-                    <span>{t('الملف الشخصي والإعدادات', 'Profile & Settings')}</span>
+                    <span>{t('الحساب والإعدادات', 'Profile & settings')}</span>
                   </Link>
-                  <Link
-                    href="/download"
-                    role="menuitem"
-                    className="ph-profile-menu-item"
-                    onClick={() => setProfileOpen(false)}
-                  >
-                    <Download size={15} aria-hidden="true" />
-                    <span>{t('تطبيق الهاتف (PWA)', 'Mobile & PWA App')}</span>
-                  </Link>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="ph-profile-menu-item"
-                    data-tone="danger"
-                    onClick={handleSignOut}
-                    disabled={signingOut}
-                  >
+                  <button type="button" role="menuitem" className="ph-profile-menu-item" data-tone="danger" onClick={handleSignOut} disabled={signingOut}>
                     <LogOut size={15} aria-hidden="true" />
                     <span>{signingOut ? t('جارٍ الخروج…', 'Signing out…') : t('تسجيل الخروج', 'Sign out')}</span>
                   </button>
@@ -654,22 +633,6 @@ export function PhantomsShell({
 
         <main className="ph-content">{children}</main>
       </div>
-
-      <nav className="ph-mobile-bar" aria-label={t('تنقل سريع', 'Quick navigation')}>
-        {mobileQuickItems.map((item) => {
-          const active = isActiveItem(item);
-          return (
-            <Link key={item.href} href={item.href} data-active={active ? 'true' : 'false'}>
-              <NavIcon name={item.icon} />
-              <span>{locale === 'ar' ? item.labelAr : item.label}</span>
-            </Link>
-          );
-        })}
-        <button type="button" onClick={() => setDrawerOpen(true)}>
-          <Menu size={17} aria-hidden="true" />
-          <span>{t('المزيد', 'More')}</span>
-        </button>
-      </nav>
     </div>
   );
 }

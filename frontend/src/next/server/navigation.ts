@@ -25,15 +25,6 @@ export type NavigationIcon =
   | 'shield'
   | 'settings';
 
-export type NavigationItem = {
-  key: string;
-  label: string;
-  labelAr: string;
-  href: string;
-  icon: NavigationIcon;
-  group: 'core' | 'work' | 'operations' | 'system';
-};
-
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function shellWorkspaces(
@@ -128,57 +119,122 @@ export function workspaceFromLocation(
   );
 }
 
-export function navigationItems(workspace: ShellWorkspace): NavigationItem[] {
+/**
+ * One navigation model for every workspace (Admin, Team, Member).
+ *
+ * Groups mirror the older PHANTOMS (legacy Vite) sidebar: a fixed home item,
+ * a few collapsible sections of flat links. There is no nesting beyond one
+ * collapsible group, and each route appears exactly once. Every entry is gated
+ * by the workspace's server-derived permissions, so the shell can never show a
+ * destination the server would reject (`assertNavAllowed` uses the same list).
+ */
+export type NavigationGroupKey = 'home' | 'operations' | 'icpc' | 'web' | 'communication' | 'account';
+
+export type NavigationGroup = {
+  key: NavigationGroupKey;
+  label: string;
+  labelAr: string;
+  /** Home groups are always expanded and have no toggle. */
+  home?: boolean;
+  items: NavigationItem[];
+};
+
+export type NavigationItem = {
+  key: string;
+  label: string;
+  labelAr: string;
+  href: string;
+  icon: NavigationIcon;
+  group: NavigationGroupKey;
+};
+
+type Entry = [key: string, label: string, labelAr: string, path: string, icon: NavigationIcon, permission?: string];
+
+const GROUP_LABELS: Record<Exclude<NavigationGroupKey, 'home'>, [string, string]> = {
+  operations: ['العمليات', 'Operations'],
+  icpc: ['البرمجة التنافسية', 'Competitive programming'],
+  web: ['مشروعات الويب', 'Web projects'],
+  communication: ['التواصل', 'Communication'],
+  account: ['الحساب والإدارة', 'Account & administration'],
+};
+
+const LAYOUT: Array<Exclude<NavigationGroupKey, 'home'>> = ['operations', 'icpc', 'web', 'communication', 'account'];
+
+function entriesFor(workspace: ShellWorkspace): { home: Entry[]; groups: Record<Exclude<NavigationGroupKey, 'home'>, Entry[]> } {
+  const p = workspace.permissions;
+  const has = (permission?: string) => !permission || p.includes(permission);
+  const pick = (list: Entry[]) => list.filter((entry) => has(entry[5]));
+
+  if (workspace.kind === 'member') {
+    return {
+      home: pick([['overview', 'Home', 'الرئيسية', '', 'grid']]),
+      groups: {
+        operations: pick([
+          ['tasks', 'My Tasks', 'مهامي', 'tasks', 'tasks'],
+          ['performance', 'My Performance', 'أدائي', 'performance', 'chart'],
+          ['meetings', 'Meetings & My QR', 'الاجتماعات وكود حضوري', 'meetings', 'calendar'],
+          ['team', 'My Teams', 'فرقي', 'team', 'users'],
+          ['ledger', 'Team Ledger', 'خزنة التيم', 'ledger', 'wallet'],
+          ['references', 'References', 'المراجع', 'references', 'book'],
+        ]),
+        icpc: pick([['icpc', 'ICPC Hub', 'ICPC Hub', 'icpc', 'code']]),
+        web: pick([['projects', 'Web Projects', 'مشروعات الويب', 'projects', 'folder']]),
+        communication: pick([['notifications', 'Notifications', 'الإشعارات', 'notifications', 'bell']]),
+        account: pick([['settings', 'Profile & Settings', 'الحساب والإعدادات', 'settings', 'settings']]),
+      },
+    };
+  }
+
+  if (workspace.kind === 'admin') {
+    return {
+      home: pick([['dashboard', 'Dashboard', 'الرئيسية', 'dashboard', 'grid', 'dashboard']]),
+      groups: {
+        operations: pick([
+          ['tasks', 'Tasks', 'المهام', 'tasks', 'tasks', 'tasks'],
+          ['members', 'Members', 'الأعضاء', 'members', 'users', 'members'],
+          ['teams', 'Internal Teams', 'الفرق الداخلية', 'teams', 'users', 'members'],
+          ['performance', 'Evaluations & Ranking', 'التقييمات والترتيب', 'performance', 'chart', 'ranking'],
+          ['meetings', 'Meetings & Attendance', 'الاجتماعات والحضور', 'meetings', 'calendar', 'members'],
+          ['ledger', 'Ledger', 'الخزنة', 'ledger', 'wallet', 'members'],
+          ['references', 'References', 'المصادر', 'references', 'book', 'members'],
+        ]),
+        icpc: pick([['icpc', 'ICPC Hub', 'ICPC Hub', 'icpc', 'code', 'dashboard']]),
+        web: pick([['web-projects', 'Web Projects', 'مشروعات الويب', 'web-projects', 'folder', 'web_projects']]),
+        communication: pick([
+          ['announcements', 'Announcements', 'الإعلانات', 'announcements', 'megaphone', 'announcements'],
+          ['communications', 'Telegram & Queue', 'بوت تلجرام', 'communications', 'message', 'whatsapp'],
+          ['assistant', 'AI Assistant', 'المساعد الذكي', 'assistant', 'sparkles', 'ai_assistant'],
+        ]),
+        account: pick([['access', 'Admins & Access', 'إدارة المشرفين والصلاحيات', 'access', 'shield', 'owner']]),
+      },
+    };
+  }
+
+  return {
+    home: pick([['overview', 'Team Home', 'الرئيسية', '', 'grid', 'dashboard']]),
+    groups: {
+      operations: pick([
+        ['tasks', 'Team Tasks', 'مهام الفريق', 'tasks', 'tasks', 'tasks'],
+        ['members', 'Team Members', 'أعضاء الفريق', 'members', 'users', 'members'],
+        ['performance', 'Evaluations & Ranking', 'التقييمات والترتيب', 'performance', 'chart', 'ranking'],
+        ['plan', 'Plan & Schedule', 'الخطة والجدول', 'plan', 'calendar', 'dashboard'],
+        ['notes', 'Team Notes', 'ملاحظات الفريق', 'notes', 'book', 'notes'],
+        ['announcements', 'Announcements', 'الإعلانات', 'announcements', 'megaphone', 'announcements'],
+        ['ledger', 'Team Ledger', 'مالية الفريق', 'ledger', 'wallet', 'members'],
+      ]),
+      icpc: [],
+      web: [],
+      communication: [],
+      account: [],
+    },
+  };
+}
+
+export function navigationGroups(workspace: ShellWorkspace): NavigationGroup[] {
   const base = workspaceBase(workspace);
-
-  const entries: Array<
-    [string, string, string, string, NavigationIcon, NavigationItem['group'], string?]
-  > =
-    workspace.kind === 'member'
-      ? [
-          ['overview', 'Overview', 'نظرة عامة', '', 'grid', 'core'],
-          ['tasks', 'Tasks', 'مهامي', 'tasks', 'tasks', 'core'],
-          ['performance', 'Performance & Ranking', 'الأداء والترتيب', 'performance', 'chart', 'core'],
-          ['team', 'My Team', 'فريقي', 'team', 'users', 'work'],
-          ['projects', 'Web Projects', 'مشاريع الويب', 'projects', 'folder', 'work'],
-          ['icpc', 'ICPC Hub', 'مركز ICPC', 'icpc', 'code', 'work'],
-          ['meetings', 'Meetings & Schedule', 'الاجتماعات والجدول', 'meetings', 'calendar', 'operations'],
-          ['ledger', 'Ledger', 'السجل المالي', 'ledger', 'wallet', 'operations'],
-          ['references', 'References', 'المراجع', 'references', 'book', 'operations'],
-          ['notifications', 'Notifications', 'الإشعارات', 'notifications', 'bell', 'system'],
-          ['settings', 'Profile & Settings', 'الملف والإعدادات', 'settings', 'settings', 'system'],
-        ]
-      : workspace.kind === 'admin'
-        ? [
-            ['dashboard', 'Main Dashboard', 'لوحة التحكم الرئيسية', 'dashboard', 'grid', 'core', 'dashboard'],
-            ['tasks', 'Tasks & Reviews', 'المهام والمراجعات', 'tasks', 'tasks', 'core', 'tasks'],
-            ['performance', 'Performance & Ranking', 'الأداء والتقييم والترتيب', 'performance', 'chart', 'core', 'ranking'],
-            ['teams', 'Teams', 'الفرق', 'teams', 'users', 'work', 'members'],
-            ['members', 'Members', 'الأعضاء', 'members', 'users', 'work', 'members'],
-            ['web-projects', 'Web Projects', 'مشاريع الويب', 'web-projects', 'folder', 'work', 'web_projects'],
-            ['icpc', 'ICPC Hub', 'مركز ICPC', 'icpc', 'code', 'work', 'dashboard'],
-            ['meetings', 'Meetings & Schedule', 'الاجتماعات والجدول', 'meetings', 'calendar', 'operations', 'members'],
-            ['ledger', 'Ledger', 'السجل المالي', 'ledger', 'wallet', 'operations', 'members'],
-            ['references', 'References', 'المراجع', 'references', 'book', 'operations', 'members'],
-            ['announcements', 'Announcements', 'الإعلانات', 'announcements', 'megaphone', 'operations', 'announcements'],
-            ['communications', 'Telegram & Queue', 'تيليجرام والطابور', 'communications', 'message', 'system', 'whatsapp'],
-            ['assistant', 'AI Assistant', 'المساعد الذكي', 'assistant', 'sparkles', 'system', 'ai_assistant'],
-            ['access', 'Access & Governance', 'الصلاحيات والحوكمة', 'access', 'shield', 'system', 'owner'],
-          ]
-        : [
-            ['overview', 'Team Overview', 'نظرة عامة للفريق', '', 'grid', 'core', 'dashboard'],
-            ['tasks', 'Team Tasks', 'مهام الفريق', 'tasks', 'tasks', 'core', 'tasks'],
-            ['performance', 'Performance & Ranking', 'الأداء والتقييم والترتيب', 'performance', 'chart', 'core', 'ranking'],
-            ['members', 'Team Roster', 'أعضاء الفريق', 'members', 'users', 'work', 'members'],
-            ['plan', 'Plan & Schedule', 'الخطة والجدول', 'plan', 'calendar', 'work', 'dashboard'],
-            ['notes', 'Team Notes', 'ملاحظات الفريق', 'notes', 'book', 'operations', 'notes'],
-            ['announcements', 'Announcements', 'إعلانات الفريق', 'announcements', 'megaphone', 'operations', 'announcements'],
-            ['ledger', 'Team Ledger', 'مالية الفريق', 'ledger', 'wallet', 'operations', 'members'],
-          ];
-
-  return entries
-    .filter(([, , , , , , permission]) => !permission || workspace.permissions.includes(permission))
-    .map(([key, label, labelAr, path, icon, group]) => ({
+  const { home, groups } = entriesFor(workspace);
+  const toItems = (entries: Entry[], group: NavigationGroupKey): NavigationItem[] =>
+    entries.map(([key, label, labelAr, path, icon]) => ({
       key,
       label,
       labelAr,
@@ -186,4 +242,17 @@ export function navigationItems(workspace: ShellWorkspace): NavigationItem[] {
       group,
       href: path ? `${base}/${path}` : base,
     }));
+  const result: NavigationGroup[] = [
+    { key: 'home', label: 'Home', labelAr: 'الرئيسية', home: true, items: toItems(home, 'home') },
+  ];
+  for (const key of LAYOUT) {
+    const items = toItems(groups[key], key);
+    if (items.length) result.push({ key, label: GROUP_LABELS[key][1], labelAr: GROUP_LABELS[key][0], items });
+  }
+  return result;
+}
+
+/** Flat, permission-filtered list used for route authorization checks. */
+export function navigationItems(workspace: ShellWorkspace): NavigationItem[] {
+  return navigationGroups(workspace).flatMap((group) => group.items);
 }
