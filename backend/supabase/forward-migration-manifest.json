@@ -838,5 +838,25 @@
     "remote_applied_timestamp": null,
     "original_source_version": "20261226180000",
     "original_source_filename": "backend/supabase/migrations/20261226180000_work_task_edit.sql"
+  },
+  {
+    "version": "20261227090000",
+    "name": "task_automation_bonus_strikes",
+    "canonical_repository_filename": "backend/supabase/migrations/20261227090000_task_automation_bonus_strikes.sql",
+    "sha256": "df22c8814ea6f534f5b7425b2349a5eff7fbf6d3d3b6927bd476260ef8aafa24",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261227090000",
+    "original_source_filename": "20261227090000_task_automation_bonus_strikes.sql"
+  },
+  {
+    "version": "20261227090001",
+    "name": "task_automation_rpc_and_sweep",
+    "canonical_repository_filename": "backend/supabase/migrations/20261227090001_task_automation_rpc_and_sweep.sql",
+    "sha256": "881a2f4b2420b42a050fd5e95fad4f93084d391cbc0c9f8309bfadd4519f9a78",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261227090001",
+    "original_source_filename": "20261227090001_task_automation_rpc_and_sweep.sql"
   }
 ]
