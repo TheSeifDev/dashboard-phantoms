@@ -44,7 +44,9 @@ test('GitHub toggle excludes and restores public calendar data without changing 
   await expect(panel(page).getByTestId('github-total')).toHaveText('6');
   await panel(page).getByLabel('Select a member for the contribution history').selectOption({label:'Fixture owner · @fixture-owner'});
   await expect(panel(page).locator('.gh-identity a')).toHaveText('@fixture-owner');
-  expect((await page.request.get('/admin/dashboard?member=99999999')).status()).toBe(404);
+  const date = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+  const parts = Object.fromEntries(date.map(part => [part.type,part.value]));
+  expect((await page.request.get(`/api/product/github-day?date=${parts.year}-${parts.month}-${parts.day}&member=99999999`)).status()).toBe(404);
 });
 
 test('linked account with no public contributions has an empty state', async ({page}) => {
