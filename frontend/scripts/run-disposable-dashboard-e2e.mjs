@@ -410,7 +410,7 @@ async function main() {
     return;
   }
   if (args.has('--compile-only')) {
-    await runChild('npm', ['run', 'build'], { env: childEnvironment(null) });
+    await runChild('npm', ['run', 'build:vite'], { env: childEnvironment(null) });
     return;
   }
   const status = readLocalStatus();
@@ -421,7 +421,7 @@ async function main() {
   for (const variant of vapidVariants) {
     const buildEnv = childEnvironment(status, { VITE_VAPID_PUBLIC_KEY: variant.key });
     console.log(`[dashboard-e2e] building frontend with ${variant.name} VAPID readiness…`);
-    await runChild('npm', ['run', 'build'], { env: buildEnv });
+    await runChild('npm', ['run', 'build:vite'], { env: buildEnv });
     const fixtures = await seedFixtures(status, variant.name);
     let preview;
     try {

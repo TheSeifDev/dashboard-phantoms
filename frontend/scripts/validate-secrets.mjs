@@ -21,6 +21,7 @@ const isBuildArtifactsOnly = process.argv.includes('--build-artifacts');
 const IGNORED_SOURCE_DIRS = new Set([
   'node_modules',
   '.git',
+  '.next',
   '.temp',
   '.system_generated',
   '.gemini',
@@ -184,6 +185,7 @@ function traverseDirectory(dir, isArtifact = false) {
 // ── 1. Scan Build Artifacts ────────────────────────────────────────────────
 const ARTIFACT_DIRS = [
   path.join(ROOT, 'frontend', 'dist'),
+  path.join(ROOT, 'frontend', '.next', 'static'),
   path.join(ROOT, 'frontend', 'android', 'app', 'src', 'main', 'assets', 'public'),
   path.join(ROOT, 'frontend', 'android', 'app', 'build', 'outputs'),
   path.join(ROOT, 'frontend', 'build'),

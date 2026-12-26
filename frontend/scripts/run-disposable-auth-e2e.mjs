@@ -827,14 +827,14 @@ async function main() {
     return;
   }
   if (args.has('--compile-only')) {
-    await runChild('npm', ['run', 'build'], { env: childEnvironment(null), inheritOutput: true });
+    await runChild('npm', ['run', 'build:vite'], { env: childEnvironment(null), inheritOutput: true });
     return;
   }
 
   const status = readLocalStatus();
   await waitForMailpit();
   const buildEnv = childEnvironment(status);
-  await runChild('npm', ['run', 'build'], { env: buildEnv });
+  await runChild('npm', ['run', 'build:vite'], { env: buildEnv });
   const messageIds = new Set();
   const seeded = await seedFixtures(status);
   const lifecycle = await runAuthFixtureLifecycle({

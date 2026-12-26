@@ -267,6 +267,32 @@ export function ContributionTrendPanel({
 
 export function DashboardWidgets({ metrics, tasks, contributions, activity, people, permissions, onOpenDay, compact = false }: DashboardWidgetsProps) {
   const navigate = useNavigate();
+  return (
+    <DashboardWidgetsInner
+      metrics={metrics}
+      tasks={tasks}
+      contributions={contributions}
+      activity={activity}
+      people={people}
+      permissions={permissions}
+      onOpenDay={onOpenDay}
+      compact={compact}
+      onNavigate={(path) => navigate(path)}
+    />
+  );
+}
+
+export function DashboardWidgetsInner({
+  metrics,
+  tasks,
+  contributions,
+  activity,
+  people,
+  permissions,
+  onOpenDay,
+  compact = false,
+  onNavigate,
+}: DashboardWidgetsProps & { onNavigate: (path: string) => void }) {
   const { t, number, date } = useLocale();
   const reducedMotion = useReducedMotion();
   const taskSlices = [
@@ -317,7 +343,7 @@ export function DashboardWidgets({ metrics, tasks, contributions, activity, peop
         subtitle={t(`الحالة الحالية عبر ${number(tasks.length)} تكليفات محمّلة`, `${number(tasks.length)} task records · current states`)}
         icon={<PieChartIcon size={18} />}
         tone="violet"
-        action={permissions.tasks ? { label: t('إدارة المهام', 'Manage tasks'), onClick: () => navigate('/admin/tasks') } : undefined}
+        action={permissions.tasks ? { label: t('إدارة المهام', 'Manage tasks'), onClick: () => onNavigate('/admin/tasks') } : undefined}
       >
         {nonEmptySlices.length > 0 ? (
           <div className="dashboard-status-layout">
@@ -357,7 +383,7 @@ export function DashboardWidgets({ metrics, tasks, contributions, activity, peop
         subtitle={t('توزيع مبني على حقول ملفات الأعضاء', 'Distribution from existing member profile fields')}
         icon={<Laptop size={18} />}
         tone="cyan"
-        action={permissions.members ? { label: t('عرض الأعضاء', 'View members'), onClick: () => navigate('/admin/members') } : undefined}
+        action={permissions.members ? { label: t('عرض الأعضاء', 'View members'), onClick: () => onNavigate('/admin/members') } : undefined}
       >
         {metrics.totalMembers > 0 ? (
           <div className="dashboard-chart dashboard-device-chart" dir="ltr" aria-label={t('أنواع الأجهزة المسجلة للأعضاء', 'Devices recorded for team members')}>
@@ -384,7 +410,7 @@ export function DashboardWidgets({ metrics, tasks, contributions, activity, peop
         subtitle={t('المحفوظ في ملاحظات الإدارة', 'Based on recorded admin notes')}
         icon={<Trophy size={18} />}
         tone="amber"
-        action={permissions.ranking ? { label: t('عرض الترتيب', 'View ranking'), onClick: () => navigate('/admin/ranking') } : undefined}
+        action={permissions.ranking ? { label: t('عرض الترتيب', 'View ranking'), onClick: () => onNavigate('/admin/performance?tab=ranking') } : undefined}
       >
         {(metrics.topMembers.length || metrics.lowestMembers.length) ? (
           <div className="dashboard-leaderboard-grid">
@@ -429,7 +455,7 @@ export function DashboardWidgets({ metrics, tasks, contributions, activity, peop
         subtitle={t('وفق مواعيد التسليم والحالة الحالية', 'Based on deadlines and current task state')}
         icon={<CalendarClock size={18} />}
         tone="red"
-        action={permissions.tasks ? { label: t('عرض المهام', 'View tasks'), onClick: () => navigate('/admin/tasks') } : undefined}
+        action={permissions.tasks ? { label: t('عرض المهام', 'View tasks'), onClick: () => onNavigate('/admin/tasks') } : undefined}
       >
         {metrics.lateMembers.length > 0 ? (
           <ul className="dashboard-late-list">

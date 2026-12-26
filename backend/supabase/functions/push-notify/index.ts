@@ -5,6 +5,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const allowedOrigins = new Set([
   ...(Deno.env.get('PHANTOMS_ALLOWED_ORIGINS') ?? '').split(',').map((origin) => origin.trim()),
   (Deno.env.get('PHANTOMS_APP_URL') ?? '').trim().replace(/\/+$/, ''),
+  'https://dashboard.phantoms.theseif.com',
+  'https://dashboard-phantoms.vercel.app',
   'https://admin-phantoms.vercel.app',
   'https://localhost',
   'http://localhost',

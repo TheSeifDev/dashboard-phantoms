@@ -834,14 +834,32 @@ Deno.serve(async (request) => {
   }
 
   if (action === 'status') {
-    if (request.headers.get('x-telegram-secret') !== config.webhook_secret) {
+    const expectedSecret = typeof config.webhook_secret === 'string' ? config.webhook_secret : '';
+    const providedStatusSecret = request.headers.get('x-telegram-secret') ?? '';
+    if (!expectedSecret || providedStatusSecret.length !== expectedSecret.length) {
+      return json({ error: 'forbidden' }, 403);
+    }
+    let statusDiff = 0;
+    for (let i = 0; i < expectedSecret.length; i++) {
+      statusDiff |= providedStatusSecret.charCodeAt(i) ^ expectedSecret.charCodeAt(i);
+    }
+    if (statusDiff !== 0) {
       return json({ error: 'forbidden' }, 403);
     }
     const info = config.token ? await telegram(config, 'getWebhookInfo', {}) : { ok: false };
     return json({ ok: true, webhook: info });
   }
 
-  if (request.headers.get('x-telegram-bot-api-secret-token') !== config.webhook_secret) {
+  const expectedWebhookSecret = typeof config.webhook_secret === 'string' ? config.webhook_secret : '';
+  const providedWebhookSecret = request.headers.get('x-telegram-bot-api-secret-token') ?? '';
+  if (!expectedWebhookSecret || providedWebhookSecret.length !== expectedWebhookSecret.length) {
+    return json({ error: 'forbidden' }, 403);
+  }
+  let webhookDiff = 0;
+  for (let i = 0; i < expectedWebhookSecret.length; i++) {
+    webhookDiff |= providedWebhookSecret.charCodeAt(i) ^ expectedWebhookSecret.charCodeAt(i);
+  }
+  if (webhookDiff !== 0) {
     return json({ error: 'forbidden' }, 403);
   }
 
