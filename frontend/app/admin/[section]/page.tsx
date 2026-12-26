@@ -78,7 +78,7 @@ export default async function AdminSectionPage({
       {section === 'meetings' && (
         <MeetingsAttendanceView
           meetingChoices={data.choices.meeting ?? []}
-          canGenerateQr={true}
+          canRecord={workspace.permissions.includes('members')}
         />
       )}
       <ProductSectionView

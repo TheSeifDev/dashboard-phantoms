@@ -4,7 +4,8 @@ import {
   formatCairoDateTime,
   PHANTOMS_TIME_ZONE,
 } from '../../../../packages/domain/src/date-time.ts';
-import { GatewayError, restSelect, rpc, sessionToken, uuid } from './gateway';
+import { GatewayError, logServerLoaderError, restSelect, rpc, sessionToken, uuid } from './gateway';
+import { memberAttendanceCard, type AttendanceMember } from './attendance';
 import { navigationItems, workspaceBase, type ShellWorkspace } from './navigation';
 import { shellData } from './shell';
 
@@ -387,6 +388,8 @@ export type ProductPageData = {
   choices: Record<string, Array<{ value: string; label: string }>>;
   initialByChoice: Record<string, Record<string, string>>;
   icpcCanManage: boolean;
+  /** Static academic-ID QR card for the signed-in member (member `meetings` only). */
+  attendanceCard?: AttendanceMember;
   kpis?: Array<{ label: string; labelAr?: string; value: string; tone?: 'primary' | 'success' | 'warning' | 'danger' }>;
 };
 
@@ -413,6 +416,7 @@ export async function productPage(
   const panels: ProductPanel[] = [];
   const initial: Record<string, string> = {};
   let icpcCanManage = false;
+  let attendanceCard: AttendanceMember | undefined;
   const choices: Record<string, Array<{ value: string; label: string }>> = {};
   const initialByChoice: Record<string, Record<string, string>> = {};
   const kpis: NonNullable<ProductPageData['kpis']> = [];
@@ -693,6 +697,18 @@ export async function productPage(
           { title: ['title'], detail: ['description'], meta: ['mode'], date: 'starts_at', url: 'online_url' },
           key === 'meetings' ? 'الاجتماعات المجدولة' : key === 'upcoming' ? 'الاجتماعات القادمة' : 'الاجتماعات السابقة',
         );
+      }
+    }
+    if (kind === 'member') {
+      try {
+        attendanceCard = await memberAttendanceCard(token);
+      } catch (error) {
+        logServerLoaderError({
+          route: '/member/meetings',
+          loader: 'productPage:meetings',
+          operation: 'rpc:member_attendance_card',
+          error,
+        });
       }
     }
     if (kind === 'admin') {
@@ -1085,7 +1101,7 @@ export async function productPage(
     }));
   }
 
-  return { workspace, panels, initial, choices, initialByChoice, icpcCanManage, kpis };
+  return { workspace, panels, initial, choices, initialByChoice, icpcCanManage, attendanceCard, kpis };
 }
 
 export const productSection = productPage;

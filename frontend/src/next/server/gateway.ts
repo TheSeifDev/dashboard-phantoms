@@ -133,9 +133,10 @@ export async function rpc(name: string, args: object, token: string): Promise<un
       code?: string;
       message?: string;
     };
-    const status = error.message?.includes('MEMBER_SESSION_REQUIRED')
+    const message = error.message ?? '';
+    const status = message.includes('MEMBER_SESSION_REQUIRED')
       ? 401
-      : error.code === '42501'
+      : error.code === '42501' || /(ADMIN|MEMBER)_SCOPE_REQUIRED/.test(message)
         ? 403
         : error.code === 'P0002'
           ? 404
