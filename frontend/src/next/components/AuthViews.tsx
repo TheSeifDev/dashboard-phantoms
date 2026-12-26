@@ -3,9 +3,32 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Download, Globe, KeyRound, Lock, Mail, Moon, ShieldCheck, Smartphone, Sun, UserPlus } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  Download,
+  Eye,
+  EyeOff,
+  Flame,
+  GitMerge,
+  Globe,
+  History,
+  KeyRound,
+  Lock,
+  LockKeyhole,
+  Mail,
+  Moon,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Sun,
+  UserPlus,
+} from 'lucide-react';
 import { useLocale } from '../../i18n/useLocale';
 import { useThemeStore } from '../../store/theme';
+import { LanguageToggle } from '../../i18n/LanguageToggle';
+import { AuthHive } from '../../components/motion/AuthHive';
+import { PhantomsLogo } from '../../components/brand/PhantomsLogo';
 
 function AuthTopControls() {
   const { locale, setLocale, t } = useLocale();
@@ -44,14 +67,25 @@ function AuthTopControls() {
 
 export function UnifiedLoginView() {
   const router = useRouter();
-  const { t } = useLocale();
+  const { locale, dir, t } = useLocale();
+  const { theme, toggle } = useThemeStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!email.trim() || !password) {
+      setError(
+        t(
+          'أدخل البريد الإلكتروني وكلمة المرور للمتابعة.',
+          'Please enter both your email address and password.',
+        ),
+      );
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -74,93 +108,210 @@ export function UnifiedLoginView() {
       }
       router.push(data.redirectTo || '/member');
       router.refresh();
+    } catch {
+      setError(
+        t(
+          'تعذر الاتصال بالخادم حالياً. حاول مرة أخرى بعد لحظات.',
+          'Unable to reach the server right now. Please try again shortly.',
+        ),
+      );
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="ph-auth-stage">
-      <main className="ph-auth-card">
-        <AuthTopControls />
-
-        <div>
-          <span className="ph-page-kicker">
-            <ShieldCheck size={14} aria-hidden="true" />
-            {t('دخول موحد وآمن', 'Unified Server-Verified Sign-In')}
+    <div className="auth-shell" dir={dir} lang={locale}>
+      <header className="auth-topbar">
+        <Link className="auth-brand" href="/login" aria-label={t('PHANTOMS — الرئيسية', 'PHANTOMS — Home')}>
+          <PhantomsLogo size="md" />
+          <span className="sr-only">
+            <strong>PHANTOMS</strong>
           </span>
-          <h1 className="ph-page-title" style={{ fontSize: '1.5rem' }}>
-            {t('تسجيل الدخول إلى PHANTOMS', 'Sign in to PHANTOMS')}
-          </h1>
-          <p className="ph-page-desc" style={{ marginTop: 4 }}>
-            {t(
-              'حساب واحد للأعضاء وقادة الفرق والإدارة — سيتم توجيهك تلقائياً لمساحاتك المصرح بها.',
-              'One account for Members, Team Heads, Monitors, Admins, and Owners.',
-            )}
-          </p>
-        </div>
-
-        {error && (
-          <div className="ph-alert" data-tone="danger" role="alert">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <label className="ph-label">
-            <span>{t('البريد الإلكتروني', 'Email address')}</span>
-            <input
-              type="email"
-              className="ph-input"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@phantoms.com"
-              required
-            />
-          </label>
-
-          <label className="ph-label">
-            <span>{t('كلمة المرور', 'Password')}</span>
-            <input
-              type="password"
-              className="ph-input"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-            />
-          </label>
-
-          <button type="submit" className="ph-btn-primary" disabled={busy}>
-            <Lock size={15} aria-hidden="true" />
-            <span>{busy ? t('جارٍ الدخول…', 'Signing in…') : t('تسجيل الدخول', 'Sign in')}</span>
+        </Link>
+        <span className="auth-topbar-caption">
+          {t('نظام إدارة العمليات والتكليفات', 'Operations and task management')}
+        </span>
+        <div className="auth-controls">
+          <LanguageToggle />
+          <button
+            type="button"
+            onClick={toggle}
+            className="auth-theme-toggle"
+            aria-label={
+              theme === 'dark'
+                ? t('شغّل الوضع الفاتح', 'Switch to light mode')
+                : t('شغّل الوضع الداكن', 'Switch to dark mode')
+            }
+          >
+            {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
           </button>
-        </form>
-
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'space-between',
-            gap: 8,
-            paddingTop: 10,
-            borderTop: '1px solid var(--glass-hairline)',
-            fontSize: 13,
-          }}
-        >
-          <Link href="/forgot-password" style={{ color: 'var(--primary)', fontWeight: 600 }}>
-            {t('نسيت كلمة المرور؟', 'Forgot password?')}
-          </Link>
-          <Link href="/join" style={{ color: 'var(--primary)', fontWeight: 600 }}>
-            {t('لدي رمز دعوة', 'Have an invite token?')}
-          </Link>
-          <Link href="/download" style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
-            {t('تحميل التطبيق', 'Mobile & PWA')}
-          </Link>
         </div>
+      </header>
+
+      <main className="auth-layout">
+        <section className="auth-story" aria-label={t('عن PHANTOMS', 'About PHANTOMS')}>
+          <div className="auth-story-copy-block">
+            <p className="auth-eyebrow">
+              DESIGN FROM THE SHADOW <span>•</span> IDEAS INTO IMPACT.
+            </p>
+            <h1>{t('فريق واحد. تأثير أبعد.', 'One team. Greater impact.')}</h1>
+            <p className="auth-story-copy">
+              {t(
+                'وصّل الناس بالأفكار. نظّم المهام، وتابع الإنجاز مع PHANTOMS.',
+                'Connect people and ideas. Organise tasks and track progress with PHANTOMS.',
+              )}
+            </p>
+          </div>
+          <AuthHive />
+          <ul className="auth-features">
+            <li>
+              <i>
+                <GitMerge size={15} aria-hidden="true" />
+              </i>
+              <span>{t('تسليمات المهام وGitHub في خلية واحدة', 'Task deliveries and GitHub in one hive')}</span>
+            </li>
+            <li>
+              <i>
+                <Flame size={15} aria-hidden="true" />
+              </i>
+              <span>{t('اللون يسخن كل ما زاد عدد المشاركين', 'Cells heat up as more people pitch in')}</span>
+            </li>
+            <li>
+              <i>
+                <History size={15} aria-hidden="true" />
+              </i>
+              <span>{t('سجل كامل لكل يوم بضغطة', 'Full history of any day in one click')}</span>
+            </li>
+          </ul>
+        </section>
+
+        <section className="auth-panel" aria-labelledby="auth-title">
+          <div className="auth-heading">
+            <span className="auth-badge">
+              <Sparkles size={16} aria-hidden="true" />
+              {t('مساحة العمل والتكليفات', 'Workspace and tasks')}
+            </span>
+            <h2 id="auth-title">{t('دخول أعضاء PHANTOMS', 'PHANTOMS sign-in')}</h2>
+            <p>
+              {t(
+                'حساب واحد للأعضاء وقادة الفرق والإدارة — سيتم توجيهك تلقائياً لمساحاتك المصرح بها.',
+                'One account for Members, Team Heads, Monitors, Admins, and Owners.',
+              )}
+            </p>
+          </div>
+
+          {error && (
+            <div className="auth-error" role="alert" data-testid="login-error">
+              <AlertCircle size={18} aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <form onSubmit={onSubmit} method="post" className="auth-form" noValidate aria-busy={busy || undefined}>
+            <label className="auth-field" htmlFor="member-email">
+              {t('البريد الإلكتروني', 'Email address')}
+              <span className="auth-input-wrap">
+                <Mail size={17} aria-hidden="true" />
+                <input
+                  id="member-email"
+                  name="email"
+                  type="email"
+                  dir="ltr"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoComplete="email"
+                  required
+                  maxLength={254}
+                  placeholder="name@phantoms.com"
+                  value={email}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (error) setError(null);
+                  }}
+                />
+              </span>
+            </label>
+
+            <label className="auth-field" htmlFor="member-password">
+              {t('كلمة المرور', 'Password')}
+              <span className="auth-input-wrap">
+                <LockKeyhole size={17} aria-hidden="true" />
+                <input
+                  id="member-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  dir="ltr"
+                  autoComplete="current-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  required
+                  placeholder="••••••••"
+                  value={password}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (error) setError(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="auth-password-toggle"
+                  data-testid="login-password-toggle"
+                  disabled={busy}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword
+                      ? t('إخفاء كلمة المرور', 'Hide password')
+                      : t('إظهار كلمة المرور', 'Show password')
+                  }
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </span>
+            </label>
+
+            <button type="submit" className="auth-submit" disabled={busy} aria-busy={busy || undefined}>
+              <span>{busy ? t('بنتحقق بأمان…', 'Verifying securely…') : t('تسجيل الدخول', 'Sign in')}</span>
+              {!busy && <ArrowLeft size={18} aria-hidden="true" />}
+            </button>
+
+            {busy && (
+              <p
+                className="-mt-2 text-center text-xs leading-5 text-[var(--text-muted)]"
+                role="status"
+                aria-live="polite"
+              >
+                {t(
+                  'جارٍ التحقق من بيانات الدخول والصلاحيات. سيستغرق ذلك لحظات.',
+                  'Checking your credentials and workspace access. This will take a moment.',
+                )}
+              </p>
+            )}
+          </form>
+
+          <div className="auth-footer">
+            <div className="grid gap-2 text-center text-sm text-[var(--text-2)]">
+              <Link className="auth-inline-link justify-center" href="/forgot-password">
+                {t('نسيت كلمة المرور؟', 'Forgot your password?')}
+              </Link>
+              <Link className="auth-inline-link justify-center" href="/join">
+                {t('لديك دعوة؟ إنشاء كلمة مرور', 'Have an invitation? Set a password')}
+              </Link>
+              <Link className="auth-inline-link justify-center" href="/download">
+                {t('تطبيق PHANTOMS للموبايل (أندرويد و iOS)', 'Get the PHANTOMS app (Android & iOS)')}
+              </Link>
+            </div>
+          </div>
+        </section>
       </main>
+
+      <footer className="auth-page-footer" dir="ltr" lang="en">
+        DESIGN FROM THE SHADOW <span>•</span> IDEAS INTO IMPACT. <strong>© 2026 PHANTOMS</strong>
+      </footer>
     </div>
   );
 }

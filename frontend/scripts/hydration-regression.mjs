@@ -156,6 +156,54 @@ try {
   const routes = ['/login', '/admin/dashboard', '/admin/tasks', '/admin/performance', '/member'];
 
   for (const tc of testCases) {
+    // 1) Unauthenticated /login pass: verify legacy PHANTOMS login card, Show/Hide Password toggle, invalid credentials, and RTL
+    {
+      const anonCtx = await browser.newContext({ viewport: tc.viewport });
+      await anonCtx.addInitScript(
+        ({ theme, locale }) => {
+          localStorage.setItem('tms_theme', theme);
+          localStorage.setItem('phantoms_locale', locale);
+        },
+        { theme: tc.theme, locale: tc.locale },
+      );
+      const loginPage = await anonCtx.newPage();
+      const loginErrors = [];
+      loginPage.on('pageerror', (err) => loginErrors.push(`pageerror: ${err.message}`));
+      loginPage.on('console', (msg) => {
+        if (msg.type() === 'error') loginErrors.push(`console.error: ${msg.text()}`);
+      });
+      const loginRes = await loginPage.goto(`http://127.0.0.1:${port}/login`, {
+        waitUntil: mode === 'dev' ? 'load' : 'networkidle',
+        timeout: 60_000,
+      });
+      assert.ok(loginRes && loginRes.status() === 200, `[${tc.name}] /login returned HTTP ${loginRes?.status()}`);
+      const pwInput = loginPage.locator('#member-password');
+      const toggleBtn = loginPage.locator('[data-testid="login-password-toggle"]');
+      await pwInput.waitFor({ timeout: 10_000 });
+      await toggleBtn.waitFor({ timeout: 10_000 });
+      assert.equal(await pwInput.getAttribute('type'), 'password');
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'false');
+      await toggleBtn.click();
+      assert.equal(await pwInput.getAttribute('type'), 'text');
+      assert.equal(await toggleBtn.getAttribute('aria-pressed'), 'true');
+      await toggleBtn.click();
+      assert.equal(await pwInput.getAttribute('type'), 'password');
+      if (tc.locale === 'ar') {
+        assert.equal(await loginPage.locator('.auth-shell').getAttribute('dir'), 'rtl');
+      }
+      // Test invalid credentials safe error state
+      await loginPage.locator('#member-email').fill('invalid@phantoms.test');
+      await pwInput.fill('wrong-password-check');
+      await loginPage.locator('button[type="submit"]').click();
+      await loginPage.locator('[data-testid="login-error"]').waitFor({ timeout: 10_000 });
+      const hydrationOrRsc = loginErrors.filter((e) =>
+        /(#418|#441|hydration|server components|did not match|something went wrong)/i.test(e),
+      );
+      assert.deepEqual(hydrationOrRsc, [], `[${tc.name}] /login hydration errors: ${hydrationOrRsc.join(' | ')}`);
+      console.log(`PASS [${mode}] [${tc.name}] /login (unauthenticated: eye-toggle, invalid-error, RTL/mobile OK)`);
+      await anonCtx.close();
+    }
+
     const context = await browser.newContext({ viewport: tc.viewport });
     await context.addCookies([
       {
@@ -195,10 +243,18 @@ try {
       assert.equal(
         bodyText.includes('Something went wrong'),
         false,
-        `[${tc.name}] ${route} rendered error boundary`,
+        `[${tc.name}] ${route} rendered error boundary. Errors: ${errors.join(' | ')}`,
       );
       if (route === '/admin/dashboard') {
         await page.locator('[data-testid="dashboard-ready"]').waitFor({ timeout: 10_000 });
+      }
+      if (route === '/admin/tasks' && tc.name === 'desktop-dark-en') {
+        // Verify redesigned sidebar search & Cmd+K modal
+        await page.keyboard.press('Control+k');
+        const cmdInput = page.locator('.ph-cmd-input');
+        await cmdInput.waitFor({ timeout: 5_000 });
+        await cmdInput.fill('Ledger');
+        await page.keyboard.press('Escape');
       }
       const hydrationOrRscErrors = errors.filter((e) =>
         /(#418|#441|hydration|server components|did not match|something went wrong)/i.test(e),
