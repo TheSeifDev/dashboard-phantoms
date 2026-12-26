@@ -37,9 +37,10 @@ export async function POST(request: Request) {
       full_name: string | null;
       academic_number: string | null;
     }>(
-      token,
       'members',
-      `select=id,full_name,academic_number&email=eq.${encodeURIComponent(email)}&limit=1`,
+      'id,full_name,academic_number',
+      token,
+      { email: `eq.${email}`, limit: '1' },
     );
     const member = rows[0];
     if (!member) {

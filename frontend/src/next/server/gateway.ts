@@ -1,4 +1,5 @@
 import 'server-only';
+import crypto from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import type { TaskDetailRecord } from '../../../../packages/api/src/task-commands.ts';
@@ -10,9 +11,35 @@ export class GatewayError extends Error {
   constructor(
     public status: number,
     public userMessage?: string,
+    public meta?: { operation?: string; code?: string | null; correlationId?: string },
   ) {
     super(userMessage ?? 'Request failed');
   }
+}
+
+export function isAuthError(error: unknown): boolean {
+  return error instanceof GatewayError && (error.status === 401 || error.status === 403);
+}
+
+export function logServerLoaderError(context: {
+  route: string;
+  loader: string;
+  operation: string;
+  error: unknown;
+}) {
+  const status = context.error instanceof GatewayError ? context.error.status : 500;
+  const code = context.error instanceof GatewayError ? (context.error.meta?.code ?? null) : null;
+  const correlationId =
+    (context.error instanceof GatewayError && context.error.meta?.correlationId) ||
+    crypto.randomUUID().slice(0, 12);
+  console.error('[PHANTOMS ServerLoader]', {
+    route: context.route,
+    loader: context.loader,
+    operation: context.operation,
+    status,
+    code,
+    correlationId,
+  });
 }
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -117,8 +144,19 @@ export async function rpc(name: string, args: object, token: string): Promise<un
             : response.status === 401
               ? 401
               : 400;
-    console.error('[PHANTOMS Gateway]', { kind: 'rpc', name, status, code: error.code ?? null });
-    throw new GatewayError(status);
+    const correlationId = crypto.randomUUID().slice(0, 12);
+    console.error('[PHANTOMS Gateway]', {
+      kind: 'rpc',
+      operation: `rpc:${name}`,
+      status,
+      code: error.code ?? null,
+      correlationId,
+    });
+    throw new GatewayError(status, undefined, {
+      operation: `rpc:${name}`,
+      code: error.code ?? null,
+      correlationId,
+    });
   }
   return response.json();
 }
@@ -137,8 +175,21 @@ export async function restSelect<T = Record<string, unknown>>(
     headers: { apikey: key, Authorization: `Bearer ${token}` },
   });
   if (!response.ok) {
-    console.error('[PHANTOMS Gateway]', { kind: 'rest', table, status: response.status });
-    throw new GatewayError(response.status === 401 ? 401 : response.status === 403 ? 403 : 400);
+    const status = response.status === 401 ? 401 : response.status === 403 ? 403 : 400;
+    const correlationId = crypto.randomUUID().slice(0, 12);
+    const error = (await response.json().catch(() => ({}))) as { code?: string };
+    console.error('[PHANTOMS Gateway]', {
+      kind: 'rest',
+      operation: `rest:${table}`,
+      status,
+      code: error.code ?? null,
+      correlationId,
+    });
+    throw new GatewayError(status, undefined, {
+      operation: `rest:${table}`,
+      code: error.code ?? null,
+      correlationId,
+    });
   }
   const data = (await response.json()) as unknown;
   return Array.isArray(data) ? (data as T[]) : [];

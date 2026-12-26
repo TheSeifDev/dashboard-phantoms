@@ -3,7 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { WorkspaceRef } from '../../../../packages/domain/src/workspaces.ts';
 import type { InboxItem } from '../components/NotificationsInboxView';
 import type { TaskListItem } from '../components/TasksWorkspaceView';
-import { GatewayError, restSelect, rpc, sessionToken } from './gateway';
+import { GatewayError, isAuthError, logServerLoaderError, restSelect, rpc, sessionToken } from './gateway';
 import { navigationItems, type ShellWorkspace } from './navigation';
 import { shellData, type ShellData } from './shell';
 
@@ -230,23 +230,52 @@ export async function loadWorkspaceTasks(workspace: WorkspaceRef): Promise<TaskL
 
 export async function loadMemberInbox(): Promise<InboxItem[]> {
   const token = await sessionToken();
-  const raw = (await rpc('product_member_inbox', {}, token).catch(() => ({}))) as {
-    task_notifications?: Array<Record<string, unknown>>;
-    announcements?: Array<Record<string, unknown>>;
-  };
+  const [rawNotifs, rawAnnouncements] = await Promise.all([
+    rpc('work_my_notifications', {}, token).catch((error) => {
+      logServerLoaderError({
+        route: '/member/notifications',
+        loader: 'loadMemberInbox',
+        operation: 'rpc:work_my_notifications',
+        error,
+      });
+      if (isAuthError(error)) throw error;
+      return [];
+    }),
+    restSelect<Record<string, unknown>>(
+      'announcements',
+      'id,title,content,priority,is_active,created_at',
+      token,
+      { is_active: 'eq.true', order: 'created_at.desc', limit: '50' },
+    ).catch((error) => {
+      logServerLoaderError({
+        route: '/member/notifications',
+        loader: 'loadMemberInbox',
+        operation: 'rest:announcements',
+        error,
+      });
+      if (isAuthError(error)) throw error;
+      return [];
+    }),
+  ]);
+
+  const taskNotifications = Array.isArray(rawNotifs)
+    ? (rawNotifs as Array<Record<string, unknown>>)
+    : [];
+  const announcements = Array.isArray(rawAnnouncements) ? rawAnnouncements : [];
 
   const items: InboxItem[] = [];
-  for (const n of raw.task_notifications ?? []) {
+  for (const n of taskNotifications) {
+    const eventType = typeof n.type === 'string' ? n.type.replaceAll('_', ' ') : 'Task update';
     items.push({
       kind: 'task',
-      id: String(n.id ?? ''),
-      title: String(n.title ?? n.message ?? 'Task update'),
+      id: String(n.eventId ?? n.id ?? ''),
+      title: String(n.title ?? n.message ?? eventType),
       body: typeof n.body === 'string' ? n.body : typeof n.message === 'string' ? n.message : undefined,
-      read: Boolean(n.read_at || n.is_read),
-      createdAt: n.created_at ? String(n.created_at) : undefined,
+      read: Boolean(n.readAt || n.read_at || n.is_read),
+      createdAt: n.createdAt ? String(n.createdAt) : n.created_at ? String(n.created_at) : undefined,
     });
   }
-  for (const a of raw.announcements ?? []) {
+  for (const a of announcements) {
     items.push({
       kind: 'announcement',
       id: String(a.id ?? ''),
