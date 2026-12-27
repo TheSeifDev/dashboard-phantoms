@@ -4,9 +4,10 @@
   "webDir": "dist",
   "server": {
     "androidScheme": "https",
-    "url": "https://dashboard-phantoms.vercel.app",
+    "url": "https://dashboard.phantoms.theseif.com",
     "errorPath": "offline.html",
     "allowNavigation": [
+      "dashboard.phantoms.theseif.com",
       "dashboard-phantoms.vercel.app",
       "github.com"
     ]

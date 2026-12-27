@@ -38,6 +38,7 @@ import { useLocale } from '../../i18n/useLocale';
 import { useThemeStore } from '../../store/theme';
 import type { AccountIdentitySnapshot } from '../server/profile-data';
 import { AccountAvatar } from './AccountAvatar';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import {
   navigationActions,
   navigationGroups,
@@ -154,6 +155,8 @@ export function PhantomsShell({
   const [createOpen, setCreateOpen] = useState(false);
   const [workspaceMenuOrigin, setWorkspaceMenuOrigin] = useState<WorkspaceMenuOrigin | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [confirmingGlobalSignOut, setConfirmingGlobalSignOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const [isTablet, setIsTablet] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
@@ -390,16 +393,35 @@ export function PhantomsShell({
 
   useEffect(() => setHighlight(0), [searchQuery, searchOpen]);
 
-  async function handleSignOut() {
+  async function handleSignOut(scope: 'local' | 'global' = 'local') {
     setSigningOut(true);
+    setSignOutError(null);
     setAccountMenuOrigin(null);
     setWorkspaceMenuOrigin(null);
     setCreateOpen(false);
     try {
-      await fetch('/api/work/session', { method: 'DELETE' });
+      const response = await fetch(
+        scope === 'global' ? '/api/work/session?scope=global' : '/api/work/session',
+        { method: 'DELETE' },
+      );
+      const result = (await response.json().catch(() => ({}))) as {
+        localCleared?: boolean;
+        remoteRevoked?: boolean;
+      };
+      if (result.localCleared) {
+        router.replace(`/login?reason=${result.remoteRevoked ? 'signed_out' : 'logout_unconfirmed'}`);
+        router.refresh();
+        return;
+      }
+      setSignOutError(
+        t('تعذر إتمام تسجيل الخروج. الجلسة ما زالت مفتوحة؛ حاول مرة أخرى.', 'Sign out could not be completed. Your session may still be active; please retry.'),
+      );
+    } catch {
+      setSignOutError(
+        t('تعذر الاتصال لإتمام تسجيل الخروج. لم نغيّر الصفحة؛ حاول مرة أخرى.', 'Could not reach the server to sign out. This page was not changed; please retry.'),
+      );
     } finally {
-      router.push('/login');
-      router.refresh();
+      setSigningOut(false);
     }
   }
 
@@ -510,9 +532,17 @@ export function PhantomsShell({
         <span>{locale === 'ar' ? 'English' : 'العربية'}</span>
       </button>
       <div className="ph-profile-menu-sep" role="separator" />
-      <button type="button" role="menuitem" tabIndex={-1} className="ph-profile-menu-item" data-tone="danger" onClick={handleSignOut} disabled={signingOut}>
+      {signOutError && <p className="ph-profile-menu-item" role="alert">{signOutError}</p>}
+      <button type="button" role="menuitem" tabIndex={-1} className="ph-profile-menu-item" data-tone="danger" data-testid="logout-this-device" onClick={() => void handleSignOut('local')} disabled={signingOut}>
         <LogOut size={16} aria-hidden="true" />
-        <span>{signingOut ? t('جارٍ الخروج…', 'Signing out…') : t('تسجيل الخروج', 'Sign out')}</span>
+        <span>{signingOut ? t('جارٍ الخروج…', 'Signing out…') : t('الخروج من هذا الجهاز', 'Log out from this device')}</span>
+      </button>
+      <button type="button" role="menuitem" tabIndex={-1} className="ph-profile-menu-item" data-tone="danger" data-testid="logout-all-devices" onClick={() => {
+        closeAccountMenu();
+        setConfirmingGlobalSignOut(true);
+      }} disabled={signingOut}>
+        <LogOut size={16} aria-hidden="true" />
+        <span>{t('الخروج من كل الأجهزة', 'Log out from all devices')}</span>
       </button>
     </div>
   );
@@ -799,6 +829,7 @@ export function PhantomsShell({
   );
 
   return (
+    <>
     <div className="ph-app-frame" data-nav={collapsed ? 'rail' : 'full'}>
       <aside
         className="ph-sidebar"
@@ -977,5 +1008,22 @@ export function PhantomsShell({
         <main className="ph-content">{children}</main>
       </div>
     </div>
+    <ConfirmDialog
+      isOpen={confirmingGlobalSignOut}
+      onClose={() => setConfirmingGlobalSignOut(false)}
+      onConfirm={() => {
+        setConfirmingGlobalSignOut(false);
+        void handleSignOut('global');
+      }}
+      title={t('تأكيد تسجيل الخروج من كل الأجهزة', 'Confirm sign out on all devices')}
+      description={t(
+        'سيتم تسجيل الخروج من كل أجهزتك وإبطال الجلسات النشطة. هل تريد المتابعة؟',
+        'This will sign you out on every device and revoke active sessions. Continue?',
+      )}
+      confirmLabel={t('الخروج من كل الأجهزة', 'Log out from all devices')}
+      isPending={signingOut}
+      pendingLabel={t('جارٍ إبطال الجلسات…', 'Revoking sessions…')}
+    />
+    </>
   );
 }

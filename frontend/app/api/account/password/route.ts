@@ -1,6 +1,12 @@
 import { cookies } from 'next/headers';
 import { validNewPassword } from '../../../../../packages/domain/src/password.ts';
 import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  authCookieOptions,
+  isSecureRequest,
+} from '../../../../src/next/server/session-cookies';
+import {
   clientKey,
   enforceRateLimit,
   failure,
@@ -48,13 +54,28 @@ export async function POST(request: Request) {
     if (!response.ok || result?.ok !== true) {
       throw new GatewayError(response.status === 429 ? 429 : 400);
     }
-    await fetch(`${base}/auth/v1/logout?scope=local`, {
-      method: 'POST',
-      headers: { apikey: key, Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(5000),
-    }).catch(() => undefined);
-    (await cookies()).delete('phantoms_access');
-    return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+
+    let sessionsRevoked = false;
+    try {
+      const logout = await fetch(`${base}/auth/v1/logout?scope=global`, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { apikey: key, Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      sessionsRevoked = logout.ok || logout.status === 401;
+    } catch {
+      // The password change succeeded; local credentials are still cleared below.
+    }
+
+    const secure = isSecureRequest(request.url);
+    const jar = await cookies();
+    jar.set(ACCESS_COOKIE, '', authCookieOptions(secure, 0));
+    jar.set(REFRESH_COOKIE, '', authCookieOptions(secure, 0));
+    return Response.json(
+      { ok: true, sessionsRevoked },
+      { headers: { 'Cache-Control': 'no-store, max-age=0, must-revalidate' } },
+    );
   } catch (error) {
     return failure(error instanceof SyntaxError ? new GatewayError(400) : error);
   }

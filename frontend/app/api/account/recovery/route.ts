@@ -2,6 +2,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { validNewPassword } from '../../../../../packages/domain/src/password.ts';
 import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  accessCookieMaxAge,
+  authCookieOptions,
+  isSecureRequest,
+} from '../../../../src/next/server/session-cookies';
+import {
   clientKey,
   enforceRateLimit,
   failure,
@@ -11,13 +18,12 @@ import {
   supabaseConfig,
 } from '../../../../src/next/server/gateway';
 
-const cookieOptions = () => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
-  path: '/api/account/recovery',
-  maxAge: 1800,
-});
+function recoveryCookieOptions(requestUrl: string, maxAge: number) {
+  return {
+    ...authCookieOptions(isSecureRequest(requestUrl), maxAge),
+    path: '/api/account/recovery',
+  };
+}
 
 export async function POST(request: Request) {
   try {
@@ -59,13 +65,13 @@ export async function POST(request: Request) {
         codeChallenge: challenge,
       });
       if (!result.ok) throw new GatewayError(result.status === 429 ? 429 : 503);
-      jar.set('phantoms_recovery_verifier', verifier, cookieOptions());
-      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+      jar.set('phantoms_recovery_verifier', verifier, recoveryCookieOptions(request.url, 1800));
+      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store, max-age=0, must-revalidate' } });
     }
 
     if (input.action === 'verify') {
       const verifier = jar.get('phantoms_recovery_verifier')?.value;
-      jar.delete({ name: 'phantoms_recovery_verifier', path: '/api/account/recovery' });
+      jar.set('phantoms_recovery_verifier', '', recoveryCookieOptions(request.url, 0));
       if (!verifier || typeof input.code !== 'string' || !/^[A-Za-z0-9_-]{16,512}$/.test(input.code)) {
         throw new GatewayError(400, 'Recovery link is invalid or expired.');
       }
@@ -77,18 +83,23 @@ export async function POST(request: Request) {
         signal: AbortSignal.timeout(20_000),
       });
       const session = (await exchange.json().catch(() => null)) as {
-        access_token?: string;
-        expires_in?: number;
+        access_token?: unknown;
+        expires_in?: unknown;
       } | null;
-      if (!exchange.ok || !session?.access_token) throw new GatewayError(400);
+      if (!exchange.ok || typeof session?.access_token !== 'string' || !session.access_token) {
+        throw new GatewayError(400);
+      }
       const allowed = await rpc('member_password_self_recovery_access', {}, session.access_token);
       if (allowed !== true) throw new GatewayError(403);
-      jar.set('phantoms_recovery_access', session.access_token, {
-        ...cookieOptions(),
-        sameSite: 'strict',
-        maxAge: Math.min(600, session.expires_in ?? 600),
-      });
-      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+      jar.set(
+        'phantoms_recovery_access',
+        session.access_token,
+        {
+          ...recoveryCookieOptions(request.url, Math.min(600, accessCookieMaxAge(session.expires_in))),
+          sameSite: 'strict',
+        },
+      );
+      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store, max-age=0, must-revalidate' } });
     }
 
     if (input.action === 'complete') {
@@ -111,13 +122,29 @@ export async function POST(request: Request) {
       if (!result.ok || data?.ok !== true || data.membership !== 'active') {
         throw new GatewayError(400);
       }
-      jar.delete({ name: 'phantoms_recovery_access', path: '/api/account/recovery' });
-      await fetch(`${base}/auth/v1/logout?scope=local`, {
-        method: 'POST',
-        headers: { apikey: key, Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => undefined);
-      return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+
+      let sessionsRevoked = false;
+      try {
+        const logout = await fetch(`${base}/auth/v1/logout?scope=global`, {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { apikey: key, Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        sessionsRevoked = logout.ok || logout.status === 401;
+      } catch {
+        // The recovery completed; all browser credentials are cleared below.
+      }
+
+      jar.set('phantoms_recovery_access', '', recoveryCookieOptions(request.url, 0));
+      jar.set('phantoms_recovery_verifier', '', recoveryCookieOptions(request.url, 0));
+      const secure = isSecureRequest(request.url);
+      jar.set(ACCESS_COOKIE, '', authCookieOptions(secure, 0));
+      jar.set(REFRESH_COOKIE, '', authCookieOptions(secure, 0));
+      return Response.json(
+        { ok: true, sessionsRevoked },
+        { headers: { 'Cache-Control': 'no-store, max-age=0, must-revalidate' } },
+      );
     }
 
     throw new GatewayError(400);
