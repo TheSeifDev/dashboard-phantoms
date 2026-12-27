@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  Building2,
   CalendarClock,
   CheckCircle2,
   Folder,
@@ -11,23 +13,27 @@ import {
   Kanban,
   List,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
+  UserRound,
+  X,
 } from 'lucide-react';
 import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input.ts';
 import { formatCairoDateTime } from '../../../../packages/domain/src/date-time.ts';
 import { useLocale } from '../../i18n/useLocale';
 
-export type TaskListItem = {
-  assignmentId: string;
-  taskId: string;
-  title: string;
-  state: string;
-  deadline: string | null;
-  points: number;
-  memberId?: number;
-  memberName?: string;
-};
+/** Canonical task types live in the server service; this is a type-only import (erased at build). */
+export type {
+  CanonicalTaskAssignment,
+  CanonicalTaskCounts,
+  TaskFilter,
+  TaskScope,
+} from '../server/tasks-types';
+
+import type { CanonicalTaskAssignment, CanonicalTaskCounts, TaskFilter, TaskScope } from '../server/tasks-types';
+
+export type TaskListItem = CanonicalTaskAssignment;
 
 const STATE_META: Record<
   string,
@@ -67,23 +73,47 @@ const BOARD_COLUMNS: Array<{
   { key: 'done', labelAr: 'معتمدة', labelEn: 'Approved', tone: 'success', states: ['approved'] },
 ];
 
+const FILTER_MATCHERS: Record<TaskFilter, (item: CanonicalTaskAssignment) => boolean> = {
+  all: () => true,
+  overdue: (item) => item.overdue,
+  review: (item) => item.state === 'submitted' || item.state === 'reviewed',
+  approved: (item) => item.state === 'approved',
+  progress: (item) => ['started', 'in_progress', 'revision_requested'].includes(item.state),
+  assigned: (item) => item.state === 'assigned',
+};
+
+const OVERDUE_BY_COLUMN: Record<string, (item: CanonicalTaskAssignment) => boolean> = {
+  todo: (i) => i.overdue && i.state === 'assigned',
+  progress: (i) => i.overdue && ['started', 'in_progress', 'revision_requested'].includes(i.state),
+  review: (i) => i.overdue && (i.state === 'submitted' || i.state === 'reviewed'),
+  done: () => false,
+};
+
 export function TasksWorkspaceView({
   kind,
   teamId,
   basePath,
   items,
+  counts,
+  scope,
+  initialFilter,
+  loadError,
   canCreate,
 }: {
   kind: 'member' | 'admin' | 'team';
   teamId?: string;
   basePath: string;
   items: TaskListItem[];
+  counts: CanonicalTaskCounts;
+  scope: TaskScope;
+  initialFilter: TaskFilter;
+  loadError: string | null;
   canCreate: boolean;
 }) {
   const router = useRouter();
   const { locale, t } = useLocale();
   const [query, setQuery] = useState('');
-  const [stateFilter, setStateFilter] = useState<string>('all');
+  const [filter, setFilter] = useState<TaskFilter>(initialFilter);
   const [viewMode, setViewMode] = useState<'board' | 'folders' | 'list'>('board');
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -104,6 +134,18 @@ export function TasksWorkspaceView({
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Keep the URL (?filter=…) in sync so a filtered Tasks view is shareable
+  // and the Dashboard widgets can deep-link into it.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (filter === 'all') url.searchParams.delete('filter');
+    else url.searchParams.set('filter', filter);
+    const next = `${url.pathname}${url.search}`;
+    if (next !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  }, [filter]);
+
   useEffect(() => {
     if (!showCreate || !canCreate) return;
     const qs = new URLSearchParams({ kind });
@@ -121,18 +163,23 @@ export function TasksWorkspaceView({
       .catch(() => undefined);
   }, [showCreate, canCreate, kind, teamId]);
 
-  const counts = useMemo(() => {
-    const map: Record<string, number> = { all: items.length };
-    for (const item of items) {
-      map[item.state] = (map[item.state] ?? 0) + 1;
-    }
-    return map;
-  }, [items]);
+  const filterCounts: Record<TaskFilter, number> = useMemo(
+    () => ({
+      all: items.length,
+      overdue: items.filter(FILTER_MATCHERS.overdue).length,
+      review: items.filter(FILTER_MATCHERS.review).length,
+      approved: items.filter(FILTER_MATCHERS.approved).length,
+      progress: items.filter(FILTER_MATCHERS.progress).length,
+      assigned: items.filter(FILTER_MATCHERS.assigned).length,
+    }),
+    [items],
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const match = FILTER_MATCHERS[filter];
     return items.filter((item) => {
-      if (stateFilter !== 'all' && item.state !== stateFilter) return false;
+      if (!match(item)) return false;
       if (!q) return true;
       return (
         item.title.toLowerCase().includes(q) ||
@@ -140,7 +187,13 @@ export function TasksWorkspaceView({
         item.state.toLowerCase().includes(q)
       );
     });
-  }, [items, query, stateFilter]);
+  }, [items, query, filter]);
+
+  const hasActiveFilters = filter !== 'all' || query.trim() !== '';
+  const clearFilters = () => {
+    setFilter('all');
+    setQuery('');
+  };
 
   const folders = useMemo(() => {
     const map = new Map<
@@ -150,28 +203,36 @@ export function TasksWorkspaceView({
         title: string;
         points: number;
         deadline: string | null;
+        source: string;
+        teamName: string | null;
         assignments: TaskListItem[];
         approvedCount: number;
       }
     >();
     for (const item of filtered) {
-      let folder = map.get(item.taskId);
+      const key = `${item.source}:${item.taskId}`;
+      let folder = map.get(key);
       if (!folder) {
         folder = {
-          taskId: item.taskId,
+          taskId: key,
           title: item.title,
           points: item.points,
           deadline: item.deadline,
+          source: item.source,
+          teamName: item.teamName,
           assignments: [],
           approvedCount: 0,
         };
-        map.set(item.taskId, folder);
+        map.set(key, folder);
       }
       folder.assignments.push(item);
       if (item.state === 'approved') folder.approvedCount += 1;
     }
     return Array.from(map.values());
   }, [filtered]);
+
+  const taskHref = (item: CanonicalTaskAssignment) => `${basePath}/tasks/${encodeURIComponent(item.assignmentId)}`;
+  const selectable = (item: CanonicalTaskAssignment) => canCreate && item.actionable;
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -263,6 +324,62 @@ export function TasksWorkspaceView({
     }
   }
 
+  const scopeLabel =
+    kind === 'member'
+      ? t('نطاقي: مهامي المكلّف بها', 'Scope: My assignments')
+      : kind === 'team'
+        ? t(`نطاق الفريق: ${scope.teamName ?? scope.label}`, `Team scope: ${scope.teamName ?? scope.label}`)
+        : t(`نطاق ${scope.label}: كل الفرق والأعضاء`, `${scope.label}: all teams & members`);
+
+  const emptyWorkspace = counts.total === 0;
+
+  if (loadError) {
+    return (
+      <div className="ph-page" data-testid="tasks-workspace">
+        <section className="ph-page-header">
+          <div>
+            <span className="ph-page-kicker">
+              <Sparkles size={14} aria-hidden="true" />
+              {t('مساحة عمل المهام والتكليفات', 'Modern Task Workspace')}
+            </span>
+            <h1 className="ph-page-title">
+              {kind === 'member'
+                ? t('مهامي والتسليمات', 'My Tasks & Submissions')
+                : t('إدارة المهام والمراجعات', 'Tasks & Review Queue')}
+            </h1>
+          </div>
+        </section>
+        <div className="ph-badge" data-tone="primary" data-testid="tasks-scope-indicator">
+          <Building2 size={13} aria-hidden="true" /> {scopeLabel}
+        </div>
+        <div className="ph-alert" data-tone="danger" role="alert" data-testid="tasks-load-error">
+          <AlertTriangle size={16} aria-hidden="true" />
+          <div style={{ flex: 1 }}>
+            <strong>{t('تعذر تحميل المهام', 'Tasks could not be loaded')}</strong>
+            <p style={{ margin: '4px 0 8px', fontSize: 13 }}>
+              {t(
+                'حدث خطأ أثناء جلب بيانات المهام. هذه ليست حالة «لا توجد مهام» — أعد المحاولة.',
+                'Something went wrong while loading task data. This is not a “no tasks” result — please retry.',
+              )}
+            </p>
+            <button
+              type="button"
+              className="ph-btn-primary"
+              data-testid="tasks-retry"
+              onClick={() => {
+                setBulkMsg(null);
+                router.refresh();
+              }}
+            >
+              <RotateCcw size={14} aria-hidden="true" />
+              {t('إعادة المحاولة', 'Retry')}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="ph-page" data-testid="tasks-workspace">
       <section className="ph-page-header">
@@ -328,23 +445,61 @@ export function TasksWorkspaceView({
         </div>
       </section>
 
+      <div
+        className="ph-badge"
+        data-tone="primary"
+        data-testid="tasks-scope-indicator"
+        style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}
+      >
+        {kind === 'member' ? <UserRound size={13} aria-hidden="true" /> : <Building2 size={13} aria-hidden="true" />}
+        {scopeLabel}
+      </div>
+
       <section className="ph-kpi-grid">
-        <div className="ph-kpi-card" data-tone="primary">
+        <button
+          type="button"
+          className="ph-kpi-card"
+          data-tone="primary"
+          data-testid="tasks-kpi-total"
+          onClick={() => setFilter('all')}
+          style={{ textAlign: 'start', cursor: 'pointer' }}
+        >
           <span className="ph-kpi-label">{t('إجمالي التكليفات', 'Total Assignments')}</span>
-          <strong className="ph-kpi-value">{counts.all ?? 0}</strong>
-        </div>
-        <div className="ph-kpi-card" data-tone="warning">
+          <strong className="ph-kpi-value">{counts.total}</strong>
+        </button>
+        <button
+          type="button"
+          className="ph-kpi-card"
+          data-tone="warning"
+          data-testid="tasks-kpi-review"
+          onClick={() => setFilter('review')}
+          style={{ textAlign: 'start', cursor: 'pointer' }}
+        >
           <span className="ph-kpi-label">{t('بانتظار المراجعة', 'Pending Review')}</span>
-          <strong className="ph-kpi-value">{counts.submitted ?? 0}</strong>
-        </div>
-        <div className="ph-kpi-card" data-tone="danger">
+          <strong className="ph-kpi-value">{counts.underReview}</strong>
+        </button>
+        <button
+          type="button"
+          className="ph-kpi-card"
+          data-tone="danger"
+          data-testid="tasks-kpi-revision"
+          onClick={() => setFilter('progress')}
+          style={{ textAlign: 'start', cursor: 'pointer' }}
+        >
           <span className="ph-kpi-label">{t('مطلوب تعديل', 'Needs Revision')}</span>
-          <strong className="ph-kpi-value">{counts.revision_requested ?? 0}</strong>
-        </div>
-        <div className="ph-kpi-card" data-tone="success">
+          <strong className="ph-kpi-value">{counts.revisionRequested}</strong>
+        </button>
+        <button
+          type="button"
+          className="ph-kpi-card"
+          data-tone="success"
+          data-testid="tasks-kpi-approved"
+          onClick={() => setFilter('approved')}
+          style={{ textAlign: 'start', cursor: 'pointer' }}
+        >
           <span className="ph-kpi-label">{t('معتمدة', 'Approved')}</span>
-          <strong className="ph-kpi-value">{counts.approved ?? 0}</strong>
-        </div>
+          <strong className="ph-kpi-value">{counts.approved}</strong>
+        </button>
       </section>
 
       <section className="ph-card" style={{ gap: 12 }}>
@@ -358,28 +513,58 @@ export function TasksWorkspaceView({
               placeholder={t('ابحث بعنوان المهمة أو اسم العضو…', 'Search by task title or assignee…')}
             />
           </label>
-          <div className="ph-tabs">
-            {[
-              ['all', t('الكل', 'All')],
-              ['assigned', t('مُكلَّفة', 'Assigned')],
-              ['started', t('قيد التنفيذ', 'Started')],
-              ['submitted', t('تحت المراجعة', 'Submitted')],
-              ['revision_requested', t('مطلوب تعديل', 'Revision')],
-              ['approved', t('معتمدة', 'Approved')],
-            ].map(([key, label]) => (
+          <div className="ph-tabs" role="tablist" aria-label={t('تصفية المهام', 'Filter tasks')}>
+            {(
+              [
+                ['all', t('الكل', 'All')],
+                ['overdue', t('متأخرة', 'Overdue')],
+                ['assigned', t('مُكلَّفة', 'Assigned')],
+                ['progress', t('قيد التنفيذ', 'In progress')],
+                ['review', t('تحت المراجعة', 'Under review')],
+                ['approved', t('معتمدة', 'Approved')],
+              ] as Array<[TaskFilter, string]>
+            ).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
+                role="tab"
+                aria-selected={filter === key}
                 className="ph-tab"
-                data-active={stateFilter === key ? 'true' : 'false'}
-                onClick={() => setStateFilter(key)}
+                data-filter={key}
+                data-tone={key === 'overdue' && filterCounts.overdue > 0 ? 'danger' : undefined}
+                data-active={filter === key ? 'true' : 'false'}
+                onClick={() => setFilter(key)}
                 style={{ minHeight: 34, padding: '5px 11px', fontSize: 12.5 }}
               >
-                {label} ({counts[key] ?? 0})
+                {key === 'overdue' && <AlertTriangle size={13} aria-hidden="true" />}
+                {label} ({filterCounts[key]})
               </button>
             ))}
           </div>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="ph-btn-secondary"
+              data-testid="tasks-clear-filters"
+              onClick={clearFilters}
+              style={{ padding: '7px 12px', fontSize: 12.5 }}
+            >
+              <X size={14} aria-hidden="true" />
+              {t('مسح عوامل التصفية', 'Clear filters')}
+            </button>
+          )}
         </div>
+        {filter === 'overdue' && (
+          <div className="ph-alert" data-tone="warning" data-testid="tasks-overdue-summary">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>
+              {t(
+                `${filtered.length} تكليف متأخر عن الموعد النهائي (بتوقيت القاهرة) ولم يتم اعتماده بعد.`,
+                `${filtered.length} assignment(s) past their Cairo deadline and not yet approved.`,
+              )}
+            </span>
+          </div>
+        )}
 
         {canCreate && selectedIds.length > 0 && (
           <div className="ph-list-row" style={{ borderColor: 'var(--primary)' }}>
@@ -419,6 +604,19 @@ export function TasksWorkspaceView({
         )}
         {bulkMsg && <div className="ph-alert" data-tone="success">{bulkMsg}</div>}
       </section>
+
+      {emptyWorkspace && (
+        <div className="ph-card" data-testid="tasks-empty-workspace">
+          <p style={{ margin: 0, fontWeight: 700 }}>{t('لا توجد مهام في هذا النطاق بعد.', 'No tasks in this workspace yet.')}</p>
+          <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+            {scopeLabel}
+            {' — '}
+            {canCreate
+              ? t('أنشئ أول مهمة من زر «مهمة جديدة».', 'Create the first task with “Add Task”.')
+              : t('ستظهر المهام هنا عندما يكلّفك أحد بها.', 'Tasks will appear here once you are assigned one.')}
+          </p>
+        </div>
+      )}
 
       {showCreate && canCreate && (
         <form onSubmit={handleCreate} className="ph-card">
@@ -550,14 +748,35 @@ export function TasksWorkspaceView({
         </form>
       )}
 
-      {viewMode === 'board' && (
+      {!emptyWorkspace && filtered.length === 0 && (
+        <div className="ph-card" data-testid="tasks-empty-filter">
+          <p style={{ margin: 0, fontWeight: 700 }}>{t('لا توجد مهام مطابقة للتصفية الحالية.', 'No tasks match the current filters.')}</p>
+          <p style={{ margin: '4px 0 8px', fontSize: 13, color: 'var(--text-muted)' }}>
+            {t(`إجمالي المهام في هذا النطاق: ${counts.total}.`, `${counts.total} task assignment(s) exist in this workspace.`)}
+          </p>
+          {hasActiveFilters && (
+            <button type="button" className="ph-btn-secondary" onClick={clearFilters} style={{ alignSelf: 'flex-start' }}>
+              <X size={14} aria-hidden="true" />
+              {t('مسح عوامل التصفية', 'Clear filters')}
+            </button>
+          )}
+        </div>
+      )}
+
+      {viewMode === 'board' && filtered.length > 0 && (
         <section className="ph-kanban-grid">
           {BOARD_COLUMNS.map((col) => {
             const colItems = filtered.filter((item) => col.states.includes(item.state));
+            const overdueCount = colItems.filter(OVERDUE_BY_COLUMN[col.key] ?? (() => false)).length;
             return (
               <div key={col.key} className="ph-kanban-col">
                 <div className="ph-kanban-col-head">
                   <strong>{locale === 'ar' ? col.labelAr : col.labelEn}</strong>
+                  {overdueCount > 0 && (
+                    <span className="ph-badge" data-tone="danger" data-testid={`kanban-overdue-${col.key}`}>
+                      <AlertTriangle size={11} aria-hidden="true" /> {overdueCount} {t('متأخرة', 'overdue')}
+                    </span>
+                  )}
                   <span className="ph-badge" data-tone={col.tone}>{colItems.length}</span>
                 </div>
                 <div className="ph-kanban-cards">
@@ -568,15 +787,23 @@ export function TasksWorkspaceView({
                   ) : (
                     colItems.map((item) => {
                       const meta = STATE_META[item.state] ?? STATE_META.assigned;
-                      return (
-                        <Link
-                          key={item.assignmentId}
-                          href={`${basePath}/tasks/${item.assignmentId}`}
-                          className="ph-kanban-card"
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                            <span className="ph-badge" data-tone={meta.tone}>
-                              {locale === 'ar' ? meta.ar : meta.en}
+                      const body = (
+                        <>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
+                              <span className="ph-badge" data-tone={meta.tone}>
+                                {locale === 'ar' ? meta.ar : meta.en}
+                              </span>
+                              {item.overdue && (
+                                <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge">
+                                  <AlertTriangle size={11} aria-hidden="true" /> {t('متأخرة', 'Overdue')}
+                                </span>
+                              )}
+                              {item.source === 'legacy' && (
+                                <span className="ph-badge" data-tone="info" data-testid="task-legacy-badge">
+                                  {t('أرشيف', 'Legacy')}
+                                </span>
+                              )}
                             </span>
                             <span className="ph-badge">+{item.points} pts</span>
                           </div>
@@ -593,7 +820,27 @@ export function TasksWorkspaceView({
                               </span>
                             )}
                           </div>
+                        </>
+                      );
+                      return item.actionable ? (
+                        <Link
+                          key={item.key}
+                          href={taskHref(item)}
+                          className="ph-kanban-card"
+                          data-testid="task-card"
+                        >
+                          {body}
                         </Link>
+                      ) : (
+                        <article
+                          key={item.key}
+                          className="ph-kanban-card"
+                          data-testid="task-card"
+                          data-readonly="true"
+                          aria-label={`${item.title} (legacy, read-only)`}
+                        >
+                          {body}
+                        </article>
                       );
                     })
                   )}
@@ -604,126 +851,133 @@ export function TasksWorkspaceView({
         </section>
       )}
 
-      {viewMode === 'folders' && (
+      {viewMode === 'folders' && filtered.length > 0 && (
         <section className="ph-dir-grid">
-          {folders.length === 0 ? (
-            <div className="ph-card">
-              <p style={{ margin: 0, color: 'var(--text-muted)' }}>
-                {t('لا توجد مجلدات مهام حالياً.', 'No task folders match your filter.')}
-              </p>
-            </div>
-          ) : (
-            folders.map((folder) => {
-              const pct =
-                folder.assignments.length > 0
-                  ? Math.round((folder.approvedCount / folder.assignments.length) * 100)
-                  : 0;
-              const isOpen = openFolderId === folder.taskId;
-              return (
-                <article key={folder.taskId} className="ph-folder-card">
-                  <button
-                    type="button"
-                    className="ph-folder-head"
-                    onClick={() => setOpenFolderId(isOpen ? null : folder.taskId)}
-                    aria-expanded={isOpen}
-                  >
-                    <div className="ph-folder-icon">
-                      {isOpen ? <FolderOpen size={22} /> : <Folder size={22} />}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
-                      <h3 className="ph-member-name">{folder.title}</h3>
-                      <p className="ph-member-sub">
-                        {folder.approvedCount}/{folder.assignments.length} {t('معتمد', 'approved')} • +{folder.points} pts
-                      </p>
-                    </div>
-                    <span className="ph-badge" data-tone={pct === 100 ? 'success' : 'primary'}>
-                      {pct}%
-                    </span>
-                  </button>
-
-                  <div className="ph-progress-track" aria-hidden="true">
-                    <div className="ph-progress-fill" style={{ width: `${pct}%` }} />
+          {folders.map((folder) => {
+            const pct =
+              folder.assignments.length > 0
+                ? Math.round((folder.approvedCount / folder.assignments.length) * 100)
+                : 0;
+            const isOpen = openFolderId === folder.taskId;
+            return (
+              <article key={folder.taskId} className="ph-folder-card">
+                <button
+                  type="button"
+                  className="ph-folder-head"
+                  onClick={() => setOpenFolderId(isOpen ? null : folder.taskId)}
+                  aria-expanded={isOpen}
+                >
+                  <div className="ph-folder-icon">
+                    {isOpen ? <FolderOpen size={22} /> : <Folder size={22} />}
                   </div>
+                  <div style={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
+                    <h3 className="ph-member-name">{folder.title}</h3>
+                    <p className="ph-member-sub">
+                      {folder.approvedCount}/{folder.assignments.length} {t('معتمد', 'approved')} • +{folder.points} pts
+                    </p>
+                  </div>
+                  <span className="ph-badge" data-tone={pct === 100 ? 'success' : 'primary'}>
+                    {pct}%
+                  </span>
+                </button>
 
-                  {isOpen && (
-                    <ul className="ph-list" style={{ marginTop: 4 }}>
-                      {folder.assignments.map((a) => {
-                        const meta = STATE_META[a.state] ?? STATE_META.assigned;
-                        return (
-                          <li key={a.assignmentId} className="ph-list-row" style={{ padding: '9px 11px' }}>
+                <div className="ph-progress-track" aria-hidden="true">
+                  <div className="ph-progress-fill" style={{ width: `${pct}%` }} />
+                </div>
+
+                {isOpen && (
+                  <ul className="ph-list" style={{ marginTop: 4 }}>
+                    {folder.assignments.map((a) => {
+                      const meta = STATE_META[a.state] ?? STATE_META.assigned;
+                      const name = a.memberName ?? `#${a.assignmentId.slice(0, 6)}`;
+                      return (
+                        <li key={a.key} className="ph-list-row" style={{ padding: '9px 11px' }}>
+                          {a.actionable ? (
                             <Link
-                              href={`${basePath}/tasks/${a.assignmentId}`}
+                              href={taskHref(a)}
                               style={{ fontWeight: 700, fontSize: 13, color: 'var(--text)', textDecoration: 'none' }}
                             >
-                              {a.memberName ?? `#${a.assignmentId.slice(0, 6)}`}
+                              {name}
                             </Link>
+                          ) : (
+                            <span style={{ fontWeight: 700, fontSize: 13 }}>{name}</span>
+                          )}
+                          <span style={{ display: 'inline-flex', gap: 6 }}>
+                            {a.overdue && (
+                              <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge">
+                                <AlertTriangle size={11} aria-hidden="true" /> {t('متأخرة', 'Overdue')}
+                              </span>
+                            )}
                             <span className="ph-badge" data-tone={meta.tone}>
                               {locale === 'ar' ? meta.ar : meta.en}
                             </span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </article>
-              );
-            })
-          )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </article>
+            );
+          })}
         </section>
       )}
 
-      {viewMode === 'list' && (
+      {viewMode === 'list' && filtered.length > 0 && (
         <section className="ph-card">
-          {filtered.length === 0 ? (
-            <p style={{ margin: 0, color: 'var(--text-muted)', textAlign: 'center', padding: 20 }}>
-              {t('لا توجد مهام مطابقة.', 'No matching tasks found.')}
-            </p>
-          ) : (
-            <ul className="ph-list">
-              {filtered.map((item) => {
-                const meta = STATE_META[item.state] ?? STATE_META.assigned;
-                const checked = selectedIds.includes(item.assignmentId);
-                return (
-                  <li key={item.assignmentId} className="ph-list-row">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                      {canCreate && (
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          aria-label={item.title}
-                          onChange={(e) =>
-                            setSelectedIds((prev) =>
-                              e.target.checked
-                                ? [...prev, item.assignmentId]
-                                : prev.filter((id) => id !== item.assignmentId),
-                            )
-                          }
-                        />
-                      )}
-                      <Link
-                        href={`${basePath}/tasks/${item.assignmentId}`}
-                        style={{ textDecoration: 'none', color: 'var(--text)', minWidth: 0 }}
-                      >
-                        <strong style={{ display: 'block', fontSize: 14.5 }}>{item.title}</strong>
-                        <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                          {item.memberName ? `${item.memberName} • ` : ''}
-                          {item.deadline
-                            ? formatCairoDateTime(item.deadline, locale)
-                            : t('بدون موعد نهائي', 'No deadline')}
-                        </span>
+          <ul className="ph-list">
+            {filtered.map((item) => {
+              const meta = STATE_META[item.state] ?? STATE_META.assigned;
+              const checked = selectedIds.includes(item.assignmentId);
+              const detail = (
+                <>
+                  <strong style={{ display: 'block', fontSize: 14.5 }}>{item.title}</strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    {item.memberName ? `${item.memberName} • ` : ''}
+                    {item.deadline ? formatCairoDateTime(item.deadline, locale) : t('بدون موعد نهائي', 'No deadline')}
+                  </span>
+                </>
+              );
+              return (
+                <li key={item.key} className="ph-list-row" data-testid="task-row">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    {selectable(item) && (
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        aria-label={item.title}
+                        onChange={(e) =>
+                          setSelectedIds((prev) =>
+                            e.target.checked
+                              ? [...prev, item.assignmentId]
+                              : prev.filter((id) => id !== item.assignmentId),
+                          )
+                        }
+                      />
+                    )}
+                    {item.actionable ? (
+                      <Link href={taskHref(item)} style={{ textDecoration: 'none', color: 'var(--text)', minWidth: 0 }}>
+                        {detail}
                       </Link>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="ph-badge">+{item.points} pts</span>
-                      <span className="ph-badge" data-tone={meta.tone}>
-                        {locale === 'ar' ? meta.ar : meta.en}
+                    ) : (
+                      <div style={{ minWidth: 0 }}>{detail}</div>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {item.overdue && (
+                      <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge">
+                        <AlertTriangle size={11} aria-hidden="true" /> {t('متأخرة', 'Overdue')}
                       </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                    )}
+                    <span className="ph-badge">+{item.points} pts</span>
+                    <span className="ph-badge" data-tone={meta.tone}>
+                      {locale === 'ar' ? meta.ar : meta.en}
+                    </span>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
     </div>

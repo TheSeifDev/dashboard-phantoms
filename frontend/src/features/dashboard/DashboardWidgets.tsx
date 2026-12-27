@@ -56,6 +56,8 @@ interface DashboardWidgetsProps {
   activity: TeamActivity;
   people: ReadonlyMap<number, PersonInfo>;
   permissions: DashboardWidgetPermissions;
+  /** Canonical assignment count from the shared task service (same as /admin/tasks). */
+  taskAssignmentCount?: number;
   onOpenDay: (date: string) => void;
   /** Phones: fewer animated nodes and no chart/hex entrance animations. */
   compact?: boolean;
@@ -83,7 +85,7 @@ export function Panel({
   title: string;
   subtitle?: string;
   icon: ReactNode;
-  action?: { label: string; onClick: () => void };
+  action?: { label: string; onClick: () => void; testId?: string };
   className?: string;
   tone?: 'accent' | 'blue' | 'cyan' | 'amber' | 'red' | 'violet';
   children: ReactNode;
@@ -101,7 +103,7 @@ export function Panel({
           </div>
         </div>
         {action && (
-          <button type="button" onClick={action.onClick} className="dashboard-panel-action" data-magnetic="0.2">
+          <button type="button" onClick={action.onClick} className="dashboard-panel-action" data-magnetic="0.2" data-testid={action.testId}>
             <span>{action.label}</span><Arrow size={15} aria-hidden="true" />
           </button>
         )}
@@ -265,12 +267,13 @@ export function ContributionTrendPanel({
   );
 }
 
-export function DashboardWidgets({ metrics, tasks, contributions, activity, people, permissions, onOpenDay, compact = false }: DashboardWidgetsProps) {
+export function DashboardWidgets({ metrics, tasks, contributions, activity, people, permissions, taskAssignmentCount, onOpenDay, compact = false }: DashboardWidgetsProps) {
   const navigate = useNavigate();
   return (
     <DashboardWidgetsInner
       metrics={metrics}
       tasks={tasks}
+      taskAssignmentCount={taskAssignmentCount}
       contributions={contributions}
       activity={activity}
       people={people}
@@ -285,6 +288,7 @@ export function DashboardWidgets({ metrics, tasks, contributions, activity, peop
 export function DashboardWidgetsInner({
   metrics,
   tasks,
+  taskAssignmentCount,
   contributions,
   activity,
   people,
@@ -340,7 +344,10 @@ export function DashboardWidgetsInner({
       <Panel
         className="bento-status"
         title={t('حالة التكليفات', 'Task status')}
-        subtitle={t(`الحالة الحالية عبر ${number(tasks.length)} تكليفات محمّلة`, `${number(tasks.length)} task records · current states`)}
+        subtitle={t(
+          `الحالة الحالية عبر ${number(taskAssignmentCount ?? tasks.length)} تكليفات`,
+          `${number(taskAssignmentCount ?? tasks.length)} task assignments · current states`,
+        )}
         icon={<PieChartIcon size={18} />}
         tone="violet"
         action={permissions.tasks ? { label: t('إدارة المهام', 'Manage tasks'), onClick: () => onNavigate('/admin/tasks') } : undefined}
@@ -363,7 +370,7 @@ export function DashboardWidgetsInner({
             </div>
             <ul className="dashboard-status-legend">
               {nonEmptySlices.map((slice) => (
-                <li key={slice.key}>
+                <li key={slice.key} data-testid={`dashboard-status-count-${slice.key}`}>
                   <span className="dashboard-legend-dot" style={{ backgroundColor: slice.color }} aria-hidden="true" />
                   <span>{statusTitle(slice.key, t)}</span>
                   <strong>{number(slice.value)}</strong>
@@ -455,7 +462,11 @@ export function DashboardWidgetsInner({
         subtitle={t('وفق مواعيد التسليم والحالة الحالية', 'Based on deadlines and current task state')}
         icon={<CalendarClock size={18} />}
         tone="red"
-        action={permissions.tasks ? { label: t('عرض المهام', 'View tasks'), onClick: () => onNavigate('/admin/tasks') } : undefined}
+        action={
+          permissions.tasks
+            ? { label: t('عرض المتأخرة', 'View overdue'), onClick: () => onNavigate('/admin/tasks?filter=overdue'), testId: 'dashboard-late-view-tasks' }
+            : undefined
+        }
       >
         {metrics.lateMembers.length > 0 ? (
           <ul className="dashboard-late-list">

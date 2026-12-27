@@ -43,6 +43,7 @@ const KNOWN_RPCS = new Set([
   'has_admin_permission',
   'get_task_contributions',
   'work_task_list',
+  'work_canonical_task_assignments',
   'work_my_notifications',
   'product_member_snapshot',
   'admin_list_member_deletion_requests',
@@ -168,6 +169,106 @@ function handleAttendanceRpc(rpcName, body, roleCfg, res) {
 
 const TEAM_UUID = '11111111-2222-4333-8444-555555555555';
 
+/* ── Canonical task projection mock (mirrors 20261227060000_work_canonical_tasks.sql) ── */
+const CANON_MEMBERS = [
+  { id: 1, full_name: 'Seif Admin', work_status: 'active' },
+  { id: 2, full_name: 'Head Two', work_status: 'active' },
+  { id: 3, full_name: 'Monitor Three', work_status: 'active' },
+  { id: 4, full_name: 'Mona Member', work_status: 'active' },
+  { id: 99, full_name: null, work_status: null },
+];
+const CANON_MEMBERSHIPS = [
+  { team_id: TEAM_UUID, member_id: 1, status: 'active' },
+  { team_id: TEAM_UUID, member_id: 2, status: 'active' },
+  { team_id: TEAM_UUID, member_id: 3, status: 'active' },
+];
+const CANON_TEAMS = [{ id: TEAM_UUID, name: 'Web Core', is_active: true }];
+const CANON_LEGACY_TASKS = [
+  { id: 101, created_at: '2026-12-20T09:00:00.000Z', team_id: TEAM_UUID, title: 'Ship Next.js RSC #441 fix', description: 'Verify zero React #418/#441 errors', has_deadline: true, deadline_date: '2026-12-30', assigned_to: ['1'], tracking: { '1': { status: 'approved', updated_at: '2026-12-25T14:00:00.000Z' } }, bonus_points: 10 },
+  { id: 102, created_at: '2026-12-21T09:00:00.000Z', team_id: null, title: 'Publish release notes', description: null, has_deadline: true, deadline_date: '2026-12-20', assigned_to: 'ALL', tracking: {}, bonus_points: 5 },
+  { id: 103, created_at: '2026-12-22T09:00:00.000Z', team_id: null, title: 'Write onboarding guide', description: null, has_deadline: true, deadline_date: '2027-01-05', assigned_to: ['99'], tracking: { '99': { status: 'under_review', submission_url: 'https://example.test/guide' } }, bonus_points: 5 },
+];
+const CANON_WORK = [
+  { id: '22222222-2222-4222-8222-222222222222', taskId: '33333333-3333-4333-8333-333333333333', title: 'Design login page', team_id: TEAM_UUID, state: 'assigned', deadline: '2026-12-15T17:00:00.000Z', points: 20, member_id: 1, created_at: '2026-12-22T10:00:00.000Z' },
+];
+const CANON_STATE_MAP = { approved: 'approved', under_review: 'submitted', in_progress: 'in_progress', started: 'started', revision_requested: 'revision_requested', rejected: 'revision_requested' };
+let canonicalMode = 'ok'; // 'ok' | 'fail' | 'empty'
+const canonicalCalls = [];
+const canonInTeam = (teamId, memberId) => CANON_MEMBERSHIPS.some((x) => x.team_id === teamId && x.member_id === memberId && x.status === 'active');
+const canonTeamActive = (teamId) => CANON_TEAMS.some((t) => t.id === teamId && t.is_active);
+const hasKey = (obj, key) => obj && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
+
+function canonicalRows(body, roleCfg, res) {
+  const ok = (p) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(p)); };
+  const ws = String(body.p_workspace ?? '');
+  const team = body.p_team ?? null;
+  canonicalCalls.push({ ws, team, role: roleCfg?.email ?? null, mode: canonicalMode });
+  if (canonicalMode === 'fail') return rpcError(res, 'XX000', 'simulated canonical task outage');
+  if (!roleCfg) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ code: '28000', message: 'JWT expired' })); }
+  const memberId = roleCfg.memberId;
+  if (ws === 'member') {
+    if (!memberId) return rpcError(res, '42501', 'WORK_FORBIDDEN');
+  } else if (ws === 'admin' || ws === 'team') {
+    const allowed = ws === 'admin'
+      ? ['owner', 'admin'].includes(roleCfg.access?.role)
+      : Boolean(team && roleCfg.access?.teams?.some((t) => t.team_id === team && t.is_active && ['head', 'monitor'].includes(t.role)));
+    if (!allowed) return rpcError(res, '42501', 'WORK_FORBIDDEN: scope required');
+  } else {
+    return rpcError(res, '42501', 'WORK_FORBIDDEN');
+  }
+  if (canonicalMode === 'empty') return ok([]);
+  const rows = [];
+  for (const w of CANON_WORK) {
+    const teamOk = ws === 'member'
+      ? w.member_id === memberId && (w.team_id == null || (canonInTeam(w.team_id, memberId) && canonTeamActive(w.team_id)))
+      : ws === 'team' ? w.team_id === team : true;
+    if (!teamOk) continue;
+    const m = CANON_MEMBERS.find((x) => x.id === w.member_id);
+    const tm = CANON_TEAMS.find((t) => t.id === w.team_id);
+    rows.push({ source: 'work', assignmentId: w.id, taskId: w.taskId, title: w.title, description: null, teamId: w.team_id, teamName: tm?.name ?? null, state: w.state, deadline: w.deadline, deadlineDate: null, points: w.points, memberId: w.member_id, memberName: m?.full_name ?? null, createdAt: w.created_at, submissionUrl: null, note: null, updatedAt: null, version: 1 });
+  }
+  for (const l of CANON_LEGACY_TASKS) {
+    const visible = ws === 'member'
+      ? (l.assigned_to === 'ALL' || (Array.isArray(l.assigned_to) && l.assigned_to.includes(String(memberId))) || hasKey(l.tracking, String(memberId)))
+        && (l.team_id == null || canonInTeam(l.team_id, memberId))
+      : ws === 'team' ? l.team_id === team : true;
+    if (!visible) continue;
+    const tm = CANON_TEAMS.find((t) => t.id === l.team_id);
+    for (const m of CANON_MEMBERS) {
+      const target = ws === 'member'
+        ? m.id === memberId
+        : l.assigned_to === 'ALL'
+          ? (l.team_id != null ? canonInTeam(l.team_id, m.id) : m.work_status === 'active')
+          : (Array.isArray(l.assigned_to) && l.assigned_to.includes(String(m.id))) || hasKey(l.tracking, String(m.id));
+      if (!target) continue;
+      const entry = (l.tracking ?? {})[String(m.id)] ?? {};
+      const legacyStatus = entry.status ?? 'assigned';
+      rows.push({
+        source: 'legacy',
+        assignmentId: `legacy:${l.id}:${m.id}`,
+        taskId: `legacy:${l.id}`,
+        title: l.title,
+        description: l.description,
+        teamId: l.team_id,
+        teamName: tm?.name ?? null,
+        state: CANON_STATE_MAP[legacyStatus] ?? 'assigned',
+        legacyStatus,
+        deadline: l.has_deadline && l.deadline_date ? `${l.deadline_date}T00:00:00.000Z` : null,
+        deadlineDate: l.has_deadline ? l.deadline_date : null,
+        points: l.bonus_points ?? 0,
+        memberId: m.id,
+        memberName: m.full_name,
+        createdAt: l.created_at,
+        submissionUrl: entry.submission_url ?? null,
+        note: entry.note ?? null,
+        updatedAt: entry.updated_at ?? null,
+        version: null,
+      });
+    }
+  }
+  return ok(rows);
+}
+
 const ROLE_TOKENS = {
   admin: {
     token: 'test_admin_jwt',
@@ -266,12 +367,20 @@ function createMockSupabase(schemaViolations) {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const roleCfg = resolveRole(req.headers.authorization || '');
 
+    if (url.pathname === '/__mock/canonical' && req.method === 'POST') {
+      try { canonicalMode = JSON.parse(req.rawBody || '{}').mode ?? 'ok'; } catch { canonicalMode = 'ok'; }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ mode: canonicalMode }));
+    }
+
     if (url.pathname === '/__mock/state' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({
         attendance: [...attRows.entries()].map(([key, row]) => ({ key, ...row })),
         receipts: attReceipts.size,
         recordCalls: attRecordCalls,
+        canonicalMode,
+        canonicalCalls,
       }));
     }
 
@@ -293,6 +402,11 @@ function createMockSupabase(schemaViolations) {
         let body = {};
         try { body = JSON.parse(req.rawBody || '{}'); } catch { body = {}; }
         return handleAttendanceRpc(rpcName, body, roleCfg, res);
+      }
+      if (rpcName === 'work_canonical_task_assignments') {
+        let body = {};
+        try { body = JSON.parse(req.rawBody || '{}'); } catch { body = {}; }
+        return canonicalRows(body, roleCfg, res);
       }
       if (rpcName === 'get_member_password_access') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -552,12 +666,14 @@ async function captureScreenshots(browser) {
     { name: 'desktop-admin-dashboard-en', role: 'admin', route: '/admin/dashboard', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
     { name: 'desktop-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'ar' },
     { name: 'desktop-admin-dark', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'dark', locale: 'en' },
+    { name: 'desktop-admin-overdue-en', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
     { name: 'desktop-member-en', role: 'member', route: '/member', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
     { name: 'desktop-member-ar', role: 'member', route: '/member', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'ar' },
     { name: 'tablet-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 768, height: 1024 }, theme: 'light', locale: 'en' },
     { name: 'mobile-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
     { name: 'mobile-admin-drawer-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en', drawer: true },
     { name: 'mobile-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
+    { name: 'mobile-admin-overdue-ar', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
     { name: 'mobile-member-en', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
     { name: 'mobile-member-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
   ];
@@ -1200,6 +1316,177 @@ try {
     assert.ok(hrefs.includes(expected), `${role} nav contains ${expected} (${hrefs.join(',')})`);
     assert.ok(!hrefs.includes(forbidden), `${role} nav must not contain ${forbidden}`);
     console.log(`PASS [nav] role=${role} scoped team navigation`);
+    await context.close();
+  }
+
+  /* ── 6) Canonical task service: Dashboard ↔ Tasks consistency, filters, scope, errors ── */
+  const setCanonicalMode = (m) =>
+    fetch(`http://127.0.0.1:${mockPort}/__mock/canonical`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: m }),
+    }).then((r) => r.json());
+  const toNum = (text) =>
+    Number(
+      String(text ?? '')
+        .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+        .replace(/[^\d]/g, ''),
+    );
+  const kpiText = (page, id) =>
+    page
+      .locator(`[data-testid="${id}"] strong`)
+      .first()
+      .evaluate((el) => el.querySelector('.sr-only')?.textContent ?? el.textContent)
+      .then(toNum);
+  const waitKpi = async (page, id, expected, label) => {
+    await page.waitForFunction(
+      ({ id, expected }) => {
+        const el = document.querySelector(`[data-testid="${id}"] strong`);
+        if (!el) return false;
+        const n = Number(String(el.querySelector('.sr-only')?.textContent ?? el.textContent).replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 0xf)).replace(/[^\d]/g, ''));
+        return n === expected;
+      },
+      { id, expected },
+      { timeout: 15_000 },
+    ).catch(() => {});
+    const actual = await kpiText(page, id);
+    assert.equal(actual, expected, `${label}: ${id} expected ${expected}, got ${actual}`);
+  };
+  const tabCount = (page, key) => page.locator(`[data-filter="${key}"]`).innerText().then(toNum);
+  const EXPECT = {
+    admin: { total: 7, approved: 1, review: 1, overdue: 5 },
+    member: { total: 1, approved: 0, review: 0, overdue: 1 },
+    team: { total: 2, approved: 1, review: 0, overdue: 1 },
+  };
+
+  for (const view of [
+    { name: 'tasks-consistency-desktop-en', viewport: { width: 1440, height: 900 }, locale: 'en', theme: 'light' },
+    { name: 'tasks-consistency-mobile-ar', viewport: { width: 390, height: 844 }, locale: 'ar', theme: 'light' },
+  ]) {
+    const { context, page, errors } = await roleContext('admin', { viewport: view.viewport, locale: view.locale, theme: view.theme });
+
+    // Tasks page numbers.
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    await page.locator('[data-testid="tasks-workspace"]').waitFor({ timeout: 20_000 });
+    await waitKpi(page, 'tasks-kpi-total', EXPECT.admin.total, view.name);
+    await waitKpi(page, 'tasks-kpi-approved', EXPECT.admin.approved, view.name);
+    await waitKpi(page, 'tasks-kpi-review', EXPECT.admin.review, view.name);
+    assert.equal(await tabCount(page, 'overdue'), EXPECT.admin.overdue, `${view.name}: overdue tab count`);
+    assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.total, `${view.name}: all cards`);
+    const scopeText = await page.locator('[data-testid="tasks-scope-indicator"]').innerText();
+    assert.ok(/Workspace|مساحة/.test(scopeText), `${view.name}: scope indicator visible (${scopeText})`);
+
+    // Overdue filter: only overdue cards, each badged.
+    await page.locator('[data-filter="overdue"]').click();
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('filter') === 'overdue');
+    await page.locator('[data-testid="tasks-overdue-summary"]').waitFor({ timeout: 5_000 });
+    assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.overdue, `${view.name}: overdue filter cards`);
+    assert.equal(await page.locator('[data-testid="task-card"] [data-testid="task-overdue-badge"]').count(), EXPECT.admin.overdue, `${view.name}: every overdue card badged`);
+
+    // Clear filters.
+    await page.locator('[data-testid="tasks-clear-filters"]').click();
+    await page.waitForFunction(() => !new URL(location.href).searchParams.get('filter'));
+    await page.waitForFunction((n) => document.querySelectorAll('[data-testid="task-card"]').length === n, EXPECT.admin.total);
+    assert.equal(await page.locator('[data-testid="tasks-clear-filters"]').count(), 0, `${view.name}: clear-filters hidden when inactive`);
+
+    // Dashboard numbers match the Tasks page exactly.
+    await page.goto(`${baseUrl}/admin/dashboard`, { waitUntil: 'load', timeout: 60_000 });
+    await page.locator('[data-testid="dashboard-widgets"]').waitFor({ timeout: 30_000 });
+    await waitKpi(page, 'metric-tasks', EXPECT.admin.total, view.name);
+    await waitKpi(page, 'metric-approved', EXPECT.admin.approved, view.name);
+    await waitKpi(page, 'metric-under-review', EXPECT.admin.review, view.name);
+    await waitKpi(page, 'dashboard-status-count-approved', EXPECT.admin.approved, view.name);
+    await waitKpi(page, 'dashboard-status-count-underReview', EXPECT.admin.review, view.name);
+    await waitKpi(page, 'dashboard-status-count-overdue', EXPECT.admin.overdue, view.name);
+
+    // Dashboard overdue widget → correctly filtered Tasks page.
+    const lateAction = page.locator('[data-testid="dashboard-late-view-tasks"]');
+    await lateAction.scrollIntoViewIfNeeded();
+    await lateAction.click();
+    await page.waitForURL((u) => /\/admin\/tasks\?filter=overdue$/.test(u.pathname + u.search), { timeout: 20_000 });
+    await page.locator('[data-filter="overdue"][data-active="true"]').waitFor({ timeout: 20_000 });
+    assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.overdue, `${view.name}: dashboard overdue link lands on ${EXPECT.admin.overdue} overdue tasks`);
+
+    assertClean(errors, view.name);
+    console.log(`PASS [${mode}] [${view.name}] Dashboard ↔ Tasks consistent (total=${EXPECT.admin.total}, approved=${EXPECT.admin.approved}, review=${EXPECT.admin.review}, overdue=${EXPECT.admin.overdue})`);
+    await context.close();
+  }
+
+  // Scope checks: head & monitor see only their team; member sees only own rows; cross-team denied.
+  for (const sc of [
+    { role: 'head', route: `/team/${TEAM_UUID}/tasks`, expect: EXPECT.team },
+    { role: 'monitor', route: `/team/${TEAM_UUID}/tasks`, expect: EXPECT.team },
+    { role: 'member', route: '/member/tasks', expect: EXPECT.member },
+  ]) {
+    const { context, page, errors } = await roleContext(sc.role, { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
+    const res = await page.goto(`${baseUrl}${sc.route}`, { waitUntil: 'load', timeout: 60_000 });
+    assert.ok(res && res.status() < 400, `${sc.role} ${sc.route} HTTP ${res?.status()}`);
+    await page.locator('[data-testid="tasks-workspace"]').waitFor({ timeout: 20_000 });
+    assert.equal(await page.locator('[data-testid="tasks-load-error"]').count(), 0, `${sc.role}: no load error`);
+    await waitKpi(page, 'tasks-kpi-total', sc.expect.total, `scope ${sc.role}`);
+    await waitKpi(page, 'tasks-kpi-approved', sc.expect.approved, `scope ${sc.role}`);
+    assert.equal(await tabCount(page, 'overdue'), sc.expect.overdue, `scope ${sc.role}: overdue count`);
+    const scopeText = await page.locator('[data-testid="tasks-scope-indicator"]').innerText();
+    if (sc.role === 'member') {
+      assert.match(scopeText, /My assignments/);
+      assert.equal(await page.locator('[data-testid="task-legacy-badge"]').count(), EXPECT.member.total, 'member rows are read-only legacy rows');
+      assert.equal(await page.locator('a[href^="/member/tasks/legacy"]').count(), 0, 'legacy rows are not linked to a work detail page');
+    } else {
+      assert.match(scopeText, /Web Core/);
+    }
+    if (sc.role === 'head') {
+      const before = await page.url();
+      const foreign = await page.goto(`${baseUrl}/team/99999999-9999-4999-8999-999999999999/tasks`, { waitUntil: 'load', timeout: 60_000 });
+      await page.waitForTimeout(500);
+      assert.ok(!page.url().includes('99999999'), `cross-team tasks URL must not be served (landed on ${page.url()}, status ${foreign?.status()})`);
+      assert.equal(await page.locator('[data-testid="task-card"]').count(), 0, 'cross-team page shows no foreign tasks');
+      void before;
+      console.log(`PASS [${mode}] [scope=head] cross-team tasks URL denied → ${page.url()}`);
+    }
+    assertClean(errors, `scope ${sc.role}`);
+    console.log(`PASS [${mode}] [scope=${sc.role}] ${sc.route} total=${sc.expect.total} approved=${sc.expect.approved} overdue=${sc.expect.overdue}`);
+    await context.close();
+  }
+
+  // Loader failure → explicit error state with retry (never "no tasks"); retry recovers.
+  {
+    const { context, page, errors } = await roleContext('admin', { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
+    await setCanonicalMode('fail');
+    const res = await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    assert.ok(res && res.status() < 500, `failed load must still render a page (HTTP ${res?.status()})`);
+    await page.locator('[data-testid="tasks-load-error"]').waitFor({ timeout: 20_000 });
+    await page.locator('[data-testid="tasks-retry"]').waitFor({ timeout: 5_000 });
+    const body = await page.locator('body').innerText();
+    assert.ok(!/No tasks in this workspace|لا توجد مهام في هذا النطاق/.test(body), 'load failure must not render the empty state');
+    assert.equal(await page.locator('[data-testid="task-card"]').count(), 0);
+    await setCanonicalMode('ok');
+    await page.locator('[data-testid="tasks-retry"]').click();
+    await page.locator('[data-testid="tasks-load-error"]').waitFor({ state: 'detached', timeout: 20_000 });
+    await waitKpi(page, 'tasks-kpi-total', EXPECT.admin.total, 'retry after failure');
+    assertClean(errors, 'tasks-error-state');
+    console.log(`PASS [${mode}] [tasks] loader failure → error state + retry recovers (${EXPECT.admin.total} tasks)`);
+
+    // Dashboard: same failure is an explicit error, not zeros.
+    await setCanonicalMode('fail');
+    await page.goto(`${baseUrl}/admin/dashboard`, { waitUntil: 'load', timeout: 60_000 });
+    await page.locator('[data-testid="dashboard-tasks-error"]').waitFor({ timeout: 30_000 });
+    assert.equal(await page.locator('[data-testid="dashboard-status-count-approved"]').count(), 0, 'dashboard must not show task zeros on failure');
+    await setCanonicalMode('ok');
+    await page.locator('[data-testid="dashboard-tasks-error"] button').click();
+    await page.locator('[data-testid="dashboard-widgets"]').waitFor({ timeout: 30_000 });
+    await waitKpi(page, 'dashboard-status-count-approved', EXPECT.admin.approved, 'dashboard retry after failure');
+    assertClean(errors, 'dashboard-error-state');
+    console.log(`PASS [${mode}] [dashboard] task stats failure → error state + retry recovers`);
+
+    // Truthful empty state.
+    await setCanonicalMode('empty');
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    await page.locator('[data-testid="tasks-empty-workspace"]').waitFor({ timeout: 20_000 });
+    await waitKpi(page, 'tasks-kpi-total', 0, 'empty workspace');
+    assert.equal(await page.locator('[data-testid="tasks-load-error"]').count(), 0, 'empty workspace is not an error');
+    await setCanonicalMode('ok');
+    console.log(`PASS [${mode}] [tasks] empty workspace shows truthful empty state`);
     await context.close();
   }
 
