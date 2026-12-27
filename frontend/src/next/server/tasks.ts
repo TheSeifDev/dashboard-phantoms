@@ -122,8 +122,13 @@ export async function loadTasksPage(
 
 export function dashboardTaskStats(data: CanonicalTasks): DashboardTaskStats {
   const late = data.items
-    .filter((item) => item.overdue && item.memberId !== null)
+    .filter((item) => item.overdue)
     .sort((a, b) => Date.parse(a.deadline ?? '') - Date.parse(b.deadline ?? ''))
-    .map((item) => ({ memberId: item.memberId as number, memberName: item.memberName, taskTitle: item.title, taskId: item.taskId }));
+    .map((item) => ({
+      memberId: item.memberId ?? 0,
+      memberName: item.memberName,
+      taskTitle: item.title,
+      taskId: item.taskId,
+    }));
   return { ...data.counts, lateAssignments: late };
 }

@@ -73,23 +73,26 @@ test('summary and Dashboard stats are derived from the same canonical rows', () 
   ];
   const { counts, items, groups } = buildCanonical(rows, now);
   assert.deepEqual(counts, { total: 4, assigned: 2, inProgress: 0, underReview: 1, approved: 1, revisionRequested: 0, overdue: 2 });
+  assert.deepEqual(summarize(items), counts);
   assert.equal(groups.length, 3);
   assert.equal(items[0].overdue, true, 'overdue rows sort first');
 
   const members = [
     { id: 2, full_name: 'Two' },
-    { id: 3, full_name: 'Three' },
   ] as never[];
   const base = { approvedTasks: 99, underReview: 99, inProgress: 99, overdue: 99, notStarted: 99, lateMembers: [] } as never;
   const stats = withCanonicalTaskStats(base, members, {
     ...counts,
-    lateAssignments: items.filter((i) => i.overdue).map((i) => ({ memberId: i.memberId as number, memberName: i.memberName, taskTitle: i.title, taskId: i.taskId })),
+    lateAssignments: items
+      .filter((i) => i.overdue)
+      .map((i) => ({ memberId: i.memberId as number, memberName: i.memberId === 3 ? 'Three Fallback' : i.memberName, taskTitle: i.title, taskId: i.taskId })),
   });
   assert.equal(stats.approvedTasks, 1);
   assert.equal(stats.underReview, 1);
   assert.equal(stats.overdue, 2);
   assert.equal(stats.notStarted, 2);
-  assert.deepEqual(stats.lateMembers.map((l) => l.member.full_name), ['Three', 'Two']);
+  assert.equal(stats.lateMembers.length, stats.overdue, 'missing member rows must never drop overdue assignments');
+  assert.deepEqual(stats.lateMembers.map((l) => l.member.full_name), ['Three Fallback', 'Two']);
 });
 
 test('filter parsing is strict', () => {

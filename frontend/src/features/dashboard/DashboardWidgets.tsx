@@ -299,15 +299,20 @@ export function DashboardWidgetsInner({
 }: DashboardWidgetsProps & { onNavigate: (path: string) => void }) {
   const { t, number, date } = useLocale();
   const reducedMotion = useReducedMotion();
-  const taskSlices = [
+  // Pie slices partition the mutually exclusive workflow states so the donut
+  // never double-counts overdue assignments (which overlap assigned/inProgress/underReview).
+  const stateSlices = [
     { key: 'approved', value: metrics.approvedTasks, color: 'var(--success)' },
     { key: 'inProgress', value: metrics.inProgress, color: 'var(--chart-blue)' },
     { key: 'underReview', value: metrics.underReview, color: 'var(--warning)' },
-    { key: 'overdue', value: metrics.overdue, color: 'var(--danger)' },
     { key: 'notStarted', value: metrics.notStarted, color: 'var(--chart-slate)' },
   ];
-  const nonEmptySlices = taskSlices.filter((slice) => slice.value > 0);
-  const totalAssignments = taskSlices.reduce((sum, slice) => sum + slice.value, 0);
+  const nonEmptySlices = stateSlices.filter((slice) => slice.value > 0);
+  const stateTotal = stateSlices.reduce((sum, slice) => sum + slice.value, 0);
+  const totalAssignments = taskAssignmentCount ?? stateTotal;
+  const legendSlices = metrics.overdue > 0
+    ? [...nonEmptySlices, { key: 'overdue', value: metrics.overdue, color: 'var(--danger)' }]
+    : nonEmptySlices;
   const activity6 = metrics.recentActivity.slice(0, 6);
   const deviceData = [
     { name: t('لابتوب', 'Laptop'), count: metrics.laptopCount, fill: 'var(--crew-1)' },
@@ -364,17 +369,17 @@ export function DashboardWidgetsInner({
                 </PieChart>
               </ResponsiveContainer>
               <div className="dashboard-ring-center" aria-hidden="true">
-                <strong>{number(totalAssignments)}</strong>
-                <span>{t('تسليم', 'submissions')}</span>
+                <strong data-testid="dashboard-status-total">{number(totalAssignments)}</strong>
+                <span>{t('تكليف', 'assignments')}</span>
               </div>
             </div>
             <ul className="dashboard-status-legend">
-              {nonEmptySlices.map((slice) => (
+              {legendSlices.map((slice) => (
                 <li key={slice.key} data-testid={`dashboard-status-count-${slice.key}`}>
                   <span className="dashboard-legend-dot" style={{ backgroundColor: slice.color }} aria-hidden="true" />
                   <span>{statusTitle(slice.key, t)}</span>
                   <strong>{number(slice.value)}</strong>
-                  <span className="dashboard-legend-bar" aria-hidden="true"><span style={{ width: `${Math.round((slice.value / Math.max(1, totalAssignments)) * 100)}%`, backgroundColor: slice.color }} /></span>
+                  <span className="dashboard-legend-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.round((slice.value / Math.max(1, totalAssignments)) * 100))}%`, backgroundColor: slice.color }} /></span>
                 </li>
               ))}
             </ul>
@@ -459,7 +464,10 @@ export function DashboardWidgetsInner({
       <Panel
         className="bento-late"
         title={t('المهام المتأخرة', 'Late assignments')}
-        subtitle={t('وفق مواعيد التسليم والحالة الحالية', 'Based on deadlines and current task state')}
+        subtitle={t(
+          `${number(metrics.overdue)} تكليف متأخر وفق مواعيد التسليم بتوقيت القاهرة`,
+          `${number(metrics.overdue)} overdue based on Cairo deadlines`,
+        )}
         icon={<CalendarClock size={18} />}
         tone="red"
         action={
