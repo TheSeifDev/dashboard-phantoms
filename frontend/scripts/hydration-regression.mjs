@@ -542,11 +542,65 @@ const nextProc = spawn(nextBin, [mode, '-H', '127.0.0.1', '-p', String(port)], {
 });
 nextProc.stderr.on('data', (chunk) => serverStderr.push(chunk.toString()));
 
+const shotsArg = process.argv.find((arg) => arg.startsWith('--screenshots='));
+const shotsDir = shotsArg ? shotsArg.slice('--screenshots='.length) : null;
+
+async function captureScreenshots(browser) {
+  fs.mkdirSync(shotsDir, { recursive: true });
+  const matrix = [
+    { name: 'desktop-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
+    { name: 'desktop-admin-dashboard-en', role: 'admin', route: '/admin/dashboard', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
+    { name: 'desktop-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'ar' },
+    { name: 'desktop-admin-dark', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'dark', locale: 'en' },
+    { name: 'desktop-member-en', role: 'member', route: '/member', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
+    { name: 'desktop-member-ar', role: 'member', route: '/member', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'ar' },
+    { name: 'tablet-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 768, height: 1024 }, theme: 'light', locale: 'en' },
+    { name: 'mobile-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
+    { name: 'mobile-admin-drawer-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en', drawer: true },
+    { name: 'mobile-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
+    { name: 'mobile-member-en', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
+    { name: 'mobile-member-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
+  ];
+  for (const shot of matrix) {
+    const context = await browser.newContext({ viewport: shot.viewport, deviceScaleFactor: 1 });
+    await context.addCookies([
+      { name: 'phantoms_access', value: ROLE_TOKENS[shot.role].token, domain: '127.0.0.1', path: '/', httpOnly: true, sameSite: 'Lax' },
+    ]);
+    await context.addInitScript(
+      ({ theme, locale }) => {
+        localStorage.setItem('tms_theme', theme);
+        localStorage.setItem('phantoms_locale', locale);
+      },
+      { theme: shot.theme, locale: shot.locale },
+    );
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${port}${shot.route}`, { waitUntil: 'networkidle', timeout: 60_000 });
+    await page.waitForTimeout(600);
+    if (shot.drawer) {
+      await page.locator('[data-testid="ph-menu-open"]').click();
+      await page.waitForTimeout(350);
+    }
+    await page.screenshot({ path: `${shotsDir}/${shot.name}.png` });
+    await context.close();
+    console.log(`SHOT ${shot.name}`);
+  }
+}
+
 let browser;
 try {
   await waitForServer(`http://127.0.0.1:${port}/api/version`);
   const executablePath = fs.existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined;
   browser = await chromium.launch({ headless: true, executablePath });
+
+  if (shotsDir) {
+    await captureScreenshots(browser);
+    await browser.close();
+    browser = null;
+    nextProc.kill('SIGTERM');
+    mockSupa.closeAllConnections?.();
+    mockSupa.close();
+    process.exit(0);
+  }
 
   const testCases = [
     { name: 'desktop-dark-en', viewport: { width: 1440, height: 900 }, theme: 'dark', locale: 'en', view: '3d' },
@@ -1021,7 +1075,81 @@ try {
     });
     assert.ok(focused.inSidebar, `Tab should keep keyboard focus inside the sidebar (got ${JSON.stringify(focused)})`);
     assert.ok(focused.tag === 'A' || focused.tag === 'BUTTON', 'sidebar focus targets are links or buttons');
+
+    // Workspace selector: real menu button, aria-expanded, keyboard activation.
+    const ws = page.locator('[data-testid="ws-switcher"]');
+    await ws.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await ws.getAttribute('aria-expanded'), 'true', 'workspace switcher opens with Enter');
+    const wsItems = page.locator('.ph-ws-menu [role="menuitemradio"]');
+    assert.ok((await wsItems.count()) >= 2, 'workspace menu lists every workspace');
+    assert.equal(await page.locator('.ph-ws-menu [aria-checked="true"]').count(), 1, 'current workspace is checked');
+    await page.keyboard.press('Escape');
+    assert.equal(await ws.getAttribute('aria-expanded'), 'false', 'Escape closes the workspace menu');
+
+    // Navbar: context title, search, bell, theme, profile menu and Create menu.
+    assert.equal((await page.locator('[data-testid="ph-breadcrumb-page"]').innerText()).trim(), 'Tasks', 'navbar shows the current page title');
+    assert.equal(await page.locator('[data-testid="navbar-workspace"]').innerText(), 'Owner Workspace', 'navbar shows the workspace');
+    const profileTrigger = page.locator('[data-testid="navbar-profile"]');
+    await profileTrigger.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'true');
+    const firstItem = page.locator('.ph-topbar .ph-profile-menu [role="menuitem"]').first();
+    await firstItem.waitFor({ timeout: 3_000 });
+    await profileTrigger.press('ArrowDown');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem', null, { timeout: 3_000 }).catch(() => {});
+    assert.ok(await page.evaluate(() => document.activeElement?.getAttribute('role') === 'menuitem'), 'ArrowDown focuses the first menu item');
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('.ph-profile-menu') !== null), true, 'ArrowDown keeps focus inside the menu');
+    await page.keyboard.press('Escape');
+    assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'false', 'Escape closes the profile menu');
+    // Outside click closes it too.
+    await profileTrigger.click();
+    await page.mouse.click(700, 820);
+    assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'false', 'outside click closes the profile menu');
+
+    const create = page.locator('[data-testid="navbar-create"]');
+    await create.click();
+    const createItems = page.locator('.ph-create-menu [role="menuitem"]');
+    await createItems.first().waitFor({ timeout: 3_000 });
+    const createHrefs = await createItems.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    assert.ok(createHrefs.length > 0, 'Create menu has contextual destinations');
+    assert.ok(createHrefs.every((href) => href.startsWith('/admin/')), `Create menu stays inside the workspace (${createHrefs.join(',')})`);
+    assert.equal(new Set(createHrefs).size, createHrefs.length, 'Create menu has no duplicate destinations');
+    await page.keyboard.press('Escape');
+    assert.equal(await create.getAttribute('aria-expanded'), 'false', 'Escape closes the Create menu');
+    console.log('PASS [nav] workspace switcher, profile menu (keyboard, outside click), Create menu');
+
+    // Help Center route renders inside the shell.
+    await page.goto(`${baseUrl}/help`, { waitUntil: 'load', timeout: 60_000 });
+    await page.locator('[data-testid="help-center-page"]').waitFor({ timeout: 10_000 });
+    await page
+      .waitForFunction(() => document.querySelector('[data-testid="ph-breadcrumb-page"]')?.textContent?.trim() === 'Help center', null, { timeout: 5_000 })
+      .catch(() => {});
+    assert.equal(await page.locator('[data-testid="ph-breadcrumb-page"]').innerText(), 'Help center');
+    const helpOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(helpOverflow <= 4, `/help overflow ${helpOverflow}px`);
+    console.log('PASS [nav] Help center page');
     assertClean(errors, '[nav admin]');
+    await context.close();
+  }
+
+  // Tablet (768px): sidebar is a compact icon rail, navbar stays usable.
+  {
+    const { context, page } = await roleContext('admin', { viewport: { width: 768, height: 1024 }, locale: 'en', theme: 'light' });
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="ph-sidebar"]')?.getAttribute('data-tablet') === 'true');
+    const railWidth = await page.locator('[data-testid="ph-sidebar"]').evaluate((el) => el.getBoundingClientRect().width);
+    assert.ok(railWidth <= 80, `tablet sidebar is a rail (${railWidth}px)`);
+    assert.ok(await page.locator('[data-testid="ph-sidebar"] a[href="/admin/ledger"]').isVisible(), 'rail keeps every section reachable');
+    assert.ok(await page.locator('[data-testid="navbar-create"]').isVisible(), 'tablet navbar keeps the Create action');
+    await page.locator('[data-testid="sidebar-collapse"]').click();
+    await page.locator('[data-testid="ph-drawer"]').waitFor({ timeout: 5_000 });
+    await page.keyboard.press('Escape');
+    await page.locator('[data-testid="ph-drawer"]').waitFor({ state: 'detached', timeout: 5_000 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    assert.ok(overflow <= 4, `tablet overflow ${overflow}px`);
+    console.log(`PASS [nav] tablet rail + drawer (rail=${railWidth}px, overflow=${overflow}px)`);
     await context.close();
   }
 
@@ -1032,7 +1160,7 @@ try {
       const drawerSource = document.querySelector('[data-testid="ph-sidebar"]');
       return drawerSource ? [...drawerSource.querySelectorAll('a.ph-nav-link')].map((a) => a.getAttribute('href')) : [];
     });
-    assert.ok(memberHrefs.every((h) => h.startsWith('/member')), `member nav must stay inside /member (${memberHrefs.join(',')})`);
+    assert.ok(memberHrefs.every((h) => h.startsWith('/member') || h === '/help' || h === '/account/settings'), `member nav must stay inside /member plus shell utility links (${memberHrefs.join(',')})`);
     assert.ok(!memberHrefs.includes('/admin/tasks'), 'member nav must not expose admin routes');
     await page.locator('[data-testid="ph-menu-open"]').click();
     const drawer = page.locator('[data-testid="ph-drawer"]');
@@ -1043,11 +1171,22 @@ try {
     await page.locator('[data-testid="ph-menu-open"]').click();
     await drawer.waitFor({ timeout: 5_000 });
     assert.equal(await drawer.locator('a[href="/member/tasks"]').getAttribute('aria-current'), 'page');
+    // Outside click closes the drawer.
+    await page.mouse.click(30, 400);
+    await drawer.waitFor({ state: 'detached', timeout: 5_000 });
+    await page.locator('[data-testid="ph-menu-open"]').click();
+    await drawer.waitFor({ timeout: 5_000 });
     await page.keyboard.press('Escape');
     await drawer.waitFor({ state: 'detached', timeout: 5_000 });
+    // Mobile navbar stays compact: menu, title, search, notifications, profile.
+    for (const id of ['ph-menu-open', 'ph-breadcrumb-page', 'navbar-notifications', 'navbar-profile', 'navbar-theme']) {
+      assert.ok(await page.locator(`[data-testid="${id}"]`).isVisible(), `mobile navbar shows ${id}`);
+    }
+    const bellBox = await page.locator('[data-testid="navbar-notifications"]').boundingBox();
+    assert.ok(bellBox && bellBox.y < 70, 'mobile navbar is a single compact row');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 4, `mobile member overflow ${overflow}px`);
-    console.log(`PASS [nav] mobile AR member: drawer closes after navigation, active route, Escape (overflow=${overflow}px)`);
+    console.log(`PASS [nav] mobile AR member: drawer closes after navigation, active route, Escape, outside click, compact navbar (overflow=${overflow}px)`);
     await context.close();
   }
 
