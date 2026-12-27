@@ -137,8 +137,10 @@ SELECT ok(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var(
   jsonb_build_object('action','edit','taskId',phantoms_test.var('reassign_task_id'),'expectedVersion',0,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one')))) IS NOT NULL,
   'task edit removes an assignee by preserving a cancelled assignment row');
+RESET ROLE;
 SELECT is((SELECT state FROM public.work_assignments WHERE task_id=phantoms_test.var('reassign_task_id')::uuid
   AND member_id=phantoms_test.mid('v2-member-two')),'cancelled','removed assignment remains in the history as cancelled');
+SELECT phantoms_test.login_as('v2-head');
 SELECT ok(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
   jsonb_build_object('action','edit','taskId',phantoms_test.var('reassign_task_id'),'expectedVersion',1,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'),phantoms_test.mid('v2-collaborator')))) IS NOT NULL,
@@ -147,18 +149,20 @@ SELECT ok(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var(
   jsonb_build_object('action','edit','taskId',phantoms_test.var('reassign_task_id'),'expectedVersion',2,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'),phantoms_test.mid('v2-member-two')))) IS NOT NULL,
   'task edit can reactivate a cancelled assignee without deleting prior events');
+RESET ROLE;
 SELECT is((SELECT count(*)::int FROM public.work_assignments WHERE task_id=phantoms_test.var('reassign_task_id')::uuid
   AND state<>'cancelled'),2,'reassignment ends with exactly the requested active assignees');
 SELECT is((SELECT count(*)::int FROM public.work_domain_events e JOIN public.work_assignments a ON a.id=e.assignment_id
   WHERE a.task_id=phantoms_test.var('reassign_task_id')::uuid AND a.member_id=phantoms_test.mid('v2-member-two')
     AND e.type IN ('task_assigned','task_reassigned')),3,'remove/reactivate transitions are retained as append-only assignment events');
+SELECT phantoms_test.login_as('v2-head');
 INSERT INTO phantoms_test.vars VALUES ('started_task',public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
   jsonb_build_object('action','create','scope','team','title','Started assignment fixture','points',1,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'))))::text);
 INSERT INTO phantoms_test.vars SELECT 'started_task_id',phantoms_test.var('started_task')::jsonb->>'taskId';
+RESET ROLE;
 INSERT INTO phantoms_test.vars SELECT 'started_assignment_id',id::text FROM public.work_assignments
   WHERE task_id=phantoms_test.var('started_task_id')::uuid AND member_id=phantoms_test.mid('v2-member-one');
-RESET ROLE;
 SELECT phantoms_test.login_as('v2-member-one');
 SELECT ok(public.work_task_action_v2(gen_random_uuid(),'member',NULL,
   jsonb_build_object('action','start','assignmentId',phantoms_test.var('started_assignment_id'),'expectedVersion',0)) IS NOT NULL,
@@ -474,6 +478,7 @@ INSERT INTO phantoms_test.vars VALUES ('legacy_command_task',public.work_task_co
   jsonb_build_object('action','create','title','Legacy RPC compatibility','points',3,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'))))::text);
 INSERT INTO phantoms_test.vars SELECT 'legacy_command_task_id',phantoms_test.var('legacy_command_task')::jsonb->>'taskId';
+RESET ROLE;
 INSERT INTO phantoms_test.vars SELECT 'legacy_command_assignment',id::text FROM public.work_assignments
   WHERE task_id=phantoms_test.var('legacy_command_task_id')::uuid AND member_id=phantoms_test.mid('v2-member-one');
 SELECT is((SELECT count(*)::int FROM public.work_task_audit WHERE task_id=phantoms_test.var('legacy_command_task_id')::uuid
@@ -493,6 +498,7 @@ SELECT is(public.work_task_command('00000000-0000-4000-8000-000000000553','team'
   jsonb_build_object('action','approve','assignmentId',phantoms_test.var('legacy_command_assignment'),'expectedVersion',1,
     'submissionId',phantoms_test.var('legacy_command_submit')::jsonb->>'submissionId','feedback','Approved through compatibility wrapper'))::text,
   phantoms_test.var('legacy_command_approve'),'legacy approval replay returns its saved result after state changes');
+RESET ROLE;
 SELECT is((SELECT count(*)::int FROM public.work_task_audit WHERE task_id=phantoms_test.var('legacy_command_task_id')::uuid
   AND action IN ('created','assignment_reviewed')),2,'legacy create and approval both append v2 audit rows');
 SELECT is((SELECT sum(points)::int FROM public.work_performance_events WHERE task_id=phantoms_test.var('legacy_command_task_id')::uuid
