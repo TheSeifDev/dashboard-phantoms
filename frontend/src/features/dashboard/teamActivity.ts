@@ -44,6 +44,8 @@ export interface MemberActivity {
   memberId: number;
   name: string;
   handle: string | null;
+  /** Present only when a member-scoped ledger RPC provides exact attribution. */
+  approved?: number;
   submitted: number;
   github: number;
   activeDays: number;

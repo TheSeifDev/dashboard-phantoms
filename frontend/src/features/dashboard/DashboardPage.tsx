@@ -96,7 +96,7 @@ export default function DashboardPage() {
       year: contributionQuery.data.year,
       contributions: contributionQuery.data,
       members: ready.members,
-      tasks: ready.tasks,
+      taskGroups: [], // Vite rollback data is not an authorized canonical task projection.
       githubLinks: githubEnabled ? githubLinks : [],
       githubCalendars: github.calendars,
       memberId: effectiveMemberId,
@@ -175,7 +175,7 @@ export default function DashboardPage() {
   const openDay = openDate ? activity.byDate.get(openDate) : undefined;
   const coverageSince = contributionCoverageDate(contributions.history_complete_since);
   const openRecords = openDate
-    ? recordsOnDay(openDate, dashboardState.data.notes, dashboardState.data.tasks, dashboardState.data.members, effectiveMemberId)
+    ? recordsOnDay(openDate, dashboardState.data.notes, [], dashboardState.data.members, effectiveMemberId)
     : { notes: [], tasksCreated: [], membersJoined: [] };
 
   return (
