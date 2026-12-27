@@ -863,7 +863,7 @@
     "version": "20261227190000",
     "name": "work_task_model_v2",
     "canonical_repository_filename": "backend/supabase/migrations/20261227190000_work_task_model_v2.sql",
-    "sha256": "e90daa9ca267cd7cd33d931c8b001e0bd80f34a65fc18876512835b180371263",
+    "sha256": "877bc8e7f2b7445349473c1629ebeb5c7ea3c1ad6f2d1664f3a836af5b41a5f1",
     "production_status": "not_applied",
     "remote_applied_timestamp": null,
     "original_source_version": "20261227190000",

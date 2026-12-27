@@ -887,7 +887,7 @@ BEGIN
   SELECT * INTO STRICT t FROM public.work_tasks WHERE id=a.task_id;
   IF p_workspace IN ('admin','team') AND (p_workspace<>'team' OR p_team=t.team_id)
      AND (p_workspace<>'admin' OR p_team IS NULL) THEN
-    v_manager := CASE WHEN p_workspace='team' THEN public.has_team_permission(t.team_id,'tasks')
+    v_is_manager := CASE WHEN p_workspace='team' THEN public.has_team_permission(t.team_id,'tasks')
       ELSE public.has_global_admin_permission('tasks') END;
   END IF;
   v_is_reviewer := EXISTS(SELECT 1 FROM public.work_task_reviewers r WHERE r.task_id=t.id AND r.reviewer_id=v_actor)
@@ -898,10 +898,10 @@ BEGIN
       RAISE EXCEPTION 'WORK_FORBIDDEN' USING ERRCODE='42501'; END IF;
     v_is_collaborator := EXISTS(SELECT 1 FROM public.work_task_collaborators c WHERE c.task_id=t.id AND c.member_id=v_member);
     IF v_member<>a.member_id AND NOT v_is_collaborator THEN RAISE EXCEPTION 'WORK_FORBIDDEN' USING ERRCODE='42501'; END IF;
-  ELSIF NOT v_manager AND NOT v_is_reviewer THEN
+  ELSIF NOT v_is_manager AND NOT v_is_reviewer THEN
     RAISE EXCEPTION 'WORK_FORBIDDEN' USING ERRCODE='42501';
   END IF;
-  IF v_manager THEN
+  IF v_is_manager THEN
     SELECT coalesce(array_agg(x.id),'{}'::uuid[]) INTO v_visible_ids FROM public.work_assignments x WHERE x.task_id=t.id;
   ELSIF p_workspace='member' THEN
     SELECT coalesce(array_agg(x.id),'{}'::uuid[]) INTO v_visible_ids FROM public.work_assignments x
@@ -918,7 +918,7 @@ BEGIN
     ORDER BY m.full_name,m.id),'[]'::jsonb) INTO v_people
     FROM public.work_assignments x JOIN public.members m ON m.id=x.member_id
     WHERE x.task_id=t.id AND x.state<>'cancelled' AND m.work_status='active'
-      AND (v_manager OR v_is_reviewer OR x.id=ANY(v_visible_ids));
+      AND (v_is_manager OR v_is_reviewer OR x.id=ANY(v_visible_ids));
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',c.member_id,'name',m.full_name) ORDER BY m.full_name,c.member_id),'[]'::jsonb)
     INTO v_collaborators FROM public.work_task_collaborators c JOIN public.members m ON m.id=c.member_id
     WHERE c.task_id=t.id AND m.work_status='active'
@@ -938,17 +938,17 @@ BEGIN
     'collaborators',v_collaborators,'reviewers',v_reviewers,
     'scope',jsonb_build_object('workspace',p_workspace,'taskScope',t.scope,'viewerMemberId',v_member,
       'isAssignee',v_member IS NOT NULL AND v_member=a.member_id,'isCollaborator',v_is_collaborator,
-      'isReviewer',v_is_reviewer,'isManager',v_manager,'visibleAssignmentIds',to_jsonb(v_visible_ids)),
+      'isReviewer',v_is_reviewer,'isManager',v_is_manager,'visibleAssignmentIds',to_jsonb(v_visible_ids)),
     'submissions',coalesce((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.version) FROM public.work_submissions s
       WHERE s.assignment_id=ANY(v_visible_ids)),'[]'::jsonb),
     'reviews',coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.reviewed_at) FROM public.work_reviews r
       JOIN public.work_submissions s ON s.id=r.submission_id WHERE s.assignment_id=ANY(v_visible_ids)),'[]'::jsonb),
     'events',coalesce((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.version) FROM public.work_domain_events e
       WHERE e.assignment_id=ANY(v_visible_ids)),'[]'::jsonb),
-    'edits',CASE WHEN v_manager OR v_is_reviewer THEN
+    'edits',CASE WHEN v_is_manager OR v_is_reviewer THEN
       coalesce((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.version) FROM public.work_task_edits e WHERE e.task_id=t.id),'[]'::jsonb)
       ELSE '[]'::jsonb END,
-    'audit',CASE WHEN v_manager OR v_is_reviewer THEN
+    'audit',CASE WHEN v_is_manager OR v_is_reviewer THEN
       coalesce((SELECT jsonb_agg(to_jsonb(e) ORDER BY e.occurred_at,e.id) FROM public.work_task_audit e WHERE e.task_id=t.id),'[]'::jsonb)
       ELSE '[]'::jsonb END,
     'scoreEvents',coalesce((SELECT jsonb_agg(jsonb_build_object('id',pe.id,'assignmentId',pe.assignment_id,'memberId',pe.member_id,
