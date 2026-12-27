@@ -301,14 +301,48 @@ export function ApprovedMainDashboard({
               )}
             </p>
             <ul className="dashboard-hero-chips" aria-label={t('حالة اليوم', 'Today at a glance')}>
-              <li data-tone="amber">
-                <Clock3 size={14} aria-hidden="true" />
-                {t(`${number(metrics.underReview)} تحت المراجعة`, `${number(metrics.underReview)} under review`)}
-              </li>
-              <li data-tone="red">
-                <CalendarClock size={14} aria-hidden="true" />
-                {t(`${number(metrics.lateMembers.length)} متأخرة`, `${number(metrics.lateMembers.length)} overdue`)}
-              </li>
+              {!taskStatsError && (
+                <li data-tone="amber" data-testid="dashboard-hero-under-review">
+                  {permissions.tasks ? (
+                    <button
+                      type="button"
+                      onClick={() => router.push('/admin/tasks?filter=review')}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }}
+                    >
+                      <Clock3 size={14} aria-hidden="true" />
+                      <strong>{number(metrics.underReview)}</strong>
+                      <span>{t('تحت المراجعة', 'under review')}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <Clock3 size={14} aria-hidden="true" />
+                      <strong>{number(metrics.underReview)}</strong>
+                      <span>{t('تحت المراجعة', 'under review')}</span>
+                    </>
+                  )}
+                </li>
+              )}
+              {!taskStatsError && (
+                <li data-tone="red" data-testid="dashboard-hero-overdue">
+                  {permissions.tasks ? (
+                    <button
+                      type="button"
+                      onClick={() => router.push('/admin/tasks?filter=overdue')}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }}
+                    >
+                      <CalendarClock size={14} aria-hidden="true" />
+                      <strong>{number(metrics.overdue)}</strong>
+                      <span>{t('متأخرة', 'overdue')}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <CalendarClock size={14} aria-hidden="true" />
+                      <strong>{number(metrics.overdue)}</strong>
+                      <span>{t('متأخرة', 'overdue')}</span>
+                    </>
+                  )}
+                </li>
+              )}
               <li data-tone="violet">
                 <GithubMark size={14} />
                 {t(`${number(githubLinks.length)} حساب GitHub مربوط`, `${number(githubLinks.length)} linked GitHub accounts`)}

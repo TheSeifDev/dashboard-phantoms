@@ -582,7 +582,10 @@ test.describe('disposable local dashboard', () => {
         // Recharts uses 1500ms data-entry animations; capture settled real charts,
         // not the transient zero-height bars/empty sectors immediately after resize.
         await page.waitForTimeout(1800);
-        await expect(page.locator('.recharts-pie-sector')).toHaveCount(2);
+        // Overdue is shown in the legend but excluded from the pie because it overlaps workflow states.
+        const partitionRows = await page.locator('[data-testid^="dashboard-status-count-"]:not([data-testid$="-overdue"])').count();
+        expect(partitionRows).toBeGreaterThan(0);
+        await expect(page.locator('.recharts-pie-sector')).toHaveCount(partitionRows);
         const nonzeroBars = await page.locator('.recharts-bar-rectangle').evaluateAll((elements) => elements.filter((element) => element.getBoundingClientRect().height > 10).length);
         expect(nonzeroBars).toBeGreaterThanOrEqual(2);
         const screenshotPath = path.join(evidenceDir, `dashboard-${vapidMode}-${theme}-${viewport.name}.png`);

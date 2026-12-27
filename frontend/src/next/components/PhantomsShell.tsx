@@ -164,7 +164,6 @@ export function PhantomsShell({
   const [createOpen, setCreateOpen] = useState(false);
   const [wsOpen, setWsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [navCollapsed, setNavCollapsed] = useState<Set<NavigationGroupKey>>(() => new Set());
   const [isTablet, setIsTablet] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -196,15 +195,14 @@ export function PhantomsShell({
   );
   const activeItem = flatItems.find(isActiveItem);
   const activeGroupKey = activeGroupFor(groups, pathname, base);
+  const [openNavGroup, setOpenNavGroup] = useState<NavigationGroupKey | null>(activeGroupKey);
 
-  // Preferences (rail + collapsed sections) are read after mount so the SSR
-  // markup and the first client render stay identical.
+  // Rail preference is read after mount so SSR and the first client render
+  // markup stay identical.
   useEffect(() => {
     try {
+      localStorage.removeItem(NAV_COLLAPSED_KEY);
       setCollapsed(localStorage.getItem(COLLAPSE_KEY) === 'true');
-      const raw = localStorage.getItem(NAV_COLLAPSED_KEY);
-      const parsed: unknown = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(parsed)) setNavCollapsed(new Set(parsed.filter((k): k is NavigationGroupKey => typeof k === 'string')));
     } catch {
       /* blocked storage keeps the defaults */
     }
@@ -218,29 +216,14 @@ export function PhantomsShell({
     return () => mq.removeEventListener('change', update);
   }, []);
 
-  // The section that owns the current route is always expanded.
+  // Follow the active route with exactly one expanded section; never restore
+  // stale multi-open state from localStorage.
   useEffect(() => {
-    if (!activeGroupKey) return;
-    setNavCollapsed((current) => {
-      if (!current.has(activeGroupKey)) return current;
-      const next = new Set(current);
-      next.delete(activeGroupKey);
-      return next;
-    });
-  }, [activeGroupKey]);
+    setOpenNavGroup(activeGroupKey);
+  }, [pathname, activeGroupKey]);
 
   const toggleGroup = useCallback((key: NavigationGroupKey) => {
-    setNavCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      try {
-        localStorage.setItem(NAV_COLLAPSED_KEY, JSON.stringify([...next]));
-      } catch {
-        /* preference stays in memory */
-      }
-      return next;
-    });
+    setOpenNavGroup((current) => (current === key ? null : key));
   }, []);
 
   const toggleCollapsed = useCallback(() => {
@@ -620,7 +603,7 @@ export function PhantomsShell({
                 </section>
               );
             }
-            const expanded = isDrawer ? !navCollapsed.has(group.key) : !navCollapsed.has(group.key) && !collapsed;
+            const expanded = openNavGroup === group.key;
             return (
               <section key={group.key} className="ph-nav-section" data-group={group.key}>
                 {text ? (
@@ -638,9 +621,13 @@ export function PhantomsShell({
                 ) : (
                   <span className="ph-nav-group-rule" aria-hidden="true" />
                 )}
-                <ul id={sectionId} className="ph-nav-list" hidden={!expanded}>
-                  {group.items.map((item) => navLink(item, isDrawer))}
-                </ul>
+                <div id={sectionId} className="ph-nav-panel" aria-hidden={!expanded} inert={!expanded}>
+                  <div className="ph-nav-panel-inner">
+                    <ul className="ph-nav-list">
+                      {group.items.map((item) => navLink(item, isDrawer))}
+                    </ul>
+                  </div>
+                </div>
               </section>
             );
           })}

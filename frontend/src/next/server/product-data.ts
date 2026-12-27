@@ -8,6 +8,7 @@ import { GatewayError, logServerLoaderError, restSelect, rpc, sessionToken, uuid
 import { memberAttendanceCard, type AttendanceMember } from './attendance';
 import { navigationItems, workspaceBase, type ShellWorkspace } from './navigation';
 import { shellData } from './shell';
+import { loadCanonicalTasks } from './tasks';
 
 type Row = Record<string, unknown>;
 type RecordFields = {
@@ -430,49 +431,55 @@ export async function productPage(
 
   if (!section || section === 'dashboard') {
     if (kind === 'member') {
-      const [s, taskList] = await Promise.all([
+      const [s, canonical] = await Promise.all([
         snapshot(),
-        call('work_task_list', { p_workspace: 'member', p_team: null }),
+        loadCanonicalTasks(workspace, { route: '/member' }),
       ]);
-      const tasks = rows(taskList);
-      const pending = tasks.filter((t) =>
-        ['assigned', 'in_progress', 'revision_requested'].includes(str(t.state)),
-      ).length;
-      const approved = tasks.filter((t) => str(t.state) === 'approved').length;
+      const pending = canonical.counts.assigned + canonical.counts.inProgress;
       kpis.push(
         { label: 'Active Tasks', labelAr: 'المهام النشطة', value: String(pending), tone: 'warning' },
-        { label: 'Approved Tasks', labelAr: 'المهام المعتمدة', value: String(approved), tone: 'success' },
+        { label: 'Approved Tasks', labelAr: 'المهام المعتمدة', value: String(canonical.counts.approved), tone: 'success' },
+        { label: 'Overdue Tasks', labelAr: 'المهام المتأخرة', value: String(canonical.counts.overdue), tone: canonical.counts.overdue > 0 ? 'danger' : 'primary' },
         { label: 'My Teams', labelAr: 'فرقي', value: String(rows(s.teams).length), tone: 'primary' },
-        { label: 'Evaluations', labelAr: 'التقييمات', value: String(rows(s.evaluations).length), tone: 'primary' },
       );
       add(
         'Recent Assignments',
-        tasks,
+        canonical.items,
         { title: ['title'], meta: ['state'], date: 'deadline', href: 'assignmentId' },
         'أحدث التكليفات',
       );
       add('My Teams', s.teams, { title: ['name'], meta: ['status'] }, 'فرقي');
       add('Recent Evaluations', s.evaluations, defaultFields, 'أحدث التقييمات');
     } else if (kind === 'team') {
-      const roster = workspace.permissions.includes('members')
-        ? rows(await call('team_list_roster', { ...teamArgs, p_feature: 'members' }))
-        : [];
-      const tasks = workspace.permissions.includes('tasks')
-        ? rows(await call('work_task_list', { p_workspace: 'team', p_team: teamId }))
-        : [];
+      const [roster, canonical] = await Promise.all([
+        workspace.permissions.includes('members')
+          ? call('team_list_roster', { ...teamArgs, p_feature: 'members' }).then(rows)
+          : Promise.resolve([] as Row[]),
+        workspace.permissions.includes('tasks')
+          ? loadCanonicalTasks(workspace, { route: `/team/${teamId}` })
+          : Promise.resolve(null),
+      ]);
+      const counts = canonical?.counts;
+      const tasks = canonical?.items ?? [];
       kpis.push(
         { label: 'Team Members', labelAr: 'أعضاء الفريق', value: String(roster.length), tone: 'primary' },
-        { label: 'Total Tasks', labelAr: 'إجمالي المهام', value: String(tasks.length), tone: 'primary' },
+        { label: 'Total Tasks', labelAr: 'إجمالي المهام', value: String(counts?.total ?? 0), tone: 'primary' },
         {
           label: 'Needs Review',
           labelAr: 'بانتظار المراجعة',
-          value: String(tasks.filter((t) => str(t.state) === 'submitted').length),
+          value: String(counts?.underReview ?? 0),
           tone: 'warning',
+        },
+        {
+          label: 'Overdue',
+          labelAr: 'متأخرة',
+          value: String(counts?.overdue ?? 0),
+          tone: (counts?.overdue ?? 0) > 0 ? 'danger' : 'primary',
         },
         {
           label: 'Approved',
           labelAr: 'المعتمدة',
-          value: String(tasks.filter((t) => str(t.state) === 'approved').length),
+          value: String(counts?.approved ?? 0),
           tone: 'success',
         },
       );

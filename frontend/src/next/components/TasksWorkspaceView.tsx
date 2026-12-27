@@ -335,7 +335,7 @@ export function TasksWorkspaceView({
 
   if (loadError) {
     return (
-      <div className="ph-page" data-testid="tasks-workspace">
+      <div className="ph-page" data-testid="tasks-workspace" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
         <section className="ph-page-header">
           <div>
             <span className="ph-page-kicker">
@@ -381,7 +381,7 @@ export function TasksWorkspaceView({
   }
 
   return (
-    <div className="ph-page" data-testid="tasks-workspace">
+    <div className="ph-page" data-testid="tasks-workspace" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <section className="ph-page-header">
         <div>
           <span className="ph-page-kicker">
@@ -470,6 +470,17 @@ export function TasksWorkspaceView({
         <button
           type="button"
           className="ph-kpi-card"
+          data-tone={counts.overdue > 0 ? 'danger' : 'primary'}
+          data-testid="tasks-kpi-overdue"
+          onClick={() => setFilter('overdue')}
+          style={{ textAlign: 'start', cursor: 'pointer' }}
+        >
+          <span className="ph-kpi-label">{t('متأخرة', 'Overdue')}</span>
+          <strong className="ph-kpi-value">{counts.overdue}</strong>
+        </button>
+        <button
+          type="button"
+          className="ph-kpi-card"
           data-tone="warning"
           data-testid="tasks-kpi-review"
           onClick={() => setFilter('review')}
@@ -537,7 +548,8 @@ export function TasksWorkspaceView({
                 style={{ minHeight: 34, padding: '5px 11px', fontSize: 12.5 }}
               >
                 {key === 'overdue' && <AlertTriangle size={13} aria-hidden="true" />}
-                {label} ({filterCounts[key]})
+                <span>{label}</span>
+                <span className="ph-tab-count" dir="ltr">{filterCounts[key]}</span>
               </button>
             ))}
           </div>

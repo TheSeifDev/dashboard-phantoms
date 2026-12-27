@@ -192,7 +192,7 @@ const CANON_WORK = [
   { id: '22222222-2222-4222-8222-222222222222', taskId: '33333333-3333-4333-8333-333333333333', title: 'Design login page', team_id: TEAM_UUID, state: 'assigned', deadline: '2026-12-15T17:00:00.000Z', points: 20, member_id: 1, created_at: '2026-12-22T10:00:00.000Z' },
 ];
 const CANON_STATE_MAP = { approved: 'approved', under_review: 'submitted', in_progress: 'in_progress', started: 'started', revision_requested: 'revision_requested', rejected: 'revision_requested' };
-let canonicalMode = 'ok'; // 'ok' | 'fail' | 'empty'
+let canonicalMode = 'ok'; // 'ok' | 'fail' | 'empty' | 'malformed'
 const canonicalCalls = [];
 const canonInTeam = (teamId, memberId) => CANON_MEMBERSHIPS.some((x) => x.team_id === teamId && x.member_id === memberId && x.status === 'active');
 const canonTeamActive = (teamId) => CANON_TEAMS.some((t) => t.id === teamId && t.is_active);
@@ -204,6 +204,7 @@ function canonicalRows(body, roleCfg, res) {
   const team = body.p_team ?? null;
   canonicalCalls.push({ ws, team, role: roleCfg?.email ?? null, mode: canonicalMode });
   if (canonicalMode === 'fail') return rpcError(res, 'XX000', 'simulated canonical task outage');
+  if (canonicalMode === 'malformed') return ok(null);
   if (!roleCfg) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ code: '28000', message: 'JWT expired' })); }
   const memberId = roleCfg.memberId;
   if (ws === 'member') {
@@ -277,6 +278,16 @@ const ROLE_TOKENS = {
     access: {
       role: 'owner',
       permissions: { owner: true, tasks: true, members: true, ranking: true, ai_assistant: true, notes: true },
+      teams: [{ team_id: TEAM_UUID, name: 'Web Core', slug: 'web-core', role: 'head', is_active: true }],
+    },
+  },
+  staffAdmin: {
+    token: 'test_staff_admin_jwt',
+    email: 'staff.admin@phantoms.test',
+    memberId: 2,
+    access: {
+      role: 'admin',
+      permissions: { dashboard: true, tasks: true, members: true, ranking: true, notes: true },
       teams: [{ team_id: TEAM_UUID, name: 'Web Core', slug: 'web-core', role: 'head', is_active: true }],
     },
   },
@@ -663,7 +674,8 @@ async function captureScreenshots(browser) {
   fs.mkdirSync(shotsDir, { recursive: true });
   const matrix = [
     { name: 'desktop-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'desktop-admin-dashboard-en', role: 'admin', route: '/admin/dashboard', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
+    { name: 'desktop-admin-dashboard-en', role: 'admin', route: '/admin/dashboard', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', waitDashboard: true },
+    { name: 'desktop-admin-dashboard-widgets-en', role: 'admin', route: '/admin/dashboard', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', waitDashboard: true, scrollTo: '[data-testid="dashboard-status-total"]' },
     { name: 'desktop-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'ar' },
     { name: 'desktop-admin-dark', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'dark', locale: 'en' },
     { name: 'desktop-admin-overdue-en', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
@@ -673,6 +685,7 @@ async function captureScreenshots(browser) {
     { name: 'mobile-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
     { name: 'mobile-admin-drawer-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en', drawer: true },
     { name: 'mobile-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
+    { name: 'mobile-admin-drawer-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', drawer: true },
     { name: 'mobile-admin-overdue-ar', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
     { name: 'mobile-member-en', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
     { name: 'mobile-member-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
@@ -691,7 +704,15 @@ async function captureScreenshots(browser) {
     );
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:${port}${shot.route}`, { waitUntil: 'networkidle', timeout: 60_000 });
-    await page.waitForTimeout(600);
+    if (shot.waitDashboard) {
+      await page.locator('[data-testid="dashboard-widgets"]').waitFor({ timeout: 20_000 });
+      if (shot.scrollTo) {
+        await page.locator(shot.scrollTo).scrollIntoViewIfNeeded();
+      }
+      await page.waitForTimeout(2000);
+    } else {
+      await page.waitForTimeout(600);
+    }
     if (shot.drawer) {
       await page.locator('[data-testid="ph-menu-open"]').click();
       await page.waitForTimeout(350);
@@ -983,7 +1004,6 @@ try {
     const submit = page.locator('[data-testid="attendance-manual-submit"]');
     const confirm = page.locator('[data-testid="attendance-confirm"]');
     const feedback = page.locator('[data-testid="attendance-feedback"]');
-    const row = (academic) => page.locator(`[data-testid="attendance-record"]:has-text("${academic}")`);
     const lookup = async (code) => {
       await input.fill(code);
       await submit.click();
@@ -1159,16 +1179,62 @@ try {
     assert.ok(!hrefs.some((h) => h.includes('?')), 'no query-tab duplicates in navigation');
     const current = await sidebar.locator('a.ph-nav-link[aria-current="page"]').getAttribute('href');
     assert.equal(current, '/admin/tasks', 'active route is visible via aria-current');
-    assert.equal(await page.locator('[data-testid="nav-section-operations"]').getAttribute('aria-expanded'), 'true', 'active group auto-opens');
+    const operations = page.locator('[data-testid="nav-section-operations"]');
+    const projects = page.locator('[data-testid="nav-section-projects"]');
+    const finance = page.locator('[data-testid="nav-section-finance"]');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'true', 'active group auto-opens');
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'inactive groups start closed');
+    assert.equal(await finance.getAttribute('aria-expanded'), 'false', 'inactive groups start closed');
+    await page.evaluate(() => localStorage.setItem('phantoms_nav_collapsed', JSON.stringify(['projects', 'finance'])));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-operations"]')?.getAttribute('aria-expanded') === 'true');
+    await page.waitForFunction(() => localStorage.getItem('phantoms_nav_collapsed') === null);
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'stale multi-open state is ignored on refresh');
+    assert.equal(await finance.getAttribute('aria-expanded'), 'false', 'refresh opens only the active route group');
+    assert.equal(await page.evaluate(() => localStorage.getItem('phantoms_nav_collapsed')), null, 'stale multi-open preference is removed');
 
-    // Keyboard: the group toggle is a real button that responds to Enter.
-    const toggle = page.locator('[data-testid="nav-section-operations"]');
-    await toggle.focus();
+    const shellGeometry = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="ph-breadcrumb-page"]')?.closest('.ph-topbar');
+      const side = document.querySelector('[data-testid="ph-sidebar"]');
+      if (!bar || !side) return null;
+      const br = bar.getBoundingClientRect();
+      const sr = side.getBoundingClientRect();
+      return {
+        topbar: { x: br.x, y: br.y, right: br.right, radius: Number.parseFloat(getComputedStyle(bar).borderTopLeftRadius), shadow: getComputedStyle(bar).boxShadow },
+        sidebar: { x: sr.x, y: sr.y, right: sr.right, radius: Number.parseFloat(getComputedStyle(side).borderTopLeftRadius), shadow: getComputedStyle(side).boxShadow },
+        linkWidths: [...side.querySelectorAll('a.ph-nav-link')].map((link) => Math.round(link.getBoundingClientRect().width)),
+        viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+      };
+    });
+    assert.ok(shellGeometry, 'floating shell elements are present');
+    assert.ok(shellGeometry.topbar.x >= 12 && shellGeometry.topbar.y >= 12 && shellGeometry.topbar.right <= shellGeometry.viewport.width - 12, `navbar is inset: ${JSON.stringify(shellGeometry.topbar)}`);
+    assert.ok(shellGeometry.sidebar.x >= 12 && shellGeometry.sidebar.y >= 12 && shellGeometry.sidebar.right <= shellGeometry.viewport.width - 12, `sidebar is inset: ${JSON.stringify(shellGeometry.sidebar)}`);
+    assert.ok(shellGeometry.topbar.radius >= 18 && shellGeometry.sidebar.radius >= 18, 'navbar and sidebar have rounded corners');
+    assert.equal(shellGeometry.topbar.shadow, 'none', 'navbar has no shadow');
+    assert.equal(shellGeometry.sidebar.shadow, 'none', 'sidebar has no shadow');
+    assert.equal(new Set(shellGeometry.linkWidths).size, 1, `all sidebar link rows share the same width: ${shellGeometry.linkWidths.join(',')}`);
+
+    // Opening a second section closes the first; the current group can be closed.
+    await projects.click();
+    assert.equal(await projects.getAttribute('aria-expanded'), 'true', 'click opens the selected group');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'false', 'opening a group closes the previous one');
+    await projects.click();
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'click closes the active group');
+    await projects.focus();
     await page.keyboard.press('Enter');
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-    await page.keyboard.press('Enter');
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-    console.log('PASS [nav] admin: unique destinations, aria-current, group toggle keyboard');
+    assert.equal(await projects.getAttribute('aria-expanded'), 'true', 'Enter opens the selected group');
+    await page.keyboard.press('Space');
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'Space closes the active group');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'false', 'only one group can be open at a time');
+
+    // Route changes reopen only the group containing the active route.
+    await page.goto(`${baseUrl}/admin/ledger`, { waitUntil: 'load', timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-finance"]')?.getAttribute('aria-expanded') === 'true');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'false', 'route change closes the previous group');
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-operations"]')?.getAttribute('aria-expanded') === 'true');
+
+    console.log('PASS [nav] admin: floating geometry, equal link widths, exclusive accordion, route and keyboard behavior');
 
     // Collapse/expand rail, persisted.
     await page.locator('[data-testid="sidebar-collapse"]').click();
@@ -1255,17 +1321,35 @@ try {
     const { context, page } = await roleContext('admin', { viewport: { width: 768, height: 1024 }, locale: 'en', theme: 'light' });
     await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
     await page.waitForFunction(() => document.querySelector('[data-testid="ph-sidebar"]')?.getAttribute('data-tablet') === 'true');
-    const railWidth = await page.locator('[data-testid="ph-sidebar"]').evaluate((el) => el.getBoundingClientRect().width);
-    assert.ok(railWidth <= 80, `tablet sidebar is a rail (${railWidth}px)`);
-    assert.ok(await page.locator('[data-testid="ph-sidebar"] a[href="/admin/ledger"]').isVisible(), 'rail keeps every section reachable');
+    const tabletChrome = await page.evaluate(() => {
+      const side = document.querySelector('[data-testid="ph-sidebar"]');
+      const top = document.querySelector('.ph-topbar');
+      if (!side || !top) return null;
+      const sr = side.getBoundingClientRect();
+      const tr = top.getBoundingClientRect();
+      return { width: sr.width, x: sr.x, y: sr.y, topX: tr.x, topY: tr.y, radius: Number.parseFloat(getComputedStyle(side).borderTopLeftRadius), shadow: getComputedStyle(side).boxShadow };
+    });
+    assert.ok(tabletChrome && tabletChrome.width > 200 && tabletChrome.width < 240, `tablet sidebar keeps the accordion layout (${tabletChrome?.width}px)`);
+    assert.ok(tabletChrome.x >= 12 && tabletChrome.y >= 12 && tabletChrome.topX >= 12 && tabletChrome.topY >= 12, 'tablet navbar and sidebar are inset');
+    assert.ok(tabletChrome.radius >= 18 && tabletChrome.shadow === 'none', 'tablet sidebar has rounded corners and no shadow');
+    assert.equal(await page.locator('[data-testid="nav-section-operations"]').getAttribute('aria-expanded'), 'true', 'tablet active group opens');
+    assert.equal(await page.locator('[data-testid="nav-section-finance"]').getAttribute('aria-expanded'), 'false', 'tablet inactive groups stay closed');
+    assert.ok(await page.locator('[data-testid="ph-sidebar"] a[href="/admin/tasks"]').isVisible(), 'tablet active group exposes its links');
     assert.ok(await page.locator('[data-testid="navbar-create"]').isVisible(), 'tablet navbar keeps the Create action');
     await page.locator('[data-testid="sidebar-collapse"]').click();
-    await page.locator('[data-testid="ph-drawer"]').waitFor({ timeout: 5_000 });
+    const tabletDrawer = page.locator('[data-testid="ph-drawer"] .ph-drawer-panel');
+    await tabletDrawer.waitFor({ timeout: 5_000 });
+    const drawerGeometry = await tabletDrawer.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, right: r.right, width: r.width, radius: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius), shadow: getComputedStyle(el).boxShadow };
+    });
+    assert.ok(drawerGeometry.x >= 8 && drawerGeometry.y >= 8 && drawerGeometry.right <= 760, `tablet drawer is inset: ${JSON.stringify(drawerGeometry)}`);
+    assert.ok(drawerGeometry.radius >= 18 && drawerGeometry.shadow === 'none', 'tablet drawer is rounded without a shadow');
     await page.keyboard.press('Escape');
     await page.locator('[data-testid="ph-drawer"]').waitFor({ state: 'detached', timeout: 5_000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 4, `tablet overflow ${overflow}px`);
-    console.log(`PASS [nav] tablet rail + drawer (rail=${railWidth}px, overflow=${overflow}px)`);
+    console.log(`PASS [nav] tablet floating shell + inset drawer (sidebar=${tabletChrome.width}px, overflow=${overflow}px)`);
     await context.close();
   }
 
@@ -1281,6 +1365,28 @@ try {
     await page.locator('[data-testid="ph-menu-open"]').click();
     const drawer = page.locator('[data-testid="ph-drawer"]');
     await drawer.waitFor({ timeout: 5_000 });
+    const mobileChrome = await page.evaluate(() => {
+      const bar = document.querySelector('.ph-topbar');
+      const panel = document.querySelector('[data-testid="ph-drawer"] .ph-drawer-panel');
+      if (!bar || !panel) return null;
+      const br = bar.getBoundingClientRect();
+      const pr = panel.getBoundingClientRect();
+      return {
+        topbar: { x: br.x, y: br.y, right: br.right, radius: Number.parseFloat(getComputedStyle(bar).borderTopLeftRadius), shadow: getComputedStyle(bar).boxShadow },
+        drawer: { x: pr.x, y: pr.y, right: pr.right, bottom: pr.bottom, radius: Number.parseFloat(getComputedStyle(panel).borderTopLeftRadius), shadow: getComputedStyle(panel).boxShadow },
+        viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+      };
+    });
+    assert.ok(mobileChrome, 'mobile navbar and drawer panel exist');
+    assert.ok(mobileChrome.topbar.x >= 8 && mobileChrome.topbar.y >= 8 && mobileChrome.topbar.right <= mobileChrome.viewport.width - 8, `mobile navbar is inset: ${JSON.stringify(mobileChrome.topbar)}`);
+    assert.ok(mobileChrome.drawer.x >= 8 && mobileChrome.drawer.y >= 8 && mobileChrome.drawer.right <= mobileChrome.viewport.width - 8 && mobileChrome.drawer.bottom <= mobileChrome.viewport.height - 8, `mobile drawer is inset: ${JSON.stringify(mobileChrome.drawer)}`);
+    assert.ok(mobileChrome.topbar.radius >= 16 && mobileChrome.drawer.radius >= 18, 'mobile navbar and drawer keep rounded corners');
+    assert.equal(mobileChrome.topbar.shadow, 'none', 'mobile navbar has no shadow');
+    assert.equal(mobileChrome.drawer.shadow, 'none', 'mobile drawer has no shadow');
+    const memberOperations = drawer.locator('[data-testid="nav-section-operations"]');
+    assert.equal(await memberOperations.getAttribute('aria-expanded'), 'false', 'member overview starts with no section expanded');
+    await memberOperations.click();
+    assert.equal(await memberOperations.getAttribute('aria-expanded'), 'true', 'member can open the Operations group');
     await drawer.locator('a[href="/member/tasks"]').click();
     await page.waitForURL('**/member/tasks', { timeout: 10_000 });
     await drawer.waitFor({ state: 'detached', timeout: 5_000 });
@@ -1370,12 +1476,21 @@ try {
     await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
     await page.locator('[data-testid="tasks-workspace"]').waitFor({ timeout: 20_000 });
     await waitKpi(page, 'tasks-kpi-total', EXPECT.admin.total, view.name);
+    await waitKpi(page, 'tasks-kpi-overdue', EXPECT.admin.overdue, view.name);
     await waitKpi(page, 'tasks-kpi-approved', EXPECT.admin.approved, view.name);
     await waitKpi(page, 'tasks-kpi-review', EXPECT.admin.review, view.name);
     assert.equal(await tabCount(page, 'overdue'), EXPECT.admin.overdue, `${view.name}: overdue tab count`);
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.total, `${view.name}: all cards`);
     const scopeText = await page.locator('[data-testid="tasks-scope-indicator"]').innerText();
     assert.ok(/Workspace|مساحة/.test(scopeText), `${view.name}: scope indicator visible (${scopeText})`);
+
+    // Under-review & Approved filters return exact subsets.
+    await page.locator('[data-filter="review"]').click();
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('filter') === 'review');
+    assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.review, `${view.name}: under-review filter cards`);
+    await page.locator('[data-filter="approved"]').click();
+    await page.waitForFunction(() => new URL(location.href).searchParams.get('filter') === 'approved');
+    assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.approved, `${view.name}: approved filter cards`);
 
     // Overdue filter: only overdue cards, each badged.
     await page.locator('[data-filter="overdue"]').click();
@@ -1396,6 +1511,9 @@ try {
     await waitKpi(page, 'metric-tasks', EXPECT.admin.total, view.name);
     await waitKpi(page, 'metric-approved', EXPECT.admin.approved, view.name);
     await waitKpi(page, 'metric-under-review', EXPECT.admin.review, view.name);
+    await waitKpi(page, 'dashboard-hero-under-review', EXPECT.admin.review, view.name);
+    await waitKpi(page, 'dashboard-hero-overdue', EXPECT.admin.overdue, view.name);
+    assert.equal(toNum(await page.locator('[data-testid="dashboard-status-total"]').innerText()), EXPECT.admin.total, `${view.name}: donut center must equal total without double-counting overdue`);
     await waitKpi(page, 'dashboard-status-count-approved', EXPECT.admin.approved, view.name);
     await waitKpi(page, 'dashboard-status-count-underReview', EXPECT.admin.review, view.name);
     await waitKpi(page, 'dashboard-status-count-overdue', EXPECT.admin.overdue, view.name);
@@ -1404,7 +1522,7 @@ try {
     const lateAction = page.locator('[data-testid="dashboard-late-view-tasks"]');
     await lateAction.scrollIntoViewIfNeeded();
     await lateAction.click();
-    await page.waitForURL((u) => /\/admin\/tasks\?filter=overdue$/.test(u.pathname + u.search), { timeout: 20_000 });
+    await page.waitForURL((u) => `${u.pathname}${u.search}`.endsWith('/admin/tasks?filter=overdue'), { timeout: 20_000 });
     await page.locator('[data-filter="overdue"][data-active="true"]').waitFor({ timeout: 20_000 });
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.overdue, `${view.name}: dashboard overdue link lands on ${EXPECT.admin.overdue} overdue tasks`);
 
@@ -1413,11 +1531,12 @@ try {
     await context.close();
   }
 
-  // Scope checks: head & monitor see only their team; member sees only own rows; cross-team denied.
+  // Scope checks: non-owner Admin, Head, Monitor, Member; cross-team & wrong workspace ID denied.
   for (const sc of [
-    { role: 'head', route: `/team/${TEAM_UUID}/tasks`, expect: EXPECT.team },
-    { role: 'monitor', route: `/team/${TEAM_UUID}/tasks`, expect: EXPECT.team },
-    { role: 'member', route: '/member/tasks', expect: EXPECT.member },
+    { role: 'staffAdmin', route: '/admin/tasks', dashboardRoute: '/admin/dashboard', expect: EXPECT.admin },
+    { role: 'head', route: `/team/${TEAM_UUID}/tasks`, dashboardRoute: `/team/${TEAM_UUID}`, expect: EXPECT.team },
+    { role: 'monitor', route: `/team/${TEAM_UUID}/tasks`, dashboardRoute: `/team/${TEAM_UUID}`, expect: EXPECT.team },
+    { role: 'member', route: '/member/tasks', dashboardRoute: '/member', expect: EXPECT.member },
   ]) {
     const { context, page, errors } = await roleContext(sc.role, { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
     const res = await page.goto(`${baseUrl}${sc.route}`, { waitUntil: 'load', timeout: 60_000 });
@@ -1425,6 +1544,7 @@ try {
     await page.locator('[data-testid="tasks-workspace"]').waitFor({ timeout: 20_000 });
     assert.equal(await page.locator('[data-testid="tasks-load-error"]').count(), 0, `${sc.role}: no load error`);
     await waitKpi(page, 'tasks-kpi-total', sc.expect.total, `scope ${sc.role}`);
+    await waitKpi(page, 'tasks-kpi-overdue', sc.expect.overdue, `scope ${sc.role}`);
     await waitKpi(page, 'tasks-kpi-approved', sc.expect.approved, `scope ${sc.role}`);
     assert.equal(await tabCount(page, 'overdue'), sc.expect.overdue, `scope ${sc.role}: overdue count`);
     const scopeText = await page.locator('[data-testid="tasks-scope-indicator"]').innerText();
@@ -1432,8 +1552,30 @@ try {
       assert.match(scopeText, /My assignments/);
       assert.equal(await page.locator('[data-testid="task-legacy-badge"]').count(), EXPECT.member.total, 'member rows are read-only legacy rows');
       assert.equal(await page.locator('a[href^="/member/tasks/legacy"]').count(), 0, 'legacy rows are not linked to a work detail page');
+    } else if (sc.role === 'staffAdmin') {
+      assert.match(scopeText, /Admin Workspace/);
     } else {
       assert.match(scopeText, /Web Core/);
+    }
+    // Verify matching canonical task data on the role's dashboard as well.
+    await page.goto(`${baseUrl}${sc.dashboardRoute}`, { waitUntil: 'load', timeout: 60_000 });
+    if (sc.role === 'staffAdmin') {
+      await page.locator('[data-testid="dashboard-widgets"]').waitFor({ timeout: 30_000 });
+      await waitKpi(page, 'metric-tasks', sc.expect.total, `scope ${sc.role} dashboard`);
+      await waitKpi(page, 'dashboard-hero-overdue', sc.expect.overdue, `scope ${sc.role} dashboard hero overdue`);
+    } else {
+      await page.locator('.ph-kpi-grid').waitFor({ timeout: 15_000 });
+      const kpiMap = await page.locator('.ph-kpi-card').evaluateAll((cards) =>
+        Object.fromEntries(cards.map((c) => [c.querySelector('.ph-kpi-label')?.textContent?.trim() ?? '', Number(c.querySelector('.ph-kpi-value')?.textContent?.trim() ?? 'NaN')])),
+      );
+      if (sc.role === 'member') {
+        assert.equal(kpiMap['Active Tasks'] ?? kpiMap['المهام النشطة'], sc.expect.total - sc.expect.approved, 'member dashboard active tasks matches canonical count');
+        assert.equal(kpiMap['Overdue Tasks'] ?? kpiMap['المهام المتأخرة'], sc.expect.overdue, 'member dashboard overdue tasks matches canonical count');
+      } else {
+        assert.equal(kpiMap['Total Tasks'] ?? kpiMap['إجمالي المهام'], sc.expect.total, `${sc.role} dashboard total tasks matches canonical count`);
+        assert.equal(kpiMap['Overdue'] ?? kpiMap['متأخرة'], sc.expect.overdue, `${sc.role} dashboard overdue tasks matches canonical count`);
+        assert.equal(kpiMap['Approved'] ?? kpiMap['المعتمدة'], sc.expect.approved, `${sc.role} dashboard approved tasks matches canonical count`);
+      }
     }
     if (sc.role === 'head') {
       const before = await page.url();
@@ -1441,41 +1583,50 @@ try {
       await page.waitForTimeout(500);
       assert.ok(!page.url().includes('99999999'), `cross-team tasks URL must not be served (landed on ${page.url()}, status ${foreign?.status()})`);
       assert.equal(await page.locator('[data-testid="task-card"]').count(), 0, 'cross-team page shows no foreign tasks');
+      const wrongWs = await page.goto(`${baseUrl}/team/not-a-valid-workspace-id/tasks`, { waitUntil: 'load', timeout: 60_000 });
+      await page.waitForTimeout(500);
+      assert.ok(!page.url().includes('not-a-valid-workspace-id'), `wrong workspace ID must not be served (landed on ${page.url()}, status ${wrongWs?.status()})`);
+      assert.equal(await page.locator('[data-testid="task-card"]').count(), 0, 'wrong workspace ID shows no tasks');
       void before;
-      console.log(`PASS [${mode}] [scope=head] cross-team tasks URL denied → ${page.url()}`);
+      console.log(`PASS [${mode}] [scope=head] cross-team & wrong workspace ID denied → ${page.url()}`);
     }
     assertClean(errors, `scope ${sc.role}`);
     console.log(`PASS [${mode}] [scope=${sc.role}] ${sc.route} total=${sc.expect.total} approved=${sc.expect.approved} overdue=${sc.expect.overdue}`);
     await context.close();
   }
 
-  // Loader failure → explicit error state with retry (never "no tasks"); retry recovers.
+  // Loader failure & malformed null response → explicit error state with retry (never "no tasks"); retry recovers.
   {
     const { context, page, errors } = await roleContext('admin', { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
-    await setCanonicalMode('fail');
-    const res = await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
-    assert.ok(res && res.status() < 500, `failed load must still render a page (HTTP ${res?.status()})`);
-    await page.locator('[data-testid="tasks-load-error"]').waitFor({ timeout: 20_000 });
-    await page.locator('[data-testid="tasks-retry"]').waitFor({ timeout: 5_000 });
-    const body = await page.locator('body').innerText();
-    assert.ok(!/No tasks in this workspace|لا توجد مهام في هذا النطاق/.test(body), 'load failure must not render the empty state');
-    assert.equal(await page.locator('[data-testid="task-card"]').count(), 0);
-    await setCanonicalMode('ok');
-    await page.locator('[data-testid="tasks-retry"]').click();
-    await page.locator('[data-testid="tasks-load-error"]').waitFor({ state: 'detached', timeout: 20_000 });
-    await waitKpi(page, 'tasks-kpi-total', EXPECT.admin.total, 'retry after failure');
+    for (const badMode of ['fail', 'malformed']) {
+      await setCanonicalMode(badMode);
+      const res = await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+      assert.ok(res && res.status() < 500, `${badMode} load must still render a page (HTTP ${res?.status()})`);
+      await page.locator('[data-testid="tasks-load-error"]').waitFor({ timeout: 20_000 });
+      await page.locator('[data-testid="tasks-retry"]').waitFor({ timeout: 5_000 });
+      const body = await page.locator('body').innerText();
+      assert.ok(!/No tasks in this workspace|لا توجد مهام في هذا النطاق/.test(body), `${badMode} must not render the empty state`);
+      assert.equal(await page.locator('[data-testid="task-card"]').count(), 0);
+      await setCanonicalMode('ok');
+      await page.locator('[data-testid="tasks-retry"]').click();
+      await page.locator('[data-testid="tasks-load-error"]').waitFor({ state: 'detached', timeout: 20_000 });
+      await waitKpi(page, 'tasks-kpi-total', EXPECT.admin.total, `retry after ${badMode}`);
+      console.log(`PASS [${mode}] [tasks] ${badMode} → error state + retry recovers (${EXPECT.admin.total} tasks)`);
+    }
     assertClean(errors, 'tasks-error-state');
-    console.log(`PASS [${mode}] [tasks] loader failure → error state + retry recovers (${EXPECT.admin.total} tasks)`);
 
-    // Dashboard: same failure is an explicit error, not zeros.
+    // Dashboard: same failure is an explicit error, not zeros (and hero task chips are hidden).
     await setCanonicalMode('fail');
     await page.goto(`${baseUrl}/admin/dashboard`, { waitUntil: 'load', timeout: 60_000 });
     await page.locator('[data-testid="dashboard-tasks-error"]').waitFor({ timeout: 30_000 });
     assert.equal(await page.locator('[data-testid="dashboard-status-count-approved"]').count(), 0, 'dashboard must not show task zeros on failure');
+    assert.equal(await page.locator('[data-testid="dashboard-hero-overdue"]').count(), 0, 'dashboard hero must hide overdue chip on task load failure');
+    assert.equal(await page.locator('[data-testid="dashboard-hero-under-review"]').count(), 0, 'dashboard hero must hide under-review chip on task load failure');
     await setCanonicalMode('ok');
     await page.locator('[data-testid="dashboard-tasks-error"] button').click();
     await page.locator('[data-testid="dashboard-widgets"]').waitFor({ timeout: 30_000 });
     await waitKpi(page, 'dashboard-status-count-approved', EXPECT.admin.approved, 'dashboard retry after failure');
+    await waitKpi(page, 'dashboard-hero-overdue', EXPECT.admin.overdue, 'dashboard hero overdue after retry');
     assertClean(errors, 'dashboard-error-state');
     console.log(`PASS [${mode}] [dashboard] task stats failure → error state + retry recovers`);
 
@@ -1510,3 +1661,4 @@ try {
   mockSupa.close();
 }
 process.exit(0);
+    assert.equal(await page.locator('.ph-nav-section-toggle[aria-expanded="true"]').count(), 0, 'no navigation group remains open on an ungrouped route');

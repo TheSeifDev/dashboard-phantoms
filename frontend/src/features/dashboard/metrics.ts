@@ -236,8 +236,26 @@ export function withCanonicalTaskStats(
   const byId = new Map(members.map((member) => [member.id, member]));
   const lateMembers: DashboardMetrics['lateMembers'] = [];
   for (const late of stats.lateAssignments) {
-    const member = byId.get(late.memberId);
-    if (member) lateMembers.push({ member, taskTitle: late.taskTitle });
+    const existing = byId.get(late.memberId);
+    const member: Member = existing ?? {
+      id: late.memberId,
+      created_at: '',
+      email: '',
+      full_name: late.memberName ?? (late.memberId > 0 ? `#${late.memberId}` : 'Unassigned'),
+      completion_rank: null,
+      team_notes: null,
+      residence: null,
+      work_conditions: null,
+      bio: null,
+      phone: null,
+      device: null,
+      gender: null,
+      meeting_attendance: null,
+      work_status: null,
+      can_go_alexandria: false,
+      bonus_infinite: false,
+    };
+    lateMembers.push({ member, taskTitle: late.taskTitle });
   }
   return {
     ...metrics,
