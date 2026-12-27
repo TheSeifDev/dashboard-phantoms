@@ -13,8 +13,10 @@ export default async function AdminMembersPage() {
   assertNavAllowed(workspace, '/admin/members');
   const [directory, data] = await Promise.all([
     loadTeamDirectoryData({
-      canViewPrivateFields: true,
-      canManageTasks: true,
+      workspace,
+      canViewPrivateFields: workspace.permissions.includes('members'),
+      canManageTasks: workspace.permissions.includes('tasks'),
+      canViewRanking: workspace.permissions.includes('ranking'),
     }),
     productSection('admin', 'members'),
   ]);

@@ -58,7 +58,7 @@ test('the repository preserves exactly 24 initialization migrations plus registe
 test('the forward manifest preserves provenance and records the applied Owner erasure migration', () => {
   const forward = JSON.parse(readFileSync(forwardManifestPath, 'utf8'));
   assert.equal(currentManifest.length, EXPECTED_MIGRATION_COUNT);
-  assert.equal(forward.length, 86);
+  assert.equal(forward.length, 87);
   const appUsage = forward[24];
   assert.equal(appUsage.version, '20261121090000');
   assert.equal(appUsage.name, 'member_app_usage');
@@ -199,6 +199,16 @@ test('the forward manifest preserves provenance and records the applied Owner er
   assert.equal(webProjects.canonical_repository_filename,
     'backend/supabase/migrations/20261120223000_web_projects_foundation.sql');
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, webProjects.canonical_repository_filename))).digest('hex'), webProjects.sha256);
+  const pendingTaskModel = forward.at(-1);
+  assert.equal(pendingTaskModel.version, '20261227190000');
+  assert.equal(pendingTaskModel.name, 'work_task_model_v2');
+  assert.equal(pendingTaskModel.production_status, 'not_applied');
+  assert.equal(pendingTaskModel.remote_applied_timestamp, null);
+  assert.equal(pendingTaskModel.canonical_repository_filename,
+    'backend/supabase/migrations/20261227190000_work_task_model_v2.sql');
+  assert.equal(pendingTaskModel.original_source_version, pendingTaskModel.version);
+  assert.equal(pendingTaskModel.original_source_filename, pendingTaskModel.canonical_repository_filename);
+  assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, pendingTaskModel.canonical_repository_filename))).digest('hex'), pendingTaskModel.sha256);
 });
 
 test('new manifest provenance is anchored to the historical 85a36fc manifest and canonical bytes', () => {

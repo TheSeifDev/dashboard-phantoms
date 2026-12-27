@@ -17,7 +17,7 @@ export type { CanonicalTaskAssignment, CanonicalTaskCounts, DashboardTaskStats, 
  * Every task surface — Main Dashboard task widgets, /admin/tasks,
  * /member/tasks, /team/[teamId]/tasks, the counters, the overdue widget and
  * the under-review widget — is built from this single loader. It calls the
- * `work_canonical_task_assignments` RPC, which is the only place task scope is
+ * `work_canonical_task_assignments_v2` RPC, which is the only place task scope is
  * decided (it mirrors `work_task_list` authorization and projects BOTH the work
  * task slice and the legacy `tasks` table into one shape). No client-side
  * fallback data, and a failed load is an error — never an empty list.
@@ -40,7 +40,7 @@ export async function loadCanonicalTasks(
   let raw: unknown;
   try {
     raw = await rpc(
-      'work_canonical_task_assignments',
+      'work_canonical_task_assignments_v2',
       { p_workspace: workspace.kind, p_team: workspace.kind === 'team' ? (workspace.teamId ?? null) : null },
       token,
     );
@@ -48,7 +48,7 @@ export async function loadCanonicalTasks(
     logServerLoaderError({
       route: options.route ?? `${workspaceBase(workspace)}/tasks`,
       loader: 'loadCanonicalTasks',
-      operation: 'rpc:work_canonical_task_assignments',
+      operation: 'rpc:work_canonical_task_assignments_v2',
       error,
     });
     if (isAuthError(error)) throw error;
@@ -59,7 +59,7 @@ export async function loadCanonicalTasks(
     logServerLoaderError({
       route: options.route ?? `${workspaceBase(workspace)}/tasks`,
       loader: 'loadCanonicalTasks',
-      operation: 'rpc:work_canonical_task_assignments',
+      operation: 'rpc:work_canonical_task_assignments_v2',
       error: new Error(`Malformed task response (${typeof raw})`),
     });
     throw new GatewayError(502, 'Task data could not be loaded', { code: 'TASKS_LOAD_FAILED' });
@@ -90,6 +90,7 @@ export const EMPTY_TASK_COUNTS: CanonicalTaskCounts = {
   underReview: 0,
   approved: 0,
   revisionRequested: 0,
+  rejected: 0,
   overdue: 0,
 };
 

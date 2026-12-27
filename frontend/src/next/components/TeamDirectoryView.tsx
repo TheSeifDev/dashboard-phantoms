@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useLocale } from '../../i18n/useLocale';
 import type { DirectoryMemberCard, TeamDirectorySnapshot } from '../server/team-directory-data';
+import { compareDirectoryScore } from './team-directory-sort';
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -68,7 +69,9 @@ export function TeamDirectoryView({
   const [query, setQuery] = useState('');
   const [selectedTeam, setSelectedTeam] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'busy' | 'inactive'>('all');
-  const [sortBy, setSortBy] = useState<'rank' | 'score' | 'completed' | 'attendance' | 'name'>('rank');
+  const [sortBy, setSortBy] = useState<'rank' | 'score' | 'completed' | 'attendance' | 'name'>(
+    snapshot.canViewRanking ? 'rank' : 'name',
+  );
   const [viewMode, setViewMode] = useState<'cards' | 'list'>('cards');
   const [grouped, setGrouped] = useState<boolean>(!teamScopeId);
 
@@ -91,7 +94,7 @@ export function TeamDirectoryView({
     return [...list].sort((a, b) => {
       switch (sortBy) {
         case 'score':
-          return b.performanceScore - a.performanceScore;
+          return compareDirectoryScore(a, b);
         case 'completed':
           return b.completedCount - a.completedCount;
         case 'attendance':
@@ -185,10 +188,12 @@ export function TeamDirectoryView({
           <span className="ph-kpi-label">{t('حسابات GitHub المربوطة', 'GitHub Linked')}</span>
           <strong className="ph-kpi-value">{linkedGithubCount}</strong>
         </div>
-        <div className="ph-kpi-card" data-tone="primary">
-          <span className="ph-kpi-label">{t('متوسط إنجاز المهام', 'Avg Task Progress')}</span>
-          <strong className="ph-kpi-value">{avgProgress}%</strong>
-        </div>
+        {snapshot.canManageTasks && (
+          <div className="ph-kpi-card" data-tone="primary">
+            <span className="ph-kpi-label">{t('متوسط إنجاز المهام', 'Avg Task Progress')}</span>
+            <strong className="ph-kpi-value">{avgProgress}%</strong>
+          </div>
+        )}
       </section>
 
       <section className="ph-card" style={{ gap: 12 }}>
@@ -212,7 +217,7 @@ export function TeamDirectoryView({
           >
             <option value="all">{t('كل الحالات', 'All statuses')}</option>
             <option value="active">{t('نشط', 'Active')}</option>
-            <option value="busy">{t('مشغول (3+ مهام)', 'High workload')}</option>
+            {snapshot.canManageTasks && <option value="busy">{t('مشغول (3+ مهام)', 'High workload')}</option>}
             <option value="inactive">{t('غير نشط', 'Inactive')}</option>
           </select>
 
@@ -223,9 +228,9 @@ export function TeamDirectoryView({
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             aria-label={t('ترتيب حسب', 'Sort by')}
           >
-            <option value="rank">{t('الترتيب العام', 'Sort: Rank')}</option>
-            <option value="score">{t('نقاط الأداء', 'Sort: Performance')}</option>
-            <option value="completed">{t('المهام المكتملة', 'Sort: Completed')}</option>
+            {snapshot.canViewRanking && <option value="rank">{t('الترتيب العام', 'Sort: Rank')}</option>}
+            {snapshot.canViewRanking && <option value="score">{t('نقاط الأداء', 'Sort: Performance')}</option>}
+            {snapshot.canManageTasks && <option value="completed">{t('المهام المكتملة', 'Sort: Completed')}</option>}
             <option value="attendance">{t('الحضور', 'Sort: Attendance')}</option>
             <option value="name">{t('الاسم', 'Sort: Name')}</option>
           </select>
@@ -297,46 +302,67 @@ export function TeamDirectoryView({
                           </p>
                         </div>
                       </div>
-                      {member.rank !== null && (
+                      {snapshot.canViewRanking && member.rank !== null && (
                         <span className="ph-badge" data-tone="primary">
                           <Award size={12} aria-hidden="true" />#{member.rank}
                         </span>
                       )}
                     </div>
 
-                    <div className="ph-member-progress-block">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700 }}>
-                        <span style={{ color: 'var(--text-muted)' }}>
-                          {t('تقدّم المهام', 'Task Progress')}
-                        </span>
-                        <span style={{ color: 'var(--text)' }}>{member.progressPct}%</span>
+                    {snapshot.canManageTasks && (
+                      <div className="ph-member-progress-block">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 700 }}>
+                          <span style={{ color: 'var(--text-muted)' }}>
+                            {t('تقدّم المهام', 'Task Progress')}
+                          </span>
+                          <span style={{ color: 'var(--text)' }}>{member.progressPct}%</span>
+                        </div>
+                        <div className="ph-progress-track" aria-hidden="true">
+                          <div className="ph-progress-fill" style={{ width: `${member.progressPct}%` }} />
+                        </div>
                       </div>
-                      <div className="ph-progress-track" aria-hidden="true">
-                        <div className="ph-progress-fill" style={{ width: `${member.progressPct}%` }} />
-                      </div>
-                    </div>
+                    )}
 
-                    <div className="ph-member-current-task">
-                      <span className="ph-badge" data-tone={member.overdueCount > 0 ? 'danger' : 'success'}>
-                        {member.currentTaskTitle
-                          ? member.currentTaskTitle
-                          : t('لا توجد مهام معلّقة', 'No pending task')}
-                      </span>
-                    </div>
+                    {snapshot.canManageTasks && (
+                      <div className="ph-member-current-task ph-member-active-tasks" data-testid="team-member-active-tasks">
+                        <strong>{t('المهام النشطة', 'Active tasks')} ({member.inProgressCount})</strong>
+                        {member.activeTasks.length ? member.activeTasks.slice(0, 3).map((task) => {
+                          const detailHref = task.source === 'work'
+                            ? `${teamScopeId ? `/team/${teamScopeId}` : '/admin'}/tasks/${encodeURIComponent(task.assignmentId)}`
+                            : null;
+                          const title = task.overdue ? `${task.title} · ${t('متأخرة', 'Overdue')}` : task.title;
+                          return (
+                            <div key={task.assignmentId} className="ph-member-active-task-row">
+                              {detailHref ? <Link href={detailHref} title={title}>{task.title}</Link> : <span title={title}>{task.title}</span>}
+                              <span className="ph-badge" data-tone={task.overdue ? 'danger' : task.state === 'under_review' ? 'warning' : 'primary'}>
+                                {task.state === 'under_review' ? t('مراجعة', 'Review') : task.state === 'changes_requested' ? t('تعديل', 'Changes') : task.state.replaceAll('_', ' ')}
+                              </span>
+                            </div>
+                          );
+                        }) : <span className="ph-task-empty-label">{t('لا توجد مهام نشطة', 'No active tasks')}</span>}
+                        {member.inProgressCount > 3 && <span className="ph-task-empty-label">+{member.inProgressCount - 3} {t('مهام أخرى', 'more tasks')}</span>}
+                      </div>
+                    )}
 
                     <div className="ph-member-metrics">
-                      <span title={t('مكتمل', 'Completed')}>
-                        <CheckCircle2 size={13} aria-hidden="true" /> {member.completedCount}
-                      </span>
-                      <span title={t('متأخر', 'Overdue')} style={{ color: member.overdueCount > 0 ? 'var(--danger)' : undefined }}>
-                        <AlertTriangle size={13} aria-hidden="true" /> {member.overdueCount}
-                      </span>
+                      {snapshot.canManageTasks && (
+                        <>
+                          <span title={t('مكتمل', 'Completed')}>
+                            <CheckCircle2 size={13} aria-hidden="true" /> {member.completedCount}
+                          </span>
+                          <span title={t('متأخر', 'Overdue')} style={{ color: member.overdueCount > 0 ? 'var(--danger)' : undefined }}>
+                            <AlertTriangle size={13} aria-hidden="true" /> {member.overdueCount}
+                          </span>
+                        </>
+                      )}
                       <span title={t('الحضور', 'Attendance')}>
                         <CalendarCheck size={13} aria-hidden="true" /> {member.attendanceCount}
                       </span>
-                      <span title={t('نقاط الأداء', 'Score')}>
-                        <Award size={13} aria-hidden="true" /> {member.performanceScore}
-                      </span>
+                      {snapshot.canViewRanking && (
+                        <span title={t('نقاط المهام من السجل الموحد', 'Canonical task score')}>
+                          <Award size={13} aria-hidden="true" /> {member.performanceScore > 0 ? '+' : ''}{member.performanceScore} {t('نقطة', 'pts')}
+                        </span>
+                      )}
                     </div>
 
                     {(member.academicId || member.email) && (
@@ -388,16 +414,25 @@ export function TeamDirectoryView({
                       </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <span className="ph-badge" data-tone="primary">{member.progressPct}%</span>
-                      <span className="ph-badge" data-tone="success">
-                        {member.completedCount}/{member.totalAssigned}
-                      </span>
-                      {member.overdueCount > 0 && (
-                        <span className="ph-badge" data-tone="danger">
-                          {member.overdueCount} {t('متأخر', 'overdue')}
-                        </span>
+                      {snapshot.canManageTasks && (
+                        <>
+                          <span className="ph-badge" data-tone="primary">{member.progressPct}%</span>
+                          <span className="ph-badge" data-tone="success">
+                            {member.completedCount}/{member.totalAssigned}
+                          </span>
+                          {member.overdueCount > 0 && (
+                            <span className="ph-badge" data-tone="danger">
+                              {member.overdueCount} {t('متأخر', 'overdue')}
+                            </span>
+                          )}
+                        </>
                       )}
-                      {member.rank !== null && <span className="ph-badge">#{member.rank}</span>}
+                      {snapshot.canViewRanking && (
+                        <>
+                          <span className="ph-badge" data-tone={member.performanceScore < 0 ? 'danger' : 'primary'}>{member.performanceScore > 0 ? '+' : ''}{member.performanceScore} pts</span>
+                          {member.rank !== null && <span className="ph-badge">#{member.rank}</span>}
+                        </>
+                      )}
                     </div>
                   </li>
                 ))}
