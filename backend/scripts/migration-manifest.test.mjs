@@ -199,16 +199,16 @@ test('the forward manifest preserves provenance and records the applied Owner er
   assert.equal(webProjects.canonical_repository_filename,
     'backend/supabase/migrations/20261120223000_web_projects_foundation.sql');
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, webProjects.canonical_repository_filename))).digest('hex'), webProjects.sha256);
-  const pendingTaskModel = forward.at(-1);
-  assert.equal(pendingTaskModel.version, '20261227190000');
-  assert.equal(pendingTaskModel.name, 'work_task_model_v2');
-  assert.equal(pendingTaskModel.production_status, 'not_applied');
-  assert.equal(pendingTaskModel.remote_applied_timestamp, null);
-  assert.equal(pendingTaskModel.canonical_repository_filename,
+  const taskModelV2 = forward.at(-1);
+  assert.equal(taskModelV2.version, '20261227190000');
+  assert.equal(taskModelV2.name, 'work_task_model_v2');
+  assert.equal(taskModelV2.production_status, 'applied');
+  assert.equal(taskModelV2.remote_applied_timestamp, '20261227203316');
+  assert.equal(taskModelV2.canonical_repository_filename,
     'backend/supabase/migrations/20261227190000_work_task_model_v2.sql');
-  assert.equal(pendingTaskModel.original_source_version, pendingTaskModel.version);
-  assert.equal(pendingTaskModel.original_source_filename, pendingTaskModel.canonical_repository_filename);
-  assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, pendingTaskModel.canonical_repository_filename))).digest('hex'), pendingTaskModel.sha256);
+  assert.equal(taskModelV2.original_source_version, taskModelV2.version);
+  assert.equal(taskModelV2.original_source_filename, taskModelV2.canonical_repository_filename);
+  assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, taskModelV2.canonical_repository_filename))).digest('hex'), taskModelV2.sha256);
 });
 
 test('new manifest provenance is anchored to the historical 85a36fc manifest and canonical bytes', () => {
