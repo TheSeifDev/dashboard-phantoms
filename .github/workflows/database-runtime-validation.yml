@@ -561,7 +561,7 @@ jobs:
           PY
           exit "$status"
 
-      - name: Validate sanitized evidence and remove forbidden runtime files
+      - name: Remove forbidden runtime files before evidence validation
         if: always()
         working-directory: frontend
         run: |
@@ -578,6 +578,12 @@ jobs:
             ! -path 'test-results/stack-start-evidence.json' \
             -delete 2>/dev/null || true
           find test-results -type d -empty -delete 2>/dev/null || true
+
+      - name: Validate sanitized evidence after all evidence producers succeed
+        if: success()
+        working-directory: frontend
+        run: |
+          set -euo pipefail
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
           import { isCompleteAuthEvidence } from './scripts/auth-e2e-helpers.mjs';
