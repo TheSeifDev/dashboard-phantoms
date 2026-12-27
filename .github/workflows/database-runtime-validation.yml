@@ -318,10 +318,11 @@ jobs:
             echo '::error::Generated disposable project namespace is missing or invalid.'
             exit 1
           fi
+          raw_log="$RUNNER_TEMP/phantoms-supabase-start.log"
           start_status=0
           supabase start --workdir backend \
             -x studio,imgproxy,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta,storage-api \
-            >/dev/null 2>&1 || start_status=$?
+            >"$raw_log" 2>&1 || start_status=$?
           if [ "$start_status" -ne 0 ]; then
             container_rows="$(docker ps -a --filter "label=com.supabase.cli.project=$project_id" --format '{{.Names}}\t{{.State}}\t{{.Status}}' 2>/dev/null || true)"
             if [ -z "$container_rows" ]; then
@@ -344,9 +345,15 @@ jobs:
               'passed': False,
           }, indent=2, sort_keys=True))
           PY
-            echo 'Disposable Supabase stack failed to start (classification: cli-start-failed).'
+            echo 'Disposable Supabase stack failed to start (classification: cli-start-failed); sanitized CLI diagnostics follow.'
+            python3 backend/scripts/sanitize-supabase-start-log.py "$raw_log"
+            rm -f "$raw_log"
+            echo 'Docker diagnostics:'
+            docker info --format 'Docker server={{.ServerVersion}} driver={{.Driver}}' 2>&1 || true
+            docker ps -a --format 'table {{.Names}}\t{{.State}}\t{{.Status}}' 2>&1 || true
             exit "$start_status"
           fi
+          rm -f "$raw_log"
           python3 - "$project_id" <<'PY' > frontend/test-results/stack-start-evidence.json
           import json
           import sys
