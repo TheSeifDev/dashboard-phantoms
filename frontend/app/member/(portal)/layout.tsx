@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export default async function MemberPortalLayout({ children }: { children: ReactNode }) {
   const { data } = await requireWorkspace('member');
   return (
-    <PhantomsShell workspaces={data.workspaces} email={data.email}>
+    <PhantomsShell workspaces={data.workspaces} identity={data.identity}>
       {children}
     </PhantomsShell>
   );

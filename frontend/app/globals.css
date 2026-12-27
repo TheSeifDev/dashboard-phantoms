@@ -203,7 +203,6 @@
   line-height: 1.25;
 }
 
-.ph-sidebar[data-collapsed="true"] .ph-ws-static,
 .ph-sidebar[data-collapsed="true"] .ph-ws-static {
   justify-content: center;
   padding: 6px;
@@ -212,6 +211,16 @@
 .ph-ws-chevrons {
   flex-shrink: 0;
   color: var(--sh-faint);
+}
+
+.ph-menu.ph-ws-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  z-index: 70;
+  width: min(280px, calc(100vw - 32px));
+  max-height: min(62dvh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* Menus (workspace switcher, profile, create) */
@@ -465,7 +474,6 @@
 .ph-sidebar[data-collapsed="true"] .ph-ws-trigger-text,
 .ph-sidebar[data-collapsed="true"] .ph-ws-chevrons,
 .ph-sidebar[data-collapsed="true"] .ph-user-card-text,
-.ph-sidebar[data-collapsed="true"] .ph-user-menu-btn,
 .ph-sidebar[data-collapsed="true"] .ph-ws-static-label,
 .ph-sidebar[data-collapsed="true"] .ph-ws-static-role {
   display: none;
@@ -492,21 +500,21 @@
   padding: 6px;
 }
 
-/* Utility links (Help center / Settings) and profile card */
-.ph-sb-utility {
+/* Workspace and profile live together in the visually separate sidebar footer. */
+.ph-sb-footer {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--sh-border);
 }
 
 .ph-sb-user {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 6px;
+  min-width: 0;
+  padding: 4px;
   border: 1px solid var(--sh-border);
   border-radius: 12px;
   background: var(--sh-bg);
@@ -516,12 +524,17 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  padding: 2px 4px;
+  padding: 4px;
+  border: 0;
   border-radius: 8px;
-  text-decoration: none;
+  background: transparent;
   color: var(--sh-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
 }
 
 .ph-user-card:hover {
@@ -572,6 +585,15 @@
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
+  overflow: hidden;
+}
+
+.ph-avatar-initials {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Profile menu */
@@ -583,7 +605,10 @@
   position: absolute;
   top: calc(100% + 8px);
   inset-inline-end: 0;
-  width: 236px;
+  width: min(236px, calc(100vw - 32px));
+  max-height: min(70dvh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -591,7 +616,7 @@
   background: var(--sh-bg);
   border: 1px solid var(--sh-border);
   border-radius: 12px;
-  z-index: 60;
+  z-index: 70;
 }
 
 .ph-sb-user .ph-profile-menu {
@@ -599,7 +624,8 @@
   bottom: calc(100% + 8px);
   inset-inline-start: 0;
   inset-inline-end: 0;
-  width: auto;
+  width: min(260px, calc(100vw - 32px));
+  max-height: min(62dvh, 440px);
 }
 
 .ph-profile-menu-head {
@@ -686,7 +712,8 @@
 
 .ph-drawer-panel {
   width: min(296px, calc(100vw - 24px));
-  height: auto;
+  height: calc(100dvh - 24px);
+  max-height: calc(100dvh - 24px);
   min-height: 0;
   background: var(--sh-bg);
   border: 1px solid var(--sh-border);
@@ -1022,16 +1049,6 @@
 @media (min-width: 768px) {
   .ph-menu-btn {
     display: none;
-  }
-}
-
-.ph-lang-btn {
-  display: none;
-}
-
-@media (min-width: 768px) {
-  .ph-lang-btn {
-    display: inline-flex;
   }
 }
 
