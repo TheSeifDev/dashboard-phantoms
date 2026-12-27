@@ -14,7 +14,7 @@ export default async function TeamWorkspaceLayout({
   const { teamId } = await params;
   const { data } = await requireWorkspace('team', teamId);
   return (
-    <PhantomsShell workspaces={data.workspaces} email={data.email}>
+    <PhantomsShell workspaces={data.workspaces} identity={data.identity}>
       {children}
     </PhantomsShell>
   );

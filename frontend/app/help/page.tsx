@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 export default async function HelpCenterPage() {
   const data = await requireShellSession();
   return (
-    <PhantomsShell workspaces={data.workspaces} email={data.email}>
+    <PhantomsShell workspaces={data.workspaces} identity={data.identity}>
       <HelpCenterView />
     </PhantomsShell>
   );

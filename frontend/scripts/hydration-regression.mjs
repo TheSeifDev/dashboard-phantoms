@@ -284,7 +284,7 @@ const ROLE_TOKENS = {
   staffAdmin: {
     token: 'test_staff_admin_jwt',
     email: 'staff.admin@phantoms.test',
-    memberId: 2,
+    memberId: 5,
     access: {
       role: 'admin',
       permissions: { dashboard: true, tasks: true, members: true, ranking: true, notes: true },
@@ -377,6 +377,15 @@ function createMockSupabase(schemaViolations) {
     });
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const roleCfg = resolveRole(req.headers.authorization || '');
+
+    if (url.pathname.startsWith('/github/users/') && req.method === 'GET') {
+      const handle = decodeURIComponent(url.pathname.split('/').pop() || '');
+      const known = handle.toLowerCase() === 'theseifdev';
+      res.writeHead(known ? 200 : 404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(known
+        ? { login: 'TheSeifDev', avatar_url: 'https://avatars.githubusercontent.com/u/123456?v=4' }
+        : { message: 'Not Found' }));
+    }
 
     if (url.pathname === '/__mock/canonical' && req.method === 'POST') {
       try { canonicalMode = JSON.parse(req.rawBody || '{}').mode ?? 'ok'; } catch { canonicalMode = 'ok'; }
@@ -504,62 +513,108 @@ function createMockSupabase(schemaViolations) {
       }
 
       if (table === 'members') {
+        const members = [
+          {
+            id: 1,
+            full_name: 'Seif Admin',
+            email: 'admin@phantoms.test',
+            phone: null,
+            residence: 'Cairo',
+            device: 'Laptop',
+            work_status: 'active',
+            work_conditions: null,
+            can_go_alexandria: true,
+            meeting_attendance: '10',
+            completion_rank: 1,
+            team_notes: null,
+            bonus_infinite: false,
+            custom_fields: { github: 'TheSeifDev', profile_avatar_url: '/branding/phantoms-mark.png' },
+            gender: 'male',
+            bio: null,
+            specialization: 'software',
+            academic_number: '20260001',
+            academic_group: 'G1',
+            university_email: null,
+            linkedin_url: null,
+            portfolio_url: null,
+            created_at: '2026-01-10T10:00:00.000Z',
+          },
+          {
+            id: 2,
+            full_name: 'Hana Head',
+            email: 'head@phantoms.test',
+            phone: null,
+            custom_fields: { github: 'TheSeifDev', profile_avatar_url: '/branding/phantoms-mark.png' },
+            specialization: 'software',
+            academic_number: '20260002',
+            created_at: '2026-01-11T10:00:00.000Z',
+          },
+          {
+            id: 3,
+            full_name: 'Mona Monitor',
+            email: 'monitor@phantoms.test',
+            phone: null,
+            custom_fields: { github: 'TheSeifDev', profile_avatar_url: '/branding/phantoms-mark.png' },
+            specialization: 'software',
+            academic_number: '20260003',
+            created_at: '2026-01-12T10:00:00.000Z',
+          },
+          {
+            id: 4,
+            full_name: 'Mona Member',
+            email: 'member@phantoms.test',
+            phone: null,
+            custom_fields: { github: 'TheSeifDev', profile_avatar_url: '/branding/missing-avatar-for-regression.png' },
+            specialization: 'software',
+            academic_number: '20260004',
+            created_at: '2026-01-13T10:00:00.000Z',
+          },
+          {
+            id: 5,
+            full_name: 'Sami Staff Admin',
+            email: 'staff.admin@phantoms.test',
+            phone: null,
+            custom_fields: { github: 'TheSeifDev', profile_avatar_url: '/branding/phantoms-mark.png' },
+            specialization: 'software',
+            academic_number: '20260005',
+            created_at: '2026-01-14T10:00:00.000Z',
+          },
+          {
+            id: 99,
+            full_name: null,
+            email: null,
+            phone: null,
+            residence: null,
+            device: null,
+            work_status: null,
+            work_conditions: null,
+            can_go_alexandria: false,
+            meeting_attendance: null,
+            completion_rank: null,
+            team_notes: null,
+            bonus_infinite: false,
+            custom_fields: null,
+            gender: null,
+            bio: null,
+            specialization: null,
+            academic_number: null,
+            academic_group: null,
+            university_email: null,
+            linkedin_url: null,
+            portfolio_url: null,
+            created_at: 'not-a-valid-date',
+          },
+        ];
+        const idFilter = url.searchParams.get('id');
+        const emailFilter = url.searchParams.get('email');
+        const filteredMembers = idFilter?.startsWith('eq.')
+          ? members.filter((member) => member.id === Number(idFilter.slice(3)))
+          : emailFilter?.startsWith('eq.')
+            ? members.filter((member) => member.email === emailFilter.slice(3))
+            : [members[0], members[members.length - 1]];
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        // Include complete admin row AND incomplete/legacy row (null fields + invalid date)
-        return res.end(
-          JSON.stringify([
-            {
-              id: 1,
-              full_name: 'Seif Admin',
-              email: 'admin@phantoms.test',
-              phone: null,
-              residence: 'Cairo',
-              device: 'Laptop',
-              work_status: 'active',
-              work_conditions: null,
-              can_go_alexandria: true,
-              meeting_attendance: '10',
-              completion_rank: 1,
-              team_notes: null,
-              bonus_infinite: false,
-              custom_fields: { github: 'TheSeifDev' },
-              gender: 'male',
-              bio: null,
-              specialization: 'software',
-              academic_number: '20260001',
-              academic_group: 'G1',
-              university_email: null,
-              linkedin_url: null,
-              portfolio_url: null,
-              created_at: '2026-01-10T10:00:00.000Z',
-            },
-            {
-              id: 99,
-              full_name: null,
-              email: null,
-              phone: null,
-              residence: null,
-              device: null,
-              work_status: null,
-              work_conditions: null,
-              can_go_alexandria: false,
-              meeting_attendance: null,
-              completion_rank: null,
-              team_notes: null,
-              bonus_infinite: false,
-              custom_fields: null,
-              gender: null,
-              bio: null,
-              specialization: null,
-              academic_number: null,
-              academic_group: null,
-              university_email: null,
-              linkedin_url: null,
-              portfolio_url: null,
-              created_at: 'not-a-valid-date',
-            },
-          ]),
-        );
+        // Keep broad member queries unchanged; ID/email profile loaders get deterministic identities.
+        return res.end(JSON.stringify(filteredMembers));
       }
 
       if (table === 'tasks') {
@@ -662,6 +717,8 @@ const nextProc = spawn(nextBin, [mode, '-H', '127.0.0.1', '-p', String(port)], {
     PHANTOMS_APP_ORIGIN: `http://127.0.0.1:${port}`,
     SUPABASE_URL: `http://127.0.0.1:${mockPort}`,
     SUPABASE_ANON_KEY: 'mock-anon-key',
+    PHANTOMS_ALLOW_LOCAL_GITHUB_API: 'true',
+    PHANTOMS_GITHUB_API_BASE: `http://127.0.0.1:${mockPort}/github/users`,
   },
   stdio: 'pipe',
 });
@@ -669,6 +726,10 @@ nextProc.stderr.on('data', (chunk) => serverStderr.push(chunk.toString()));
 
 const shotsArg = process.argv.find((arg) => arg.startsWith('--screenshots='));
 const shotsDir = shotsArg ? shotsArg.slice('--screenshots='.length) : null;
+const githubAvatarFixture = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABuklEQVR42u2bQXLDIAxFQZMbtbdolu0pm2V7i+ZM7aozGRdTQNKXBLBMnKD39SUDY6e0+MjIyZ5eP75br73frjm8AD3AVoJkz9AIMXIkcA0hckRwSSEoOjw3DooOz40nRwfnlgTNBt8bJ80G3xsvzQjfE3e2gv96f/nz2fPbJ7wnXNBZKYEfv9MSotsBktmvgZ8NSSHOXEBe4Tm/6+GhmZreiAhkWfNoFzQ5YNbsn/GR5+wjXEArZb/ESWnxsQVYzf5HXlUHSK3kNJfGuwS0J+BmT3tjRCvW/2MfgJTAaBYR2+KMdkDLqg5+HmBRAsgTIZcC7JXgFsDHuKDr3Nt6QLwHaJ/gSItBXjOOmkfEAShwDTdQSrwHDCzhufPfb9e8b4NRrS8VB0WH58ZDj/WwkvV/eXcPmMH+nLioZItV7L9LoCTA7C448m0HtKg0a/arDqiJYHF2x90YdT8jNJMTahy7B4yq560MzuL5z8XEsZAXEUbhu0ogWj9ojZe4f2rtgtL8PckazmrpHBG5SeKCs+8Clm6Qgmc5oOYEDUeMLHIgArQIYd3oIAIghXD55qi2GGHeHZYSBLXu+AFVUu7gSkeDwAAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 async function captureScreenshots(browser) {
   fs.mkdirSync(shotsDir, { recursive: true });
@@ -689,6 +750,10 @@ async function captureScreenshots(browser) {
     { name: 'mobile-admin-overdue-ar', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
     { name: 'mobile-member-en', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
     { name: 'mobile-member-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
+    { name: 'desktop-admin-account-menu-en', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', openAccount: true },
+    { name: 'desktop-admin-workspace-menu-en', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', openWorkspace: true },
+    { name: 'mobile-admin-workspace-menu-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', drawer: true, openWorkspace: true },
+    { name: 'mobile-member-account-menu-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', drawer: true, openAccount: true },
   ];
   for (const shot of matrix) {
     const context = await browser.newContext({ viewport: shot.viewport, deviceScaleFactor: 1 });
@@ -703,6 +768,13 @@ async function captureScreenshots(browser) {
       { theme: shot.theme, locale: shot.locale },
     );
     const page = await context.newPage();
+    await page.route('**/_next/image*', async (route) => {
+      const source = new URL(route.request().url()).searchParams.get('url') || '';
+      if (source.startsWith('https://avatars.githubusercontent.com/')) {
+        return route.fulfill({ status: 200, contentType: 'image/png', body: githubAvatarFixture });
+      }
+      return route.continue();
+    });
     await page.goto(`http://127.0.0.1:${port}${shot.route}`, { waitUntil: 'networkidle', timeout: 60_000 });
     if (shot.waitDashboard) {
       await page.locator('[data-testid="dashboard-widgets"]').waitFor({ timeout: 20_000 });
@@ -716,6 +788,30 @@ async function captureScreenshots(browser) {
     if (shot.drawer) {
       await page.locator('[data-testid="ph-menu-open"]').click();
       await page.waitForTimeout(350);
+    }
+    if (shot.openWorkspace) {
+      const selector = shot.drawer ? 'ws-switcher-drawer' : 'ws-switcher-sidebar';
+      const trigger = page.locator(`[data-testid="${selector}"]`);
+      await trigger.click();
+      const menu = page.locator('[data-testid="workspace-menu"]');
+      await menu.waitFor({ timeout: 5_000 });
+      assert.equal(await trigger.getAttribute('aria-controls'), await menu.getAttribute('id'), `[${shot.name}] workspace trigger controls the popover`);
+      const rect = await menu.boundingBox();
+      const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }));
+      assert.ok(rect && rect.x >= 8 && rect.y >= 8 && rect.x + rect.width <= viewport.width - 8 && rect.y + rect.height <= viewport.height - 8, `[${shot.name}] workspace popover remains inside the viewport: ${JSON.stringify(rect)}`);
+      if (!shot.drawer) {
+        const triggerRect = await trigger.boundingBox();
+        assert.ok(rect && triggerRect && rect.y + rect.height <= triggerRect.y + 2, `[${shot.name}] desktop workspace popover opens upward`);
+      }
+    }
+    if (shot.openAccount) {
+      const trigger = shot.drawer ? 'drawer-profile-trigger' : 'navbar-profile';
+      await page.locator(`[data-testid="${trigger}"]`).click();
+      const menu = page.locator('[data-testid="account-menu"]');
+      await menu.waitFor({ timeout: 5_000 });
+      assert.equal(await menu.getAttribute('data-menu-origin'), shot.drawer ? 'drawer' : 'navbar', `[${shot.name}] account menu follows its active trigger`);
+      assert.equal(await menu.locator('[data-testid="account-theme"]').count(), 1, `[${shot.name}] Theme appears once in the account menu`);
+      assert.equal(await menu.locator('[data-testid="account-language"]').count(), 1, `[${shot.name}] Language appears once in the account menu`);
     }
     await page.screenshot({ path: `${shotsDir}/${shot.name}.png` });
     await context.close();
@@ -857,6 +953,10 @@ try {
         }
         if (route === '/account/settings') {
           await page.locator('[data-testid="account-settings-page"]').waitFor({ timeout: 10_000 });
+          const settingsAvatar = page.locator('[data-testid="settings-account-avatar"]');
+          await settingsAvatar.waitFor({ timeout: 5_000 });
+          assert.equal(await settingsAvatar.getAttribute('data-avatar-source'), 'profile', 'Settings uses the same saved profile image identity as the shell');
+          assert.equal(await page.locator('[data-testid="navbar-theme"], [data-testid="navbar-lang"]').count(), 0, 'Settings route does not reintroduce navbar theme/language controls');
         }
         if (route === '/admin/meetings') {
           await page.locator('[data-testid="meetings-qr-attendance"]').waitFor({ timeout: 10_000 });
@@ -1234,6 +1334,12 @@ try {
     await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
     await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-operations"]')?.getAttribute('aria-expanded') === 'true');
 
+    const ownerAvatar = page.locator('.ph-topbar [data-testid="account-avatar"]');
+    await ownerAvatar.waitFor({ timeout: 5_000 });
+    assert.equal(await ownerAvatar.getAttribute('data-avatar-source'), 'profile', 'saved profile image takes priority over the verified GitHub candidate');
+    assert.equal(await page.locator('[data-testid="navbar-theme"], [data-testid="navbar-lang"]').count(), 0, 'theme and language are not duplicated in the navbar');
+    assert.equal(await sidebar.locator('a[href="/help"], a[href="/account/settings"]').count(), 0, 'account destinations do not repeat in the sidebar');
+
     console.log('PASS [nav] admin: floating geometry, equal link widths, exclusive accordion, route and keyboard behavior');
 
     // Collapse/expand rail, persisted.
@@ -1258,25 +1364,68 @@ try {
     assert.ok(focused.inSidebar, `Tab should keep keyboard focus inside the sidebar (got ${JSON.stringify(focused)})`);
     assert.ok(focused.tag === 'A' || focused.tag === 'BUTTON', 'sidebar focus targets are links or buttons');
 
-    // Workspace selector: real menu button, aria-expanded, keyboard activation.
-    const ws = page.locator('[data-testid="ws-switcher"]');
+    // Workspace selector is below route navigation, has only server-authorized choices, and opens upward.
+    const ws = page.locator('[data-testid="ws-switcher-sidebar"]');
+    assert.equal(await ws.evaluate((el) => el.closest('.ph-sb-footer') !== null), true, 'workspace selector is in the sidebar footer');
+    assert.equal(await sidebar.locator('.ph-sb-top [data-testid^="ws-switcher-"]').count(), 0, 'there is no selector at the top of the sidebar');
     await ws.focus();
     await page.keyboard.press('Enter');
     assert.equal(await ws.getAttribute('aria-expanded'), 'true', 'workspace switcher opens with Enter');
-    const wsItems = page.locator('.ph-ws-menu [role="menuitemradio"]');
-    assert.ok((await wsItems.count()) >= 2, 'workspace menu lists every workspace');
-    assert.equal(await page.locator('.ph-ws-menu [aria-checked="true"]').count(), 1, 'current workspace is checked');
+    const wsMenu = page.locator('[data-testid="workspace-menu"]');
+    await wsMenu.waitFor({ timeout: 3_000 });
+    assert.equal(await ws.getAttribute('aria-controls'), await wsMenu.getAttribute('id'), 'workspace trigger controls its floating menu');
+    const wsItems = wsMenu.locator('[role="menuitemradio"]');
+    const ownerWorkspaceHrefs = await wsItems.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    assert.deepEqual(ownerWorkspaceHrefs.sort(), ['/admin/dashboard', '/member', `/team/${TEAM_UUID}`].sort(), 'workspace menu contains only the owner session’s authorized workspaces');
+    assert.equal(await wsMenu.locator('[aria-checked="true"]').count(), 1, 'current workspace has one checked indicator');
+    const workspaceBox = await wsMenu.boundingBox();
+    const workspaceTriggerBox = await ws.boundingBox();
+    assert.ok(workspaceBox && workspaceTriggerBox && workspaceBox.y + workspaceBox.height <= workspaceTriggerBox.y + 2, 'desktop workspace popover opens upward');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'true', 'workspace menu does not change the sidebar accordion');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitemradio', null, { timeout: 3_000 });
     await page.keyboard.press('Escape');
     assert.equal(await ws.getAttribute('aria-expanded'), 'false', 'Escape closes the workspace menu');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-testid')), 'ws-switcher-sidebar', 'Escape returns focus to the workspace trigger');
+    await ws.click();
+    await wsMenu.waitFor({ timeout: 3_000 });
+    await page.mouse.click(700, 820);
+    assert.equal(await ws.getAttribute('aria-expanded'), 'false', 'outside click closes the workspace popover');
+    await ws.click();
+    await wsMenu.waitFor({ timeout: 3_000 });
+    await wsMenu.locator('[role="menuitemradio"][href="/member"]').click();
+    await page.waitForURL('**/member', { timeout: 10_000 });
+    assert.equal(await page.locator('[data-testid="workspace-menu"]').count(), 0, 'selecting a workspace closes its popover');
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-operations"]')?.getAttribute('aria-expanded') === 'true');
 
-    // Navbar: context title, search, bell, theme, profile menu and Create menu.
+    // Navbar owns the single profile/account dropdown; opening it never mutates the sidebar accordion.
+    await page.waitForFunction(() =>
+      document.documentElement.lang === 'en' &&
+      document.documentElement.dir === 'ltr' &&
+      document.querySelector('[data-testid="ph-breadcrumb-page"]')?.textContent?.trim() === 'Tasks' &&
+      document.querySelector('[data-testid="navbar-workspace"]')?.textContent?.trim() === 'Owner Workspace',
+      null,
+      { timeout: 5_000 },
+    );
     assert.equal((await page.locator('[data-testid="ph-breadcrumb-page"]').innerText()).trim(), 'Tasks', 'navbar shows the current page title');
     assert.equal(await page.locator('[data-testid="navbar-workspace"]').innerText(), 'Owner Workspace', 'navbar shows the workspace');
     const profileTrigger = page.locator('[data-testid="navbar-profile"]');
     await profileTrigger.focus();
     await page.keyboard.press('Enter');
     assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'true');
-    const firstItem = page.locator('.ph-topbar .ph-profile-menu [role="menuitem"]').first();
+    const accountMenu = page.locator('[data-testid="account-menu"]');
+    await accountMenu.waitFor({ timeout: 3_000 });
+    assert.equal(await accountMenu.getAttribute('data-menu-origin'), 'navbar');
+    assert.equal(await profileTrigger.getAttribute('aria-controls'), await accountMenu.getAttribute('id'), 'profile trigger controls its account menu');
+    assert.equal(await page.locator('[data-testid="account-menu"]').count(), 1, 'navbar and sidebar do not render duplicate account menus');
+    assert.equal(await accountMenu.locator('a[href="/account/settings"]').count(), 1, 'Settings belongs to the account dropdown');
+    assert.equal(await accountMenu.locator('a[href="/help"]').count(), 1, 'Help belongs to the account dropdown');
+    assert.equal(await accountMenu.locator('[data-testid="account-theme"]').count(), 1, 'Theme has one account-menu control');
+    assert.equal(await accountMenu.locator('[data-testid="account-language"]').count(), 1, 'Language has one account-menu control');
+    assert.equal(await page.locator('[data-testid="navbar-theme"], [data-testid="navbar-lang"]').count(), 0, 'there are no navbar theme/language controls');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'true', 'opening the navbar menu does not change the active section');
+    assert.equal(await finance.getAttribute('aria-expanded'), 'false', 'opening the navbar menu leaves inactive sections closed');
+    const firstItem = accountMenu.locator('[role="menuitem"]').first();
     await firstItem.waitFor({ timeout: 3_000 });
     await profileTrigger.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem', null, { timeout: 3_000 }).catch(() => {});
@@ -1289,18 +1438,43 @@ try {
     await profileTrigger.click();
     await page.mouse.click(700, 820);
     assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'false', 'outside click closes the profile menu');
+    const sidebarProfileTrigger = page.locator('[data-testid="sidebar-profile-trigger"]');
+    await sidebarProfileTrigger.click();
+    assert.equal(await sidebarProfileTrigger.getAttribute('aria-expanded'), 'true', 'sidebar profile card opens the same account dropdown');
+    assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'false', 'opening sidebar profile closes the navbar placement');
+    assert.equal(await accountMenu.getAttribute('data-menu-origin'), 'sidebar');
+    assert.equal(await page.locator('[data-testid="account-menu"]').count(), 1, 'one account menu exists regardless of trigger');
+    await page.keyboard.press('Escape');
+    assert.equal(await sidebarProfileTrigger.getAttribute('aria-expanded'), 'false', 'Escape closes the sidebar account dropdown');
 
     const create = page.locator('[data-testid="navbar-create"]');
     await create.click();
-    const createItems = page.locator('.ph-create-menu [role="menuitem"]');
+    const createMenu = page.locator('[data-testid="create-menu"]');
+    const createItems = createMenu.locator('[role="menuitem"]');
     await createItems.first().waitFor({ timeout: 3_000 });
+    assert.equal(await create.getAttribute('aria-controls'), await createMenu.getAttribute('id'), 'Create trigger controls its floating menu');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'true', 'Create menu remains independent of the sidebar accordion');
     const createHrefs = await createItems.evaluateAll((els) => els.map((el) => el.getAttribute('href')));
     assert.ok(createHrefs.length > 0, 'Create menu has contextual destinations');
     assert.ok(createHrefs.every((href) => href.startsWith('/admin/')), `Create menu stays inside the workspace (${createHrefs.join(',')})`);
     assert.equal(new Set(createHrefs).size, createHrefs.length, 'Create menu has no duplicate destinations');
     await page.keyboard.press('Escape');
     assert.equal(await create.getAttribute('aria-expanded'), 'false', 'Escape closes the Create menu');
-    console.log('PASS [nav] workspace switcher, profile menu (keyboard, outside click), Create menu');
+    await finance.click();
+    assert.equal(await finance.getAttribute('aria-expanded'), 'true', 'sidebar accordion interaction remains local');
+    assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'false', 'sidebar interaction does not open a navbar menu');
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    const searchButton = page.locator('.ph-search-btn');
+    await searchButton.click();
+    const searchInput = page.locator('.ph-cmd-input');
+    await searchInput.waitFor({ timeout: 3_000 });
+    await searchInput.fill('Settings');
+    assert.equal(await page.locator('.ph-cmd-item').count(), 0, 'Settings is not duplicated into quick search');
+    await searchInput.fill('Help');
+    assert.equal(await page.locator('.ph-cmd-item').count(), 0, 'Help is not duplicated into quick search');
+    await page.keyboard.press('Escape');
+    await page.locator('.ph-cmd-backdrop').waitFor({ state: 'detached', timeout: 3_000 });
+    console.log('PASS [nav] footer workspace switcher, one account menu, exclusive accordion and independent navbar popovers');
 
     // Help Center route renders inside the shell.
     await page.goto(`${baseUrl}/help`, { waitUntil: 'load', timeout: 60_000 });
@@ -1355,13 +1529,27 @@ try {
 
   {
     const { context, page } = await roleContext('member', { viewport: { width: 390, height: 844 }, locale: 'ar', theme: 'light' });
+    await page.route('**/_next/image*', async (route) => {
+      const source = new URL(route.request().url()).searchParams.get('url') || '';
+      if (source.startsWith('https://avatars.githubusercontent.com/')) {
+        return route.fulfill({ status: 200, contentType: 'image/png', body: githubAvatarFixture });
+      }
+      return route.continue();
+    });
     await page.goto(`${baseUrl}/member`, { waitUntil: 'load', timeout: 60_000 });
+    const memberAvatar = page.locator('.ph-topbar [data-testid="account-avatar"]');
+    await page.waitForFunction(() => document.querySelector('.ph-topbar [data-testid="account-avatar"]')?.getAttribute('data-avatar-source') === 'github', null, { timeout: 10_000 });
+    assert.equal(await memberAvatar.getAttribute('data-avatar-source'), 'github', 'a failed saved avatar falls through to the verified GitHub image');
+    assert.equal(await page.locator('html').getAttribute('dir'), 'rtl', 'Arabic session renders right-to-left');
+    assert.equal(await page.locator('[data-testid="navbar-theme"], [data-testid="navbar-lang"]').count(), 0, 'mobile navbar has no duplicate theme/language controls');
     const memberHrefs = await page.evaluate(() => {
       const drawerSource = document.querySelector('[data-testid="ph-sidebar"]');
       return drawerSource ? [...drawerSource.querySelectorAll('a.ph-nav-link')].map((a) => a.getAttribute('href')) : [];
     });
-    assert.ok(memberHrefs.every((h) => h.startsWith('/member') || h === '/help' || h === '/account/settings'), `member nav must stay inside /member plus shell utility links (${memberHrefs.join(',')})`);
+    assert.ok(memberHrefs.every((h) => h.startsWith('/member')), `member sidebar contains only member routes (${memberHrefs.join(',')})`);
     assert.ok(!memberHrefs.includes('/admin/tasks'), 'member nav must not expose admin routes');
+    assert.ok(!memberHrefs.includes('/member/notifications'), 'notifications belong to the navbar, not the sidebar');
+    assert.equal(await page.locator('a[data-testid="navbar-notifications"]').getAttribute('href'), '/member/notifications', 'navbar bell owns the authorized member notifications route');
     await page.locator('[data-testid="ph-menu-open"]').click();
     const drawer = page.locator('[data-testid="ph-drawer"]');
     await drawer.waitFor({ timeout: 5_000 });
@@ -1383,6 +1571,7 @@ try {
     assert.ok(mobileChrome.topbar.radius >= 16 && mobileChrome.drawer.radius >= 18, 'mobile navbar and drawer keep rounded corners');
     assert.equal(mobileChrome.topbar.shadow, 'none', 'mobile navbar has no shadow');
     assert.equal(mobileChrome.drawer.shadow, 'none', 'mobile drawer has no shadow');
+    assert.equal(await drawer.locator('[data-testid^="ws-switcher-"]').count(), 0, 'a member with one authorized workspace has no redundant workspace switcher');
     const memberOperations = drawer.locator('[data-testid="nav-section-operations"]');
     assert.equal(await memberOperations.getAttribute('aria-expanded'), 'false', 'member overview starts with no section expanded');
     await memberOperations.click();
@@ -1400,10 +1589,29 @@ try {
     await drawer.waitFor({ timeout: 5_000 });
     await page.keyboard.press('Escape');
     await drawer.waitFor({ state: 'detached', timeout: 5_000 });
-    // Mobile navbar stays compact: menu, title, search, notifications, profile.
-    for (const id of ['ph-menu-open', 'ph-breadcrumb-page', 'navbar-notifications', 'navbar-profile', 'navbar-theme']) {
+    // Navbar account menu is unique, keyboard-dismissible, and remains distinct from the drawer accordion.
+    await page.locator('[data-testid="ph-menu-open"]').click();
+    await drawer.waitFor({ timeout: 5_000 });
+    const drawerProfile = drawer.locator('[data-testid="drawer-profile-trigger"]');
+    assert.equal(await drawerProfile.getAttribute('aria-controls'), await page.locator('[data-testid="navbar-profile"]').getAttribute('aria-controls'), 'navbar and drawer profile triggers reference one shared account-menu ID');
+    await drawerProfile.click();
+    const drawerAccountMenu = page.locator('[data-testid="account-menu"]');
+    await drawerAccountMenu.waitFor({ timeout: 5_000 });
+    assert.equal(await drawerAccountMenu.getAttribute('data-menu-origin'), 'drawer');
+    assert.equal(await drawerAccountMenu.locator('a[href="/help"]').count(), 1, 'Help appears once in the drawer account menu');
+    assert.equal(await drawerAccountMenu.locator('a[href="/account/settings"]').count(), 1, 'Settings appears once in the drawer account menu');
+    assert.equal(await drawerAccountMenu.locator('[data-testid="account-theme"]').count(), 1);
+    assert.equal(await drawerAccountMenu.locator('[data-testid="account-language"]').count(), 1);
+    await page.keyboard.press('Escape');
+    await drawerAccountMenu.waitFor({ state: 'detached', timeout: 5_000 });
+    assert.equal(await drawer.getAttribute('data-testid'), 'ph-drawer', 'Escape closes the account popover without closing the drawer');
+    await page.keyboard.press('Escape');
+    await drawer.waitFor({ state: 'detached', timeout: 5_000 });
+    // Mobile navbar stays compact: menu, title, notifications, profile; no theme/language.
+    for (const id of ['ph-menu-open', 'ph-breadcrumb-page', 'navbar-notifications', 'navbar-profile']) {
       assert.ok(await page.locator(`[data-testid="${id}"]`).isVisible(), `mobile navbar shows ${id}`);
     }
+    assert.equal(await page.locator('[data-testid="navbar-theme"], [data-testid="navbar-lang"]').count(), 0, 'mobile navbar excludes theme and language');
     const bellBox = await page.locator('[data-testid="navbar-notifications"]').boundingBox();
     assert.ok(bellBox && bellBox.y < 70, 'mobile navbar is a single compact row');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -1412,16 +1620,56 @@ try {
     await context.close();
   }
 
-  for (const [role, expected, forbidden] of [
-    ['head', `/team/${TEAM_UUID}/tasks`, '/admin/tasks'],
-    ['monitor', `/team/${TEAM_UUID}/members`, '/admin/tasks'],
+  {
+    const { context, page } = await roleContext('member', { viewport: { width: 390, height: 844 }, locale: 'en', theme: 'light' });
+    await page.route('**/_next/image*', async (route) => {
+      const source = new URL(route.request().url()).searchParams.get('url') || '';
+      if (source.startsWith('https://avatars.githubusercontent.com/')) {
+        return route.fulfill({ status: 503, contentType: 'image/png', body: 'fixture unavailable' });
+      }
+      return route.continue();
+    });
+    await page.goto(`${baseUrl}/member`, { waitUntil: 'load', timeout: 60_000 });
+    const avatar = page.locator('.ph-topbar [data-testid="account-avatar"]');
+    await page.waitForFunction(() => document.querySelector('.ph-topbar [data-testid="account-avatar"]')?.getAttribute('data-avatar-source') === 'initials', null, { timeout: 10_000 });
+    assert.equal(await avatar.getAttribute('data-avatar-source'), 'initials', 'initials appear only after both saved and verified GitHub image candidates fail');
+    assert.equal(await avatar.locator('.ph-avatar-initials').count(), 1, 'image failures render an initials fallback');
+    await context.close();
+  }
+
+  for (const [role, start, expected, forbidden, permittedWorkspaces, permittedRoles] of [
+    ['staffAdmin', '/admin/tasks', '/admin/tasks', '/admin/access', ['/admin/dashboard', `/team/${TEAM_UUID}`, '/member'], ['Admin', 'Team Head', 'Member']],
+    ['head', `/team/${TEAM_UUID}`, `/team/${TEAM_UUID}/tasks`, '/admin/tasks', [`/team/${TEAM_UUID}`, '/member'], ['Team Head', 'Member']],
+    ['monitor', `/team/${TEAM_UUID}`, `/team/${TEAM_UUID}/members`, '/admin/tasks', [`/team/${TEAM_UUID}`, '/member'], ['Team Monitor', 'Member']],
   ]) {
     const { context, page } = await roleContext(role, { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'dark' });
-    await page.goto(`${baseUrl}/team/${TEAM_UUID}`, { waitUntil: 'load', timeout: 60_000 });
+    await page.goto(`${baseUrl}${start}`, { waitUntil: 'load', timeout: 60_000 });
     const hrefs = await page.locator('[data-testid="ph-sidebar"] a.ph-nav-link').evaluateAll((els) => els.map((el) => el.getAttribute('href')));
     assert.ok(hrefs.includes(expected), `${role} nav contains ${expected} (${hrefs.join(',')})`);
     assert.ok(!hrefs.includes(forbidden), `${role} nav must not contain ${forbidden}`);
+    const workspaceTrigger = page.locator('[data-testid="ws-switcher-sidebar"]');
+    assert.equal(await workspaceTrigger.count(), 1, `${role} with multiple permitted workspaces has a switcher`);
+    await workspaceTrigger.click();
+    const workspaceMenu = page.locator('[data-testid="workspace-menu"]');
+    await workspaceMenu.waitFor({ timeout: 5_000 });
+    const actualWorkspaces = await workspaceMenu.locator('[role="menuitemradio"]').evaluateAll((els) => els.map((el) => el.getAttribute('href')));
+    assert.deepEqual(actualWorkspaces.sort(), permittedWorkspaces.sort(), `${role} switcher contains only its authorized destinations`);
+    const actualRoles = await workspaceMenu.locator('.ph-menu-item-main small').allTextContents();
+    assert.deepEqual(actualRoles.sort(), permittedRoles.sort(), `${role} switcher exposes accurate workspace roles`);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitemradio', null, { timeout: 3_000 });
+    await page.keyboard.press('Escape');
+    assert.equal(await workspaceTrigger.getAttribute('aria-expanded'), 'false', `${role} workspace menu closes with Escape`);
     console.log(`PASS [nav] role=${role} scoped team navigation`);
+    await context.close();
+  }
+
+  {
+    const { context, page } = await roleContext('member', { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'dark' });
+    await page.goto(`${baseUrl}/member`, { waitUntil: 'load', timeout: 60_000 });
+    await page.waitForFunction(() => document.documentElement.lang === 'en' && document.documentElement.dir === 'ltr', null, { timeout: 5_000 });
+    assert.equal(await page.locator('[data-testid="ws-switcher-sidebar"]').count(), 0, 'member session cannot switch to any unauthorized workspace');
+    assert.equal(await page.locator('[data-testid="navbar-theme"], [data-testid="navbar-lang"]').count(), 0, 'English navbar also omits account-only controls');
+    assert.equal(await page.locator('html').getAttribute('dir'), 'ltr', 'English session renders left-to-right');
     await context.close();
   }
 

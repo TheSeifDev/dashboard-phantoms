@@ -1,6 +1,25 @@
 import type { NextConfig } from 'next';
 import path from 'node:path';
 
+function supabasePublicAvatarPattern() {
+  const raw = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
+  try {
+    const url = new URL(raw);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) return null;
+    return {
+      protocol: url.protocol.slice(0, -1) as 'http' | 'https',
+      hostname: url.hostname,
+      ...(url.port ? { port: url.port } : {}),
+      pathname: '/storage/v1/object/public/**',
+    };
+  } catch {
+    return null;
+  }
+}
+
+const supabaseAvatarPattern = supabasePublicAvatarPattern();
+
 const csp = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -36,6 +55,7 @@ const config: NextConfig = {
     remotePatterns: [
       { protocol: 'https', hostname: 'avatars.githubusercontent.com' },
       { protocol: 'https', hostname: 'github.com' },
+      ...(supabaseAvatarPattern ? [supabaseAvatarPattern] : []),
     ],
   },
   experimental: {

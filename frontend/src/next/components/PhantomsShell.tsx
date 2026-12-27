@@ -15,7 +15,6 @@ import {
   CircleHelp,
   Code2,
   FolderKanban,
-  Globe,
   Languages,
   LayoutDashboard,
   LogOut,
@@ -37,6 +36,8 @@ import {
 } from 'lucide-react';
 import { useLocale } from '../../i18n/useLocale';
 import { useThemeStore } from '../../store/theme';
+import type { AccountIdentitySnapshot } from '../server/profile-data';
+import { AccountAvatar } from './AccountAvatar';
 import {
   navigationActions,
   navigationGroups,
@@ -53,6 +54,8 @@ import {
 
 const COLLAPSE_KEY = 'phantoms_sidebar_collapsed';
 const NAV_COLLAPSED_KEY = 'phantoms_nav_collapsed';
+type AccountMenuOrigin = 'navbar' | 'sidebar' | 'drawer';
+type WorkspaceMenuOrigin = 'sidebar' | 'drawer';
 
 function NavIcon({ name, size = 18 }: { name: NavigationIcon; size?: number }) {
   const props = { size, 'aria-hidden': true as const, strokeWidth: 1.8 };
@@ -92,24 +95,6 @@ function NavIcon({ name, size = 18 }: { name: NavigationIcon; size?: number }) {
   }
 }
 
-function initialsFromEmail(email: string | null): string {
-  if (!email) return 'PH';
-  const local = email.split('@')[0] || 'PH';
-  const parts = local.split(/[._-]+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return local.slice(0, 2).toUpperCase();
-}
-
-function displayName(email: string | null): string {
-  if (!email) return 'PHANTOMS';
-  const local = email.split('@')[0] || email;
-  return local
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((part) => part[0].toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
 function workspaceKey(ws: ShellWorkspace): string {
   return `${ws.kind}:${ws.teamId ?? 'root'}`;
 }
@@ -132,22 +117,23 @@ function isSameWorkspace(a?: ShellWorkspace, b?: ShellWorkspace): boolean {
 /**
  * Unified PHANTOMS application shell (Admin / Team / Member).
  *
- * - Sidebar owns section navigation: brand + workspace selector, shallow
- *   labelled sections of flat links, Help Center / Settings utility links and a
- *   profile card fixed at the bottom. Renders only from the server-resolved,
+ * - Sidebar owns section navigation and a workspace/profile footer. It renders
+ *   only from the server-resolved,
  *   permission-filtered navigation model (no client fetching).
  * - Navbar owns context (workspace + page title), search, notifications,
- *   theme, the profile menu and one contextual "Create" action.
+ *   one contextual "Create" action and the single profile menu trigger.
+ * - Profile dropdown owns account controls; workspace switching is a separate
+ *   footer popover. Navbar and sidebar menus never share accordion state.
  * - Mobile: the sidebar becomes a slide-over drawer that closes after
  *   navigation, on Escape and on outside click.
  */
 export function PhantomsShell({
   workspaces,
-  email,
+  identity,
   children,
 }: {
   workspaces: ShellWorkspace[];
-  email: string | null;
+  identity: AccountIdentitySnapshot;
   children: ReactNode;
 }) {
   const pathname = usePathname() || '/';
@@ -155,47 +141,111 @@ export function PhantomsShell({
   const { locale, setLocale, t } = useLocale();
   const { theme, setTheme } = useThemeStore();
   const groupIdBase = useId();
+  const menuIdBase = useId();
+  const accountMenuId = `${menuIdBase}-account-menu`;
+  const workspaceMenuId = `${menuIdBase}-workspace-menu`;
+  const createMenuId = `${menuIdBase}-create-menu`;
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [accountMenuOrigin, setAccountMenuOrigin] = useState<AccountMenuOrigin | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [wsOpen, setWsOpen] = useState(false);
+  const [workspaceMenuOrigin, setWorkspaceMenuOrigin] = useState<WorkspaceMenuOrigin | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [isTablet, setIsTablet] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
   const createMenuRef = useRef<HTMLDivElement>(null);
-  const wsMenuRef = useRef<HTMLDivElement>(null);
+  const accountRootRefs = useRef<Record<AccountMenuOrigin, HTMLDivElement | null>>({ navbar: null, sidebar: null, drawer: null });
+  const accountTriggerRefs = useRef<Record<AccountMenuOrigin, HTMLButtonElement | null>>({ navbar: null, sidebar: null, drawer: null });
+  const workspaceRootRefs = useRef<Record<WorkspaceMenuOrigin, HTMLDivElement | null>>({ sidebar: null, drawer: null });
+  const workspaceTriggerRefs = useRef<Record<WorkspaceMenuOrigin, HTMLButtonElement | null>>({ sidebar: null, drawer: null });
+  const createTriggerRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const mobileMenuRef = useRef<HTMLButtonElement>(null);
 
   const activeWorkspace = workspaceFromLocation(pathname, workspaces) ?? workspaces[0];
   const base = activeWorkspace ? workspaceBase(activeWorkspace) : '/';
-  // The Settings utility link below the sections already owns /account/settings.
-  const groups = useMemo(
-    () =>
-      (activeWorkspace ? navigationGroups(activeWorkspace) : []).map((group) => ({
-        ...group,
-        items: group.items.filter(
-          (item) => item.href !== '/account/settings' && !(activeWorkspace?.kind === 'member' && item.key === 'settings'),
-        ),
-      })),
+  const authorizedGroups = useMemo(
+    () => (activeWorkspace ? navigationGroups(activeWorkspace) : []),
     [activeWorkspace],
   );
-  const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups]);
+  const groups = useMemo(
+    () =>
+      authorizedGroups
+        .map((group) => ({
+          ...group,
+          // Profile owns account settings; the navbar bell owns notifications.
+          // Their routes remain authorized and routable, but appear in one place.
+          items: group.items.filter(
+            (item) => item.href !== '/account/settings' && item.key !== 'settings' && item.key !== 'notifications',
+          ),
+        }))
+        .filter((group) => group.home || group.items.length > 0),
+    [authorizedGroups],
+  );
+  const authorizedItems = useMemo(() => authorizedGroups.flatMap((g) => g.items), [authorizedGroups]);
   const createActions = useMemo(() => (activeWorkspace ? navigationActions(activeWorkspace) : []), [activeWorkspace]);
-  const bellHref = activeWorkspace ? notificationsHrefFor(activeWorkspace) : '/account/settings';
+  const requestedBellHref = activeWorkspace ? notificationsHrefFor(activeWorkspace) : null;
+  const bellHref = requestedBellHref && requestedBellHref !== '/account/settings' ? requestedBellHref : null;
 
   const isActiveItem = useCallback(
     (item: NavigationItem) => (item.href === base ? pathname === base : pathname === item.href || pathname.startsWith(`${item.href}/`)),
     [base, pathname],
   );
-  const activeItem = flatItems.find(isActiveItem);
+  const activeItem = authorizedItems.find(isActiveItem);
   const activeGroupKey = activeGroupFor(groups, pathname, base);
   const [openNavGroup, setOpenNavGroup] = useState<NavigationGroupKey | null>(activeGroupKey);
+
+  const closeAccountMenu = (restoreFocus = false) => {
+    const origin = accountMenuOrigin;
+    setAccountMenuOrigin(null);
+    if (restoreFocus && origin) accountTriggerRefs.current[origin]?.focus();
+  };
+  const closeWorkspaceMenu = (restoreFocus = false) => {
+    const origin = workspaceMenuOrigin;
+    setWorkspaceMenuOrigin(null);
+    if (restoreFocus && origin) workspaceTriggerRefs.current[origin]?.focus();
+  };
+  const closeCreateMenu = (restoreFocus = false) => {
+    setCreateOpen(false);
+    if (restoreFocus) createTriggerRef.current?.focus();
+  };
+  const openAccountMenu = (origin: AccountMenuOrigin) => {
+    if (accountMenuOrigin === origin) {
+      setAccountMenuOrigin(null);
+      return;
+    }
+    setWorkspaceMenuOrigin(null);
+    setCreateOpen(false);
+    setAccountMenuOrigin(origin);
+    window.setTimeout(() => accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), 0);
+  };
+  const openWorkspaceMenu = (origin: WorkspaceMenuOrigin) => {
+    if (workspaceMenuOrigin === origin) {
+      setWorkspaceMenuOrigin(null);
+      return;
+    }
+    setAccountMenuOrigin(null);
+    setCreateOpen(false);
+    setWorkspaceMenuOrigin(origin);
+    window.setTimeout(
+      () => workspaceRootRefs.current[origin]?.querySelector<HTMLElement>('[role="menuitemradio"]')?.focus(),
+      0,
+    );
+  };
+  const toggleCreateMenu = () => {
+    if (createOpen) {
+      setCreateOpen(false);
+      return;
+    }
+    setAccountMenuOrigin(null);
+    setWorkspaceMenuOrigin(null);
+    setCreateOpen(true);
+    window.setTimeout(() => createMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), 0);
+  };
 
   // Rail preference is read after mount so SSR and the first client render
   // markup stay identical.
@@ -228,6 +278,9 @@ export function PhantomsShell({
 
   const toggleCollapsed = useCallback(() => {
     if (window.matchMedia('(min-width: 768px) and (max-width: 1023.98px)').matches) {
+      setAccountMenuOrigin(null);
+      setWorkspaceMenuOrigin(null);
+      setCreateOpen(false);
       setDrawerOpen(true);
       return;
     }
@@ -245,9 +298,9 @@ export function PhantomsShell({
   // Close transient menus after navigation.
   useEffect(() => {
     setDrawerOpen(false);
-    setProfileOpen(false);
+    setAccountMenuOrigin(null);
     setCreateOpen(false);
-    setWsOpen(false);
+    setWorkspaceMenuOrigin(null);
   }, [pathname]);
 
   const closeDrawer = useCallback(() => {
@@ -264,19 +317,21 @@ export function PhantomsShell({
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
+        setAccountMenuOrigin(null);
+        setWorkspaceMenuOrigin(null);
+        setCreateOpen(false);
         setSearchOpen((open) => !open);
       } else if (event.key === 'Escape') {
         if (searchOpen) closeSearch();
+        else if (accountMenuOrigin) closeAccountMenu(true);
+        else if (workspaceMenuOrigin) closeWorkspaceMenu(true);
+        else if (createOpen) closeCreateMenu(true);
         else if (drawerOpen) closeDrawer();
-        setDrawerOpen(false);
-        setProfileOpen(false);
-        setCreateOpen(false);
-        setWsOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [searchOpen, closeSearch, drawerOpen, closeDrawer]);
+  }, [searchOpen, closeSearch, drawerOpen, closeDrawer, accountMenuOrigin, workspaceMenuOrigin, createOpen]);
 
   useEffect(() => {
     if (searchOpen) {
@@ -290,48 +345,31 @@ export function PhantomsShell({
   }, [drawerOpen]);
 
   useEffect(() => {
-    if (!profileOpen && !createOpen && !wsOpen) return;
-    const onPointer = (event: MouseEvent) => {
+    if (!accountMenuOrigin && !createOpen && !workspaceMenuOrigin) return;
+    const onPointer = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (profileOpen && !profileMenuRef.current?.contains(target)) setProfileOpen(false);
+      const insideAccount = Object.values(accountRootRefs.current).some((root) => root?.contains(target));
+      const insideWorkspace = Object.values(workspaceRootRefs.current).some((root) => root?.contains(target));
+      if (accountMenuOrigin && !insideAccount) setAccountMenuOrigin(null);
       if (createOpen && !createMenuRef.current?.contains(target)) setCreateOpen(false);
-      if (wsOpen && !wsMenuRef.current?.contains(target)) setWsOpen(false);
+      if (workspaceMenuOrigin && !insideWorkspace) setWorkspaceMenuOrigin(null);
     };
-    document.addEventListener('mousedown', onPointer);
-    return () => document.removeEventListener('mousedown', onPointer);
-  }, [profileOpen, createOpen, wsOpen]);
+    document.addEventListener('pointerdown', onPointer);
+    return () => document.removeEventListener('pointerdown', onPointer);
+  }, [accountMenuOrigin, createOpen, workspaceMenuOrigin]);
 
   const searchable = useMemo(() => {
     const seen = new Set<string>();
     const list: Array<NavigationItem & { wsLabel: string; wsLabelAr: string }> = [];
     for (const ws of workspaces) {
+      // Search is an intentional shortcut to authorized workspace pages. Account
+      // controls and notifications stay exclusively with their owning triggers.
       for (const item of navigationGroups(ws).flatMap((g) => g.items)) {
+        if (item.key === 'settings' || item.key === 'notifications' || item.href === '/account/settings') continue;
         if (seen.has(item.href)) continue;
         seen.add(item.href);
         list.push({ ...item, wsLabel: ws.label, wsLabelAr: ws.labelAr });
       }
-    }
-    list.push({
-      key: 'help',
-      href: '/help',
-      label: 'Help center',
-      labelAr: 'مركز المساعدة',
-      icon: 'help',
-      group: 'account',
-      wsLabel: 'Help',
-      wsLabelAr: 'مساعدة',
-    });
-    if (!seen.has('/account/settings')) {
-      list.push({
-        key: 'account-settings',
-        href: '/account/settings',
-        label: 'Settings',
-        labelAr: 'الإعدادات',
-        icon: 'settings',
-        group: 'account',
-        wsLabel: 'Account',
-        wsLabelAr: 'الحساب',
-      });
     }
     return list;
   }, [workspaces]);
@@ -354,6 +392,9 @@ export function PhantomsShell({
 
   async function handleSignOut() {
     setSigningOut(true);
+    setAccountMenuOrigin(null);
+    setWorkspaceMenuOrigin(null);
+    setCreateOpen(false);
     try {
       await fetch('/api/work/session', { method: 'DELETE' });
     } finally {
@@ -405,38 +446,35 @@ export function PhantomsShell({
     );
   };
 
-  const utilityLink = (href: string, icon: NavigationIcon, label: string, isDrawer: boolean) => {
-    const active = pathname === href;
-    return (
-      <Link
-        href={href}
-        className="ph-nav-link ph-utility-link"
-        data-active={active ? 'true' : 'false'}
-        aria-current={active ? 'page' : undefined}
-        title={showText(isDrawer) ? undefined : label}
-        aria-label={showText(isDrawer) ? undefined : label}
-        onClick={() => setDrawerOpen(false)}
-      >
-        <NavIcon name={icon} size={17} />
-        {showText(isDrawer) && <span className="ph-nav-link-text">{label}</span>}
-      </Link>
-    );
+  const closeAccountSelection = (origin: AccountMenuOrigin) => {
+    closeAccountMenu();
+    if (origin === 'drawer') setDrawerOpen(false);
   };
 
-  const profileMenu = (placement: 'sidebar' | 'topbar') => (
-    <div className="ph-profile-menu" role="menu" aria-label={t('قائمة الحساب', 'Account menu')} onKeyDown={menuKeyNav(
-      () => Array.from(profileMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
-      () => setProfileOpen(false),
-    )}>
+  // One menu implementation and ID; only the active trigger's placement renders.
+  const profileMenu = (origin: AccountMenuOrigin) => (
+    <div
+      id={accountMenuId}
+      ref={accountMenuRef}
+      className="ph-profile-menu"
+      role="menu"
+      data-testid="account-menu"
+      data-menu-origin={origin}
+      aria-label={t('قائمة الحساب', 'Account menu')}
+      onKeyDown={menuKeyNav(
+        () => Array.from(accountMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
+        () => closeAccountMenu(true),
+      )}
+    >
       <div className="ph-profile-menu-head">
-        <strong title={email ?? undefined}>{displayName(email)}</strong>
+        <strong title={identity.fullName}>{identity.fullName}</strong>
         <span>{roleLabel || t('حساب', 'Account')}</span>
       </div>
-      <Link href="/account/settings" role="menuitem" tabIndex={-1} className="ph-profile-menu-item">
+      <Link href="/account/settings" role="menuitem" tabIndex={-1} className="ph-profile-menu-item" onClick={() => closeAccountSelection(origin)}>
         <Settings size={16} aria-hidden="true" />
         <span>{t('الإعدادات', 'Settings')}</span>
       </Link>
-      <Link href="/help" role="menuitem" tabIndex={-1} className="ph-profile-menu-item">
+      <Link href="/help" role="menuitem" tabIndex={-1} className="ph-profile-menu-item" onClick={() => closeAccountSelection(origin)}>
         <CircleHelp size={16} aria-hidden="true" />
         <span>{t('مركز المساعدة', 'Help center')}</span>
       </Link>
@@ -446,7 +484,12 @@ export function PhantomsShell({
         role="menuitem"
         tabIndex={-1}
         className="ph-profile-menu-item"
-        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        data-testid="account-theme"
+        aria-pressed={theme === 'dark'}
+        onClick={() => {
+          setTheme(theme === 'dark' ? 'light' : 'dark');
+          closeAccountMenu();
+        }}
       >
         {theme === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
         <span>{theme === 'dark' ? t('الوضع الفاتح', 'Light mode') : t('الوضع الداكن', 'Dark mode')}</span>
@@ -456,7 +499,11 @@ export function PhantomsShell({
         role="menuitem"
         tabIndex={-1}
         className="ph-profile-menu-item"
-        onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')}
+        data-testid="account-language"
+        onClick={() => {
+          setLocale(locale === 'ar' ? 'en' : 'ar');
+          closeAccountMenu();
+        }}
         aria-label={t('تغيير اللغة إلى الإنجليزية', 'Switch language to Arabic')}
       >
         <Languages size={16} aria-hidden="true" />
@@ -467,12 +514,12 @@ export function PhantomsShell({
         <LogOut size={16} aria-hidden="true" />
         <span>{signingOut ? t('جارٍ الخروج…', 'Signing out…') : t('تسجيل الخروج', 'Sign out')}</span>
       </button>
-      {placement === 'topbar' ? null : null}
     </div>
   );
 
-  const workspaceSwitcher = (isDrawer: boolean) => {
+  const workspaceSwitcher = (origin: WorkspaceMenuOrigin) => {
     if (!activeWorkspace) return null;
+    const isDrawer = origin === 'drawer';
     const text = showText(isDrawer);
     if (workspaces.length <= 1) {
       return (
@@ -488,17 +535,26 @@ export function PhantomsShell({
       );
     }
     const activeIndex = workspaces.findIndex((ws) => isSameWorkspace(ws, activeWorkspace));
+    const menuOpen = workspaceMenuOrigin === origin;
     return (
-      <div className="ph-ws-select" ref={wsMenuRef}>
+      <div className="ph-ws-select" ref={(node) => { workspaceRootRefs.current[origin] = node; }}>
         <button
+          ref={(node) => { workspaceTriggerRefs.current[origin] = node; }}
           type="button"
           className="ph-ws-trigger"
-          data-testid="ws-switcher"
+          data-testid={`ws-switcher-${origin}`}
           aria-haspopup="menu"
-          aria-expanded={wsOpen}
+          aria-controls={workspaceMenuId}
+          aria-expanded={menuOpen}
           aria-label={t(`مساحة العمل: ${wsLabel}. تغيير`, `Workspace: ${wsLabel}. Change`)}
           title={text ? undefined : wsLabel}
-          onClick={() => setWsOpen((open) => !open)}
+          onClick={() => openWorkspaceMenu(origin)}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault();
+              openWorkspaceMenu(origin);
+            }
+          }}
         >
           <span className="ph-ws-monogram" aria-hidden="true">{wsLabel.slice(0, 1).toUpperCase()}</span>
           {text && (
@@ -509,16 +565,16 @@ export function PhantomsShell({
           )}
           {text && <ChevronsUpDown size={15} aria-hidden="true" className="ph-ws-chevrons" />}
         </button>
-        {wsOpen && (
+        {menuOpen && (
           <div
+            id={workspaceMenuId}
             className="ph-menu ph-ws-menu"
             role="menu"
+            data-testid="workspace-menu"
             aria-label={t('مساحات العمل', 'Workspaces')}
             onKeyDown={menuKeyNav(
-              () => Array.from(wsMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
-              () => {
-                setWsOpen(false);
-              },
+              () => Array.from(workspaceRootRefs.current[origin]?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
+              () => closeWorkspaceMenu(true),
             )}
           >
             <div className="ph-menu-label">{t('مساحة العمل', 'Workspace')}</div>
@@ -534,7 +590,10 @@ export function PhantomsShell({
                   tabIndex={index === activeIndex ? 0 : -1}
                   aria-checked={active}
                   className="ph-menu-item"
-                  onClick={() => setWsOpen(false)}
+                  onClick={() => {
+                    setWorkspaceMenuOrigin(null);
+                    if (isDrawer) setDrawerOpen(false);
+                  }}
                 >
                   <span className="ph-menu-item-main">
                     <strong>{label}</strong>
@@ -550,7 +609,8 @@ export function PhantomsShell({
     );
   };
 
-  const sidebarBody = (isDrawer: boolean) => {
+  const sidebarBody = (origin: WorkspaceMenuOrigin) => {
+    const isDrawer = origin === 'drawer';
     const text = showText(isDrawer);
     return (
       <>
@@ -587,8 +647,6 @@ export function PhantomsShell({
             </button>
           )}
         </div>
-
-        {workspaceSwitcher(isDrawer)}
 
         <nav aria-label={t('التنقل الرئيسي', 'Primary navigation')} className="ph-nav">
           {groups.map((group, index) => {
@@ -633,39 +691,42 @@ export function PhantomsShell({
           })}
         </nav>
 
-        <div className="ph-sb-utility">
-          {utilityLink('/help', 'help', t('مركز المساعدة', 'Help center'), isDrawer)}
-          {utilityLink('/account/settings', 'settings', t('الإعدادات', 'Settings'), isDrawer)}
-        </div>
-
-        <div className="ph-sb-user" ref={isDrawer ? undefined : profileMenuRef}>
-          <Link
-            href="/account/settings"
-            className="ph-user-card"
-            title={text ? undefined : (email ?? 'PHANTOMS')}
-            aria-label={t(`الحساب: ${displayName(email)}`, `Account: ${displayName(email)}`)}
-          >
-            <span className="ph-avatar-btn" aria-hidden="true">{initialsFromEmail(email)}</span>
-            {text && (
-              <span className="ph-user-card-text">
-                <strong>{displayName(email)}</strong>
-                <small>{roleLabel || t('حساب', 'Account')}</small>
-              </span>
-            )}
-          </Link>
-          <button
-            type="button"
-            className="ph-icon-btn ph-icon-btn-ghost ph-user-menu-btn"
-            data-testid={isDrawer ? 'drawer-profile-menu' : 'sidebar-profile-menu'}
-            aria-label={t('قائمة الحساب', 'Account menu')}
-            aria-haspopup="menu"
-            aria-expanded={profileOpen}
-            title={t('قائمة الحساب', 'Account menu')}
-            onClick={() => setProfileOpen((open) => !open)}
-          >
-            <ChevronsUpDown size={16} aria-hidden="true" />
-          </button>
-          {profileOpen && profileMenu('sidebar')}
+        <div className="ph-sb-footer">
+          {workspaceSwitcher(origin)}
+          <div className="ph-sb-user" ref={(node) => { accountRootRefs.current[origin] = node; }}>
+            <button
+              ref={(node) => { accountTriggerRefs.current[origin] = node; }}
+              type="button"
+              className="ph-user-card"
+              data-testid={isDrawer ? 'drawer-profile-trigger' : 'sidebar-profile-trigger'}
+              title={text ? undefined : identity.fullName}
+              aria-label={t(`قائمة الحساب: ${identity.fullName}`, `Account menu: ${identity.fullName}`)}
+              aria-haspopup="menu"
+              aria-controls={accountMenuId}
+              aria-expanded={accountMenuOrigin === origin}
+              onClick={() => openAccountMenu(origin)}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  if (accountMenuOrigin !== origin) openAccountMenu(origin);
+                  else accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+                }
+              }}
+            >
+              <AccountAvatar
+                fullName={identity.fullName}
+                profileAvatarUrl={identity.profileAvatarUrl}
+                githubAvatarUrl={identity.githubAvatarUrl}
+              />
+              {text && (
+                <span className="ph-user-card-text">
+                  <strong>{identity.fullName}</strong>
+                  <small>{roleLabel || t('حساب', 'Account')}</small>
+                </span>
+              )}
+            </button>
+            {accountMenuOrigin === origin && profileMenu(origin)}
+          </div>
         </div>
       </>
     );
@@ -682,21 +743,24 @@ export function PhantomsShell({
         : wsLabel;
 
   const createLabel = t('إنشاء', 'Create');
+  // Deliberate navbar shortcut: these authorized Create actions open the same pages as sidebar links.
   const createMenu = (
     <div className="ph-create-wrap" ref={createMenuRef}>
       <button
+        ref={createTriggerRef}
         type="button"
         className="ph-primary-btn"
         data-testid="navbar-create"
         aria-haspopup="menu"
+        aria-controls={createMenuId}
         aria-expanded={createOpen}
         aria-label={createLabel}
-        onClick={() => setCreateOpen((open) => !open)}
+        onClick={toggleCreateMenu}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown') {
             event.preventDefault();
-            setCreateOpen(true);
-            window.setTimeout(() => createMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), 0);
+            if (!createOpen) toggleCreateMenu();
+            else createMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
           }
         }}
       >
@@ -706,14 +770,14 @@ export function PhantomsShell({
       </button>
       {createOpen && (
         <div
+          id={createMenuId}
           className="ph-menu ph-create-menu"
           role="menu"
+          data-testid="create-menu"
           aria-label={t('إجراءات الإنشاء', 'Create')}
           onKeyDown={menuKeyNav(
             () => Array.from(createMenuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
-            () => {
-              setCreateOpen(false);
-            },
+            () => closeCreateMenu(true),
           )}
         >
           {createActions.map((action, index) => (
@@ -742,7 +806,7 @@ export function PhantomsShell({
         data-tablet={isTablet ? 'true' : 'false'}
         data-testid="ph-sidebar"
       >
-        {sidebarBody(false)}
+        {sidebarBody('sidebar')}
       </aside>
 
       {drawerOpen && (
@@ -755,7 +819,7 @@ export function PhantomsShell({
           onClick={closeDrawer}
         >
           <aside className="ph-drawer-panel" onClick={(e) => e.stopPropagation()}>
-            {sidebarBody(true)}
+            {sidebarBody('drawer')}
           </aside>
         </div>
       )}
@@ -832,7 +896,12 @@ export function PhantomsShell({
               data-testid="ph-menu-open"
               aria-label={t('فتح القائمة', 'Open menu')}
               aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen(true)}
+              onClick={() => {
+                setAccountMenuOrigin(null);
+                setWorkspaceMenuOrigin(null);
+                setCreateOpen(false);
+                setDrawerOpen(true);
+              }}
             >
               <Menu size={19} aria-hidden="true" />
             </button>
@@ -850,7 +919,12 @@ export function PhantomsShell({
             <button
               type="button"
               className="ph-search-btn"
-              onClick={() => setSearchOpen(true)}
+              onClick={() => {
+                setAccountMenuOrigin(null);
+                setWorkspaceMenuOrigin(null);
+                setCreateOpen(false);
+                setSearchOpen(true);
+              }}
               aria-label={t('بحث', 'Search')}
             >
               <Search size={16} aria-hidden="true" />
@@ -860,56 +934,42 @@ export function PhantomsShell({
 
             {createActions.length > 0 && createMenu}
 
-            <Link href={bellHref} className="ph-icon-btn ph-icon-btn-ghost" aria-label={t('الإشعارات', 'Notifications')} title={t('الإشعارات', 'Notifications')} data-testid="navbar-notifications">
-              <Bell size={18} aria-hidden="true" />
-            </Link>
+            {bellHref && (
+              <Link href={bellHref} className="ph-icon-btn ph-icon-btn-ghost" aria-label={t('الإشعارات', 'Notifications')} title={t('الإشعارات', 'Notifications')} data-testid="navbar-notifications">
+                <Bell size={18} aria-hidden="true" />
+              </Link>
+            )}
 
-            <button
-              type="button"
-              className="ph-icon-btn ph-icon-btn-ghost"
-              data-testid="navbar-theme"
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              aria-label={theme === 'dark' ? t('الوضع الفاتح', 'Light mode') : t('الوضع الداكن', 'Dark mode')}
-              title={theme === 'dark' ? t('الوضع الفاتح', 'Light mode') : t('الوضع الداكن', 'Dark mode')}
-            >
-              {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
-            </button>
-
-            <button
-              type="button"
-              className="ph-icon-btn ph-icon-btn-ghost ph-lang-btn"
-              data-testid="navbar-lang"
-              onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')}
-              aria-label={t('تغيير اللغة إلى الإنجليزية', 'Switch language to Arabic')}
-              title={t('تغيير اللغة', 'Change language')}
-            >
-              <Globe size={18} aria-hidden="true" />
-            </button>
-
-            <div className="ph-profile-wrap" ref={profileMenuRef}>
+            <div className="ph-profile-wrap" ref={(node) => { accountRootRefs.current.navbar = node; }}>
               <button
+                ref={(node) => { accountTriggerRefs.current.navbar = node; }}
                 type="button"
                 className="ph-profile-trigger"
                 data-testid="navbar-profile"
-                onClick={() => setProfileOpen((open) => !open)}
+                onClick={() => openAccountMenu('navbar')}
                 onKeyDown={(event) => {
                   if (event.key === 'ArrowDown') {
                     event.preventDefault();
-                    setProfileOpen(true);
-                    window.setTimeout(() => profileMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(), 0);
+                    if (accountMenuOrigin !== 'navbar') openAccountMenu('navbar');
+                    else accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
                   }
                 }}
-                aria-expanded={profileOpen}
+                aria-controls={accountMenuId}
+                aria-expanded={accountMenuOrigin === 'navbar'}
                 aria-haspopup="menu"
                 aria-label={t('قائمة الحساب', 'Account menu')}
               >
-                <span className="ph-avatar-btn" aria-hidden="true">{initialsFromEmail(email)}</span>
+                <AccountAvatar
+                  fullName={identity.fullName}
+                  profileAvatarUrl={identity.profileAvatarUrl}
+                  githubAvatarUrl={identity.githubAvatarUrl}
+                />
                 <span className="ph-profile-trigger-text">
-                  <strong>{displayName(email)}</strong>
+                  <strong>{identity.fullName}</strong>
                   <small>{roleLabel || t('حساب', 'Account')}</small>
                 </span>
               </button>
-              {profileOpen && profileMenu('topbar')}
+              {accountMenuOrigin === 'navbar' && profileMenu('navbar')}
             </div>
           </div>
         </header>

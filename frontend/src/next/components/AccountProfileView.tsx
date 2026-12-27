@@ -6,23 +6,14 @@ import {
   Bell,
   Clock,
   GitBranch,
-  Globe,
-  Moon,
   Save,
   ShieldCheck,
-  Sun,
   User,
 } from 'lucide-react';
 import { useLocale } from '../../i18n/useLocale';
-import { useThemeStore } from '../../store/theme';
 import type { AccountProfileSnapshot } from '../server/profile-data';
+import { AccountAvatar } from './AccountAvatar';
 import { ChangePasswordCard } from './AuthViews';
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  return name.slice(0, 2).toUpperCase() || 'PH';
-}
 
 export function AccountProfileView({
   profile,
@@ -31,9 +22,7 @@ export function AccountProfileView({
   profile: AccountProfileSnapshot;
   roleLabel: string;
 }) {
-  const { locale, setLocale, t } = useLocale();
-  const { theme, toggle: toggleTheme } = useThemeStore();
-  const [avatarBroken, setAvatarBroken] = useState(false);
+  const { t } = useLocale();
 
   const [phone, setPhone] = useState(profile.phone);
   const [specialization, setSpecialization] = useState(profile.specialization);
@@ -86,24 +75,13 @@ export function AccountProfileView({
     <div className="ph-page" data-testid="account-settings-page">
       <section className="ph-page-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <div className="ph-dir-avatar-wrap" style={{ width: 64, height: 64 }}>
-            {profile.githubAvatarUrl && !avatarBroken ? (
-              <img
-                src={profile.githubAvatarUrl}
-                alt={profile.fullName}
-                width={64}
-                height={64}
-                referrerPolicy="no-referrer"
-                className="ph-dir-avatar-img"
-                style={{ width: 64, height: 64 }}
-                onError={() => setAvatarBroken(true)}
-              />
-            ) : (
-              <span className="ph-dir-avatar-fallback" style={{ width: 64, height: 64, fontSize: 22 }}>
-                {initials(profile.fullName)}
-              </span>
-            )}
-          </div>
+          <AccountAvatar
+            fullName={profile.fullName}
+            profileAvatarUrl={profile.profileAvatarUrl}
+            githubAvatarUrl={profile.githubAvatarUrl}
+            size={64}
+            testId="settings-account-avatar"
+          />
           <div>
             <span className="ph-page-kicker">
               <User size={14} aria-hidden="true" />
@@ -250,35 +228,6 @@ export function AccountProfileView({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <section className="ph-card">
             <h2 className="ph-card-title">{t('التفضيلات والخصوصية', 'Preferences & Privacy')}</h2>
-
-            <div className="ph-list-row">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
-                <Globe size={15} aria-hidden="true" /> {t('لغة الواجهة', 'Interface Language')}
-              </span>
-              <button
-                type="button"
-                className="ph-btn-secondary"
-                style={{ padding: '6px 12px', fontSize: 12.5 }}
-                onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')}
-              >
-                {locale === 'ar' ? 'Switch to English' : 'التبديل للعربية'}
-              </button>
-            </div>
-
-            <div className="ph-list-row">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>
-                {theme === 'dark' ? <Moon size={15} /> : <Sun size={15} />}
-                {t('المظهر', 'Appearance')}
-              </span>
-              <button
-                type="button"
-                className="ph-btn-secondary"
-                style={{ padding: '6px 12px', fontSize: 12.5 }}
-                onClick={toggleTheme}
-              >
-                {theme === 'dark' ? t('الوضع الداكن', 'Dark') : t('الوضع الفاتح', 'Light')}
-              </button>
-            </div>
 
             <label className="ph-list-row" style={{ cursor: 'pointer' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13.5, fontWeight: 600 }}>

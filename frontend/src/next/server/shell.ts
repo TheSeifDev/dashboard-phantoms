@@ -1,12 +1,14 @@
 import 'server-only';
 import { cache } from 'react';
 import { GatewayError, getMemberPasswordAccess, rawSessionToken, rpc } from './gateway';
+import { loadAccountIdentity, type AccountIdentitySnapshot } from './profile-data';
 import { shellWorkspaces, workspaceLandingHref, type ShellWorkspace } from './navigation';
 
 export type ShellData = {
   workspaces: ShellWorkspace[];
   email: string | null;
   memberId: number | null;
+  identity: AccountIdentitySnapshot;
   role: string;
   defaultHref: string;
 };
@@ -26,10 +28,14 @@ export const shellData = cache(async (): Promise<ShellData | null> => {
     const workspaces = shellWorkspaces(member?.active === true, access ?? {});
     if (!workspaces.length) return null;
     const primary = workspaces[0];
+    const email = member?.email ?? null;
+    const memberId = typeof member?.member_id === 'number' ? member.member_id : null;
+    const identity = await loadAccountIdentity(memberId, email);
     return {
       workspaces,
-      email: member?.email ?? null,
-      memberId: typeof member?.member_id === 'number' ? member.member_id : null,
+      email,
+      memberId,
+      identity,
       role: access?.role ?? (member?.active ? 'member' : 'guest'),
       defaultHref: workspaceLandingHref(primary),
     };
