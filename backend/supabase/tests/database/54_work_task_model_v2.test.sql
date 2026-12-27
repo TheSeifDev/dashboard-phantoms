@@ -320,6 +320,9 @@ SELECT phantoms_test.login_as('v2-monitor');
 SELECT ok(public.work_task_detail_v2(phantoms_test.var('assignment_one')::uuid,'team',phantoms_test.var('red')::uuid) IS NOT NULL,
   'task-enabled monitor can read scoped details');
 RESET ROLE;
+-- Restore ranking-only access for the later ranking projection assertion.
+UPDATE public.team_admin_assignments SET permissions=phantoms_test.perms('ranking')
+  WHERE user_id=phantoms_test.uid('v2-monitor');
 SELECT phantoms_test.login_as('v2-admin');
 INSERT INTO phantoms_test.vars VALUES ('approve1',public.work_task_action_v2(
   '00000000-0000-4000-8000-000000000545','team',phantoms_test.var('red')::uuid,
