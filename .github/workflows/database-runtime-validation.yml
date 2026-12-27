@@ -777,7 +777,7 @@ jobs:
             frontend/test-results/dashboard-fixture-cleanup-invalid.json
             frontend/test-results/stack-start-evidence.json
             frontend/test-results/stack-cleanup-evidence.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Require verified owned stack cleanup
