@@ -136,15 +136,14 @@ INSERT INTO phantoms_test.vars SELECT 'assignment_one',id::text FROM public.work
   WHERE task_id=phantoms_test.var('task')::uuid AND member_id=phantoms_test.mid('v2-member-one');
 INSERT INTO phantoms_test.vars SELECT 'assignment_two',id::text FROM public.work_assignments
   WHERE task_id=phantoms_test.var('task')::uuid AND member_id=phantoms_test.mid('v2-member-two');
-SELECT phantoms_test.login_as('v2-head');
 SELECT ok((SELECT updated_at IS NOT NULL AND updated_at=created_at FROM public.work_tasks
   WHERE id=phantoms_test.var('task')::uuid),
   'new canonical tasks receive a server-managed task timestamp');
+SELECT phantoms_test.login_as('v2-head');
 SELECT ok(EXISTS (SELECT 1 FROM public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid) c
-  JOIN public.work_tasks t ON t.id=(c->>'taskId')::uuid
   WHERE c->>'taskId'=phantoms_test.var('task')
-    AND (c->>'taskUpdatedAt')::timestamptz=coalesce(t.updated_at,t.created_at)),
-  'canonical taskUpdatedAt matches the task row rather than submission activity');
+    AND (c->>'taskUpdatedAt')::timestamptz=(c->>'createdAt')::timestamptz),
+  'canonical taskUpdatedAt reports task-level creation time rather than submission activity');
 INSERT INTO phantoms_test.vars VALUES ('reassign_task',public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
   jsonb_build_object('action','create','scope','members','title','Reassignment fixture','points',1,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'),phantoms_test.mid('v2-member-two'))))::text);
@@ -153,8 +152,14 @@ SELECT ok(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var(
   jsonb_build_object('action','edit','taskId',phantoms_test.var('reassign_task_id'),'expectedVersion',0,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one')))) IS NOT NULL,
   'task edit removes an assignee by preserving a cancelled assignment row');
+RESET ROLE;
 SELECT ok((SELECT updated_at>created_at FROM public.work_tasks WHERE id=phantoms_test.var('reassign_task_id')::uuid),
   'task edits advance the server-managed task timestamp');
+SELECT phantoms_test.login_as('v2-head');
+SELECT ok(EXISTS (SELECT 1 FROM public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid) c
+  WHERE c->>'taskId'=phantoms_test.var('reassign_task_id')
+    AND (c->>'taskUpdatedAt')::timestamptz>(c->>'createdAt')::timestamptz),
+  'authorized canonical projection exposes the edited task timestamp');
 SELECT ok(EXISTS (SELECT 1 FROM public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid) c
   WHERE c->>'taskId'=phantoms_test.var('reassign_task_id') AND c->>'state'='cancelled'
     AND (c->>'memberId')::bigint=phantoms_test.mid('v2-member-two')),
