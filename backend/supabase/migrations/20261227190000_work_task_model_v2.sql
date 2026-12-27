@@ -359,8 +359,8 @@ BEGIN
     v_priority := coalesce(p_payload->>'priority','normal');
     v_category := btrim(coalesce(p_payload->>'category','general'));
     v_scope := coalesce(p_payload->>'scope',CASE WHEN p_team IS NULL THEN 'global' ELSE 'team' END);
-    v_bonus := CASE WHEN coalesce(p_payload->>'bonus','0') ~ '^[0-9]{1,2}$' THEN (p_payload->>'bonus')::integer END;
-    v_minus := CASE WHEN coalesce(p_payload->>'minus','0') ~ '^[0-9]{1,2}$' THEN (p_payload->>'minus')::integer END;
+    v_bonus := CASE WHEN coalesce(p_payload->>'bonus','0') ~ '^[0-9]{1,2}$' THEN coalesce(p_payload->>'bonus','0')::integer END;
+    v_minus := CASE WHEN coalesce(p_payload->>'minus','0') ~ '^[0-9]{1,2}$' THEN coalesce(p_payload->>'minus','0')::integer END;
     v_members := p_payload->'memberIds';
     v_collaborators := coalesce(p_payload->'collaboratorIds','[]'::jsonb);
     v_reviewers := coalesce(p_payload->'reviewerIds','[]'::jsonb);

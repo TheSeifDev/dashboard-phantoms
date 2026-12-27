@@ -17,10 +17,13 @@ VALUES (phantoms_test.var('red')::uuid,phantoms_test.mid('v2-member-one'),'activ
        (phantoms_test.var('red')::uuid,phantoms_test.mid('v2-member-two'),'active'),
        (phantoms_test.var('red')::uuid,phantoms_test.mid('v2-collaborator'),'active'),
        (phantoms_test.var('blue')::uuid,phantoms_test.mid('v2-other-team'),'active');
+-- This transaction-local legacy row models pre-RPC data; production guard behavior stays unchanged.
+ALTER TABLE public.tasks DISABLE TRIGGER tasks_guard_team_task_mutation;
 INSERT INTO public.tasks(title,team_id,assigned_to,tracking)
 VALUES ('V2 legacy rejected fixture',phantoms_test.var('red')::uuid,
   jsonb_build_array(phantoms_test.mid('v2-member-one')),
   jsonb_build_object(phantoms_test.mid('v2-member-one')::text,jsonb_build_object('status','rejected')));
+ALTER TABLE public.tasks ENABLE TRIGGER tasks_guard_team_task_mutation;
 INSERT INTO phantoms_test.vars SELECT 'legacy_rejected_task',id::text FROM public.tasks
   WHERE title='V2 legacy rejected fixture';
 INSERT INTO public.team_admin_assignments(team_id,user_id,role,permissions)
