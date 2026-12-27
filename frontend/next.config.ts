@@ -76,6 +76,7 @@ const config: NextConfig = {
       { source: '/(.*)', headers: securityHeaders },
       { source: '/version.json', headers: noStore },
       { source: '/api/(.*)', headers: noStore },
+      { source: '/login', headers: noStore },
       { source: '/admin/(.*)', headers: noStore },
       { source: '/member/(.*)', headers: noStore },
       { source: '/team/(.*)', headers: noStore },

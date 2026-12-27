@@ -14,11 +14,9 @@ import {
   Globe,
   History,
   KeyRound,
-  Lock,
   LockKeyhole,
   Mail,
   Moon,
-  ShieldCheck,
   Smartphone,
   Sparkles,
   Sun,
@@ -67,13 +65,38 @@ function AuthTopControls() {
 
 export function UnifiedLoginView() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { locale, dir, t } = useLocale();
   const { theme, toggle } = useThemeStore();
+  const reason = searchParams.get('reason');
+  const sessionNotice = reason === 'session_expired'
+    ? t('انتهت الجلسة أو تم إبطالها. سجّل الدخول مرة أخرى للمتابعة.', 'Your session expired or was revoked. Sign in again to continue.')
+    : reason === 'logout_unconfirmed'
+      ? t('تم إنهاء الجلسة على هذا الجهاز، لكن تعذر تأكيد إبطالها لدى خدمة المصادقة.', 'This device was signed out, but the identity provider could not confirm revocation.')
+      : reason === 'signed_out'
+        ? t('تم تسجيل الخروج بنجاح.', 'You have been signed out successfully.')
+        : null;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetch('/api/work/session', { cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const session = (await response.json()) as { authenticated?: boolean; defaultHref?: string };
+        if (active && session.authenticated && typeof session.defaultHref === 'string') {
+          router.replace(session.defaultHref);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [router]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -200,6 +223,13 @@ export function UnifiedLoginView() {
               )}
             </p>
           </div>
+
+          {sessionNotice && (
+            <div className="auth-error" role="status" data-testid="session-reason">
+              <AlertCircle size={18} aria-hidden="true" />
+              <span>{sessionNotice}</span>
+            </div>
+          )}
 
           {error && (
             <div className="auth-error" role="alert" data-testid="login-error">

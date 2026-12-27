@@ -7,6 +7,40 @@ import { ToastViewport } from '../../components/ui/Toast';
 import { applyLocale, useLocaleStore } from '../../i18n/useLocale';
 import { parseTheme, useThemeStore } from '../../store/theme';
 
+const legacyAuthStorageKeys = new Set([
+  'phantoms-member-auth',
+  'phantoms_member_remember',
+  'phantoms_admin_remember',
+  'phantoms_member_session',
+  'phantoms_device_token',
+]);
+
+function clearLegacyAuthStorage() {
+  for (const storageName of ['localStorage', 'sessionStorage'] as const) {
+    let storage: Storage;
+    try {
+      storage = window[storageName];
+    } catch {
+      continue;
+    }
+    try {
+      const keys: string[] = [];
+      for (let index = 0; index < storage.length; index += 1) {
+        const key = storage.key(index);
+        if (
+          key &&
+          (legacyAuthStorageKeys.has(key) || (key.startsWith('sb-') && key.includes('-auth-token')))
+        ) {
+          keys.push(key);
+        }
+      }
+      for (const key of keys) storage.removeItem(key);
+    } catch {
+      // Browser storage can be unavailable in private or restricted contexts.
+    }
+  }
+}
+
 export function ClientBootstrap({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -21,6 +55,8 @@ export function ClientBootstrap({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    clearLegacyAuthStorage();
+
     try {
       const storedTheme = parseTheme(
         localStorage.getItem('tms_theme') ?? localStorage.getItem('theme'),

@@ -43,6 +43,10 @@ jobs:
           npm run typecheck --prefix frontend
           npm run lint --prefix frontend
           npm run build --prefix frontend
+          cd frontend
+          npx playwright install --with-deps chromium
+          npm run test:session
+          cd ..
           npm run build:vite --prefix frontend
           npm run audit:build-secrets --prefix frontend
   database:
