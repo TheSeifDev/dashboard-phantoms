@@ -685,6 +685,7 @@ async function captureScreenshots(browser) {
     { name: 'mobile-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
     { name: 'mobile-admin-drawer-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en', drawer: true },
     { name: 'mobile-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
+    { name: 'mobile-admin-drawer-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', drawer: true },
     { name: 'mobile-admin-overdue-ar', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
     { name: 'mobile-member-en', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
     { name: 'mobile-member-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
@@ -1178,16 +1179,62 @@ try {
     assert.ok(!hrefs.some((h) => h.includes('?')), 'no query-tab duplicates in navigation');
     const current = await sidebar.locator('a.ph-nav-link[aria-current="page"]').getAttribute('href');
     assert.equal(current, '/admin/tasks', 'active route is visible via aria-current');
-    assert.equal(await page.locator('[data-testid="nav-section-operations"]').getAttribute('aria-expanded'), 'true', 'active group auto-opens');
+    const operations = page.locator('[data-testid="nav-section-operations"]');
+    const projects = page.locator('[data-testid="nav-section-projects"]');
+    const finance = page.locator('[data-testid="nav-section-finance"]');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'true', 'active group auto-opens');
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'inactive groups start closed');
+    assert.equal(await finance.getAttribute('aria-expanded'), 'false', 'inactive groups start closed');
+    await page.evaluate(() => localStorage.setItem('phantoms_nav_collapsed', JSON.stringify(['projects', 'finance'])));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-operations"]')?.getAttribute('aria-expanded') === 'true');
+    await page.waitForFunction(() => localStorage.getItem('phantoms_nav_collapsed') === null);
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'stale multi-open state is ignored on refresh');
+    assert.equal(await finance.getAttribute('aria-expanded'), 'false', 'refresh opens only the active route group');
+    assert.equal(await page.evaluate(() => localStorage.getItem('phantoms_nav_collapsed')), null, 'stale multi-open preference is removed');
 
-    // Keyboard: the group toggle is a real button that responds to Enter.
-    const toggle = page.locator('[data-testid="nav-section-operations"]');
-    await toggle.focus();
+    const shellGeometry = await page.evaluate(() => {
+      const bar = document.querySelector('[data-testid="ph-breadcrumb-page"]')?.closest('.ph-topbar');
+      const side = document.querySelector('[data-testid="ph-sidebar"]');
+      if (!bar || !side) return null;
+      const br = bar.getBoundingClientRect();
+      const sr = side.getBoundingClientRect();
+      return {
+        topbar: { x: br.x, y: br.y, right: br.right, radius: Number.parseFloat(getComputedStyle(bar).borderTopLeftRadius), shadow: getComputedStyle(bar).boxShadow },
+        sidebar: { x: sr.x, y: sr.y, right: sr.right, radius: Number.parseFloat(getComputedStyle(side).borderTopLeftRadius), shadow: getComputedStyle(side).boxShadow },
+        linkWidths: [...side.querySelectorAll('a.ph-nav-link')].map((link) => Math.round(link.getBoundingClientRect().width)),
+        viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+      };
+    });
+    assert.ok(shellGeometry, 'floating shell elements are present');
+    assert.ok(shellGeometry.topbar.x >= 12 && shellGeometry.topbar.y >= 12 && shellGeometry.topbar.right <= shellGeometry.viewport.width - 12, `navbar is inset: ${JSON.stringify(shellGeometry.topbar)}`);
+    assert.ok(shellGeometry.sidebar.x >= 12 && shellGeometry.sidebar.y >= 12 && shellGeometry.sidebar.right <= shellGeometry.viewport.width - 12, `sidebar is inset: ${JSON.stringify(shellGeometry.sidebar)}`);
+    assert.ok(shellGeometry.topbar.radius >= 18 && shellGeometry.sidebar.radius >= 18, 'navbar and sidebar have rounded corners');
+    assert.equal(shellGeometry.topbar.shadow, 'none', 'navbar has no shadow');
+    assert.equal(shellGeometry.sidebar.shadow, 'none', 'sidebar has no shadow');
+    assert.equal(new Set(shellGeometry.linkWidths).size, 1, `all sidebar link rows share the same width: ${shellGeometry.linkWidths.join(',')}`);
+
+    // Opening a second section closes the first; the current group can be closed.
+    await projects.click();
+    assert.equal(await projects.getAttribute('aria-expanded'), 'true', 'click opens the selected group');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'false', 'opening a group closes the previous one');
+    await projects.click();
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'click closes the active group');
+    await projects.focus();
     await page.keyboard.press('Enter');
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
-    await page.keyboard.press('Enter');
-    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-    console.log('PASS [nav] admin: unique destinations, aria-current, group toggle keyboard');
+    assert.equal(await projects.getAttribute('aria-expanded'), 'true', 'Enter opens the selected group');
+    await page.keyboard.press('Space');
+    assert.equal(await projects.getAttribute('aria-expanded'), 'false', 'Space closes the active group');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'false', 'only one group can be open at a time');
+
+    // Route changes reopen only the group containing the active route.
+    await page.goto(`${baseUrl}/admin/ledger`, { waitUntil: 'load', timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-finance"]')?.getAttribute('aria-expanded') === 'true');
+    assert.equal(await operations.getAttribute('aria-expanded'), 'false', 'route change closes the previous group');
+    await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
+    await page.waitForFunction(() => document.querySelector('[data-testid="nav-section-operations"]')?.getAttribute('aria-expanded') === 'true');
+
+    console.log('PASS [nav] admin: floating geometry, equal link widths, exclusive accordion, route and keyboard behavior');
 
     // Collapse/expand rail, persisted.
     await page.locator('[data-testid="sidebar-collapse"]').click();
@@ -1274,17 +1321,35 @@ try {
     const { context, page } = await roleContext('admin', { viewport: { width: 768, height: 1024 }, locale: 'en', theme: 'light' });
     await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
     await page.waitForFunction(() => document.querySelector('[data-testid="ph-sidebar"]')?.getAttribute('data-tablet') === 'true');
-    const railWidth = await page.locator('[data-testid="ph-sidebar"]').evaluate((el) => el.getBoundingClientRect().width);
-    assert.ok(railWidth <= 80, `tablet sidebar is a rail (${railWidth}px)`);
-    assert.ok(await page.locator('[data-testid="ph-sidebar"] a[href="/admin/ledger"]').isVisible(), 'rail keeps every section reachable');
+    const tabletChrome = await page.evaluate(() => {
+      const side = document.querySelector('[data-testid="ph-sidebar"]');
+      const top = document.querySelector('.ph-topbar');
+      if (!side || !top) return null;
+      const sr = side.getBoundingClientRect();
+      const tr = top.getBoundingClientRect();
+      return { width: sr.width, x: sr.x, y: sr.y, topX: tr.x, topY: tr.y, radius: Number.parseFloat(getComputedStyle(side).borderTopLeftRadius), shadow: getComputedStyle(side).boxShadow };
+    });
+    assert.ok(tabletChrome && tabletChrome.width > 200 && tabletChrome.width < 240, `tablet sidebar keeps the accordion layout (${tabletChrome?.width}px)`);
+    assert.ok(tabletChrome.x >= 12 && tabletChrome.y >= 12 && tabletChrome.topX >= 12 && tabletChrome.topY >= 12, 'tablet navbar and sidebar are inset');
+    assert.ok(tabletChrome.radius >= 18 && tabletChrome.shadow === 'none', 'tablet sidebar has rounded corners and no shadow');
+    assert.equal(await page.locator('[data-testid="nav-section-operations"]').getAttribute('aria-expanded'), 'true', 'tablet active group opens');
+    assert.equal(await page.locator('[data-testid="nav-section-finance"]').getAttribute('aria-expanded'), 'false', 'tablet inactive groups stay closed');
+    assert.ok(await page.locator('[data-testid="ph-sidebar"] a[href="/admin/tasks"]').isVisible(), 'tablet active group exposes its links');
     assert.ok(await page.locator('[data-testid="navbar-create"]').isVisible(), 'tablet navbar keeps the Create action');
     await page.locator('[data-testid="sidebar-collapse"]').click();
-    await page.locator('[data-testid="ph-drawer"]').waitFor({ timeout: 5_000 });
+    const tabletDrawer = page.locator('[data-testid="ph-drawer"] .ph-drawer-panel');
+    await tabletDrawer.waitFor({ timeout: 5_000 });
+    const drawerGeometry = await tabletDrawer.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, right: r.right, width: r.width, radius: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius), shadow: getComputedStyle(el).boxShadow };
+    });
+    assert.ok(drawerGeometry.x >= 8 && drawerGeometry.y >= 8 && drawerGeometry.right <= 760, `tablet drawer is inset: ${JSON.stringify(drawerGeometry)}`);
+    assert.ok(drawerGeometry.radius >= 18 && drawerGeometry.shadow === 'none', 'tablet drawer is rounded without a shadow');
     await page.keyboard.press('Escape');
     await page.locator('[data-testid="ph-drawer"]').waitFor({ state: 'detached', timeout: 5_000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 4, `tablet overflow ${overflow}px`);
-    console.log(`PASS [nav] tablet rail + drawer (rail=${railWidth}px, overflow=${overflow}px)`);
+    console.log(`PASS [nav] tablet floating shell + inset drawer (sidebar=${tabletChrome.width}px, overflow=${overflow}px)`);
     await context.close();
   }
 
@@ -1300,6 +1365,28 @@ try {
     await page.locator('[data-testid="ph-menu-open"]').click();
     const drawer = page.locator('[data-testid="ph-drawer"]');
     await drawer.waitFor({ timeout: 5_000 });
+    const mobileChrome = await page.evaluate(() => {
+      const bar = document.querySelector('.ph-topbar');
+      const panel = document.querySelector('[data-testid="ph-drawer"] .ph-drawer-panel');
+      if (!bar || !panel) return null;
+      const br = bar.getBoundingClientRect();
+      const pr = panel.getBoundingClientRect();
+      return {
+        topbar: { x: br.x, y: br.y, right: br.right, radius: Number.parseFloat(getComputedStyle(bar).borderTopLeftRadius), shadow: getComputedStyle(bar).boxShadow },
+        drawer: { x: pr.x, y: pr.y, right: pr.right, bottom: pr.bottom, radius: Number.parseFloat(getComputedStyle(panel).borderTopLeftRadius), shadow: getComputedStyle(panel).boxShadow },
+        viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight },
+      };
+    });
+    assert.ok(mobileChrome, 'mobile navbar and drawer panel exist');
+    assert.ok(mobileChrome.topbar.x >= 8 && mobileChrome.topbar.y >= 8 && mobileChrome.topbar.right <= mobileChrome.viewport.width - 8, `mobile navbar is inset: ${JSON.stringify(mobileChrome.topbar)}`);
+    assert.ok(mobileChrome.drawer.x >= 8 && mobileChrome.drawer.y >= 8 && mobileChrome.drawer.right <= mobileChrome.viewport.width - 8 && mobileChrome.drawer.bottom <= mobileChrome.viewport.height - 8, `mobile drawer is inset: ${JSON.stringify(mobileChrome.drawer)}`);
+    assert.ok(mobileChrome.topbar.radius >= 16 && mobileChrome.drawer.radius >= 18, 'mobile navbar and drawer keep rounded corners');
+    assert.equal(mobileChrome.topbar.shadow, 'none', 'mobile navbar has no shadow');
+    assert.equal(mobileChrome.drawer.shadow, 'none', 'mobile drawer has no shadow');
+    const memberOperations = drawer.locator('[data-testid="nav-section-operations"]');
+    assert.equal(await memberOperations.getAttribute('aria-expanded'), 'false', 'member overview starts with no section expanded');
+    await memberOperations.click();
+    assert.equal(await memberOperations.getAttribute('aria-expanded'), 'true', 'member can open the Operations group');
     await drawer.locator('a[href="/member/tasks"]').click();
     await page.waitForURL('**/member/tasks', { timeout: 10_000 });
     await drawer.waitFor({ state: 'detached', timeout: 5_000 });
@@ -1574,3 +1661,4 @@ try {
   mockSupa.close();
 }
 process.exit(0);
+    assert.equal(await page.locator('.ph-nav-section-toggle[aria-expanded="true"]').count(), 0, 'no navigation group remains open on an ungrouped route');
