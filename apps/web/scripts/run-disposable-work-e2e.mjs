@@ -54,7 +54,7 @@ try {
     fixtures.users[role] = { email, password, memberId: member.id };
   }
   for (const name of ['direct','revision']) {
-    const { rows: [task] } = await db.query('insert into public.work_tasks(team_id,title,description,points,created_by) values($1,$2,$3,5,$4) returning id',
+    const { rows: [task] } = await db.query("insert into public.work_tasks(team_id,title,description,points,created_by,scope) values($1,$2,$3,5,$4,'team') returning id",
       [fixtures.teams.software, `E2E ${name}`, 'Disposable task', (await db.query('select auth_user_id from public.member_auth_bindings where member_id=$1', [fixtures.users.owner.memberId])).rows[0].auth_user_id]);
     const { rows: [assignment] } = await db.query('insert into public.work_assignments(task_id,member_id) values($1,$2) returning id', [task.id,fixtures.users.member.memberId]);
     await db.query("select public.work_emit($1,$2,$3,0,'task_assigned')", [task.id,assignment.id,fixtures.users.member.memberId]);
