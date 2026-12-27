@@ -25,7 +25,8 @@ const DashboardWidgetsInner = dynamic(
 import { readGithubSyncPreference, writeGithubSyncPreference } from '../../features/dashboard/github';
 import { GithubMark } from '../../features/dashboard/GithubMark';
 import { HeroHexCluster } from '../../features/dashboard/HeroHexCluster';
-import { getDashboardMetrics } from '../../features/dashboard/metrics';
+import { getDashboardMetrics, withCanonicalTaskStats } from '../../features/dashboard/metrics';
+import type { DashboardTaskStats } from '../server/tasks-types';
 import {
   CONTRIBUTION_TIMEZONE,
   contributionCoverageDate,
@@ -101,6 +102,8 @@ export function ApprovedMainDashboard({
   serverCairoHour,
   initialContributions,
   permissions,
+  taskStats = null,
+  taskStatsError = null,
 }: {
   members: Member[];
   tasks: Task[];
@@ -115,6 +118,10 @@ export function ApprovedMainDashboard({
     ranking: boolean;
     assistant: boolean;
   };
+  /** Canonical task statistics (same dataset as /admin/tasks). */
+  taskStats?: DashboardTaskStats | null;
+  /** Set when the canonical task load failed — widgets must not show zeros. */
+  taskStatsError?: string | null;
 }) {
   const router = useRouter();
   const { t, date, locale, number } = useLocale();
@@ -137,6 +144,9 @@ export function ApprovedMainDashboard({
   const [isRefreshingContributions, setIsRefreshingContributions] = useState(false);
   const [contribError, setContribError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+  const retryTasks = useCallback(() => {
+    router.refresh();
+  }, [router]);
 
   const selectedMember = members.find((member) => member.id === selectedMemberId) ?? null;
   const effectiveMemberId = selectedMember?.id ?? null;
@@ -190,10 +200,10 @@ export function ApprovedMainDashboard({
     githubEnabled && githubLinks.length > 0,
   );
 
-  const metrics = useMemo(
-    () => getDashboardMetrics(members, tasks, notes),
-    [members, tasks, notes],
-  );
+  const metrics = useMemo(() => {
+    const base = getDashboardMetrics(members, tasks, notes);
+    return taskStats ? withCanonicalTaskStats(base, members, taskStats) : base;
+  }, [members, tasks, notes, taskStats]);
 
   const people = useMemo(() => {
     const map = new Map<number, PersonInfo>();
@@ -353,7 +363,23 @@ export function ApprovedMainDashboard({
           </button>
         </header>
 
-        <DashboardMetricsGrid metrics={metrics} taskCount={tasks.length} series={series} />
+        {taskStatsError ? (
+          <div data-testid="dashboard-tasks-error">
+            <ErrorState
+              message={t(
+                'تعذر تحميل بيانات المهام. لم يتم عرض أرقام المهام حتى لا تظهر أصفار خاطئة.',
+                'Task data could not be loaded, so task numbers are hidden rather than shown as zero.',
+              )}
+              onRetry={retryTasks}
+            />
+          </div>
+        ) : (
+          <>
+            <DashboardMetricsGrid
+              metrics={metrics}
+              taskCount={taskStats ? taskStats.total : tasks.length}
+              series={series}
+            />
 
         <TaskStreakHeatmap
           contributions={contributions}
@@ -383,9 +409,10 @@ export function ApprovedMainDashboard({
           compact={compact}
         />
 
-        <DashboardWidgetsInner
+            <DashboardWidgetsInner
           metrics={metrics}
           tasks={tasks}
+          taskAssignmentCount={taskStats?.total}
           contributions={contributions}
           activity={activity}
           people={people}
@@ -395,9 +422,11 @@ export function ApprovedMainDashboard({
             ranking: permissions.ranking,
           }}
           onOpenDay={setOpenDate}
-          compact={compact}
-          onNavigate={(path) => router.push(path)}
-        />
+              compact={compact}
+              onNavigate={(path) => router.push(path)}
+            />
+          </>
+        )}
       </div>
 
       <DayHistoryDrawer

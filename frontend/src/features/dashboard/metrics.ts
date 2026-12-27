@@ -1,5 +1,6 @@
 import type { Member, Task, Note } from '../../types/db';
 import { isOverdue } from '../../lib/dateUtils';
+import type { DashboardTaskStats } from '../../next/server/tasks-types';
 import { compareMemberBonusRank } from '../ranking/rankingUtils';
 import { readBonusPoints } from '../notes/noteBonus';
 
@@ -219,5 +220,32 @@ export function getDashboardMetrics(members: Member[], tasks: Task[], notes: Not
     lateMembers,
     recentActivity: recentActivity.slice(0, 8),
     timelineData
+  };
+}
+
+/**
+ * Override the task-metric fields of the Main Dashboard metrics with the
+ * canonical task dataset (the same one /admin/tasks renders), so the Dashboard
+ * widgets and the Tasks page always report identical numbers.
+ */
+export function withCanonicalTaskStats(
+  metrics: DashboardMetrics,
+  members: Member[],
+  stats: DashboardTaskStats,
+): DashboardMetrics {
+  const byId = new Map(members.map((member) => [member.id, member]));
+  const lateMembers: DashboardMetrics['lateMembers'] = [];
+  for (const late of stats.lateAssignments) {
+    const member = byId.get(late.memberId);
+    if (member) lateMembers.push({ member, taskTitle: late.taskTitle });
+  }
+  return {
+    ...metrics,
+    approvedTasks: stats.approved,
+    underReview: stats.underReview,
+    inProgress: stats.inProgress,
+    overdue: stats.overdue,
+    notStarted: stats.assigned,
+    lateMembers,
   };
 }

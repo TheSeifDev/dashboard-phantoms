@@ -1,9 +1,7 @@
 import 'server-only';
 import { notFound, redirect } from 'next/navigation';
-import type { WorkspaceRef } from '../../../../packages/domain/src/workspaces.ts';
 import type { InboxItem } from '../components/NotificationsInboxView';
-import type { TaskListItem } from '../components/TasksWorkspaceView';
-import { GatewayError, isAuthError, logServerLoaderError, restSelect, rpc, sessionToken } from './gateway';
+import { isAuthError, logServerLoaderError, restSelect, rpc, sessionToken } from './gateway';
 import { navigationItems, type ShellWorkspace } from './navigation';
 import { shellData, type ShellData } from './shell';
 
@@ -185,48 +183,10 @@ export function assertNavAllowed(workspace: ShellWorkspace, href: string) {
   if (!allowed) notFound();
 }
 
-export async function loadWorkspaceTasks(workspace: WorkspaceRef): Promise<TaskListItem[]> {
-  const token = await sessionToken();
-  const raw = await rpc(
-    'work_task_list',
-    { p_workspace: workspace.kind, p_team: workspace.teamId ?? null },
-    token,
-  ).catch((err) => {
-    if (err instanceof GatewayError && err.status === 401) redirect('/login');
-    return [];
-  });
-
-  const list = Array.isArray(raw) ? (raw as Array<Record<string, unknown>>) : [];
-  let memberNames = new Map<number, string>();
-  if (workspace.kind !== 'member' && list.length > 0) {
-    const members = await restSelect<{ id: number; full_name: string }>(
-      'members',
-      'id,full_name',
-      token,
-      { limit: '500' },
-    ).catch(() => []);
-    memberNames = new Map(members.map((m) => [m.id, m.full_name]));
-  }
-
-  return list.map((row) => {
-    const memberId = typeof row.member_id === 'number' ? row.member_id : undefined;
-    return {
-      assignmentId: String(row.assignmentId ?? row.assignment_id ?? row.id ?? ''),
-      taskId: String(row.taskId ?? row.task_id ?? ''),
-      title: String(row.title ?? 'Task'),
-      state: String(row.state ?? 'assigned'),
-      deadline: row.deadline ? String(row.deadline) : null,
-      points: typeof row.points === 'number' ? row.points : Number(row.points ?? 0),
-      memberId,
-      memberName:
-        typeof row.member_name === 'string'
-          ? row.member_name
-          : memberId
-            ? memberNames.get(memberId)
-            : undefined,
-    };
-  });
-}
+// Task loading lives in the single canonical service (`src/next/server/tasks.ts`).
+// The old `loadWorkspaceTasks` (RPC work_task_list + `.catch(() => [])`) was
+// removed: it read only the work-task slice and silently turned loader failures
+// into an empty list.
 
 export async function loadMemberInbox(): Promise<InboxItem[]> {
   const token = await sessionToken();

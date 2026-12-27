@@ -81,14 +81,14 @@ interface MetricCardProps {
   deltaLabel: (delta: number) => string;
 }
 
-function MetricCard({ title, value, detail, icon: Icon, tone, series, deltaLabel }: MetricCardProps) {
+function MetricCard({ title, value, detail, icon: Icon, tone, series, deltaLabel, testId }: MetricCardProps & { testId?: string }) {
   const { number } = useLocale();
   const current = series[series.length - 1] ?? 0;
   const previous = series[series.length - 2] ?? 0;
   const delta = current - previous;
   const Trend = delta < 0 ? TrendingDown : TrendingUp;
   return (
-    <article className="kpi-card glass-card" data-tone={tone} data-tilt="4" data-reveal>
+    <article className="kpi-card glass-card" data-tone={tone} data-tilt="4" data-reveal data-testid={testId}>
       <div className="kpi-head">
         <span className="kpi-icon" aria-hidden="true"><Icon size={18} /></span>
         <span className="kpi-title">{title}</span>
@@ -126,6 +126,7 @@ export function DashboardMetricsGrid({ metrics, taskCount, series }: { metrics: 
       />
       <MetricCard
         title={t('إجمالي المهام', 'Tasks')}
+        testId="metric-tasks"
         value={taskCount}
         detail={t('تكليفات محمّلة من النظام', 'Assignments returned by the task query')}
         icon={ClipboardList}
@@ -135,6 +136,7 @@ export function DashboardMetricsGrid({ metrics, taskCount, series }: { metrics: 
       />
       <MetricCard
         title={t('اعتمادات حالية', 'Approved now')}
+        testId="metric-approved"
         value={metrics.approvedTasks}
         detail={t('الحالات الحالية فقط، وليست سجل الأحداث', 'Current task states, not approval history')}
         icon={CircleCheck}
@@ -144,6 +146,7 @@ export function DashboardMetricsGrid({ metrics, taskCount, series }: { metrics: 
       />
       <MetricCard
         title={t('تحت المراجعة', 'Under review')}
+        testId="metric-under-review"
         value={metrics.underReview}
         detail={t('تسليمات تنتظر قرار الإدارة', 'Submissions awaiting an admin decision')}
         icon={Clock3}
