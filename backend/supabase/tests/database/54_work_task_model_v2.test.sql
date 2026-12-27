@@ -499,6 +499,9 @@ SELECT is(jsonb_array_length(phantoms_test.var('collaborator_detail')::jsonb->'s
 SELECT is((phantoms_test.var('collaborator_detail')::jsonb->>'scoreImpact')::int,0,
   'collaborator detail redacts another member’s score impact');
 RESET ROLE;
+INSERT INTO phantoms_test.vars VALUES ('red_roster_count',
+  (SELECT count(*)::text FROM public.team_memberships tm JOIN public.members m ON m.id=tm.member_id
+   WHERE tm.team_id=phantoms_test.var('red')::uuid AND tm.status='active' AND m.work_status='active'));
 SELECT phantoms_test.login_as('v2-member-one');
 INSERT INTO phantoms_test.vars VALUES ('member_ranking',public.work_performance_ranking_v2('member',phantoms_test.var('red')::uuid)::text);
 SELECT is(jsonb_array_length(phantoms_test.var('member_ranking')::jsonb->'ranking'),1,
@@ -507,8 +510,7 @@ SELECT ok((phantoms_test.var('member_ranking')::jsonb->'ranking'->0->>'memberId'
   AND (phantoms_test.var('member_ranking')::jsonb->'ranking'->0->>'score')::int=10,
   'member ranking exposes only the current member’s own signed total');
 SELECT is((phantoms_test.var('member_ranking')::jsonb->>'totalRanked')::int,
-  (SELECT count(*)::int FROM public.team_memberships tm JOIN public.members m ON m.id=tm.member_id
-   WHERE tm.team_id=phantoms_test.var('red')::uuid AND tm.status='active' AND m.work_status='active'),
+  phantoms_test.var('red_roster_count')::int,
   'member ranking preserves the original full team roster count while returning only the member row');
 RESET ROLE;
 SELECT phantoms_test.login_as('v2-admin');
