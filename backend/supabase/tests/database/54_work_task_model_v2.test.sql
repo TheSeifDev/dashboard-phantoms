@@ -65,7 +65,7 @@ SELECT ok((SELECT count(*)::int FROM pg_trigger WHERE tgrelid='public.work_perfo
   AND NOT tgisinternal)>=2 AND (SELECT count(*)::int FROM pg_trigger
   WHERE tgrelid='public.work_command_receipts'::regclass AND NOT tgisinternal)>=2,
   'command receipts, performance and task audit histories are append-only');
-SELECT ok(has_column('public','work_domain_events','actor_id'),
+SELECT has_column('public','work_domain_events','actor_id',
   'new domain events have an actor attribution column while historic rows remain nullable');
 
 -- A monitor without the tasks capability is not a task manager.

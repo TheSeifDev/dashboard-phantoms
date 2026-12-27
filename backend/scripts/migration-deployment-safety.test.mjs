@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url);
 const branches = ['fix/phantoms-production-init-wxwo', 'fix/phantoms-member-projections-wxwo'];
+const previewExcludedBranches = [...branches, 'feat/tasks-canonical-remediation-20261227'];
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
 test('inventory-only test changes cannot trigger deployment or APK publishing', () => {
@@ -15,14 +16,14 @@ test('inventory-only test changes cannot trigger deployment or APK publishing', 
   }
 });
 
-test('Git integration deployment is disabled only for both approved no-deployment branches at both roots', () => {
+test('Git integration deployment is disabled for every approved no-deployment branch at both roots', () => {
   for (const path of ['vercel.json', 'frontend/vercel.json']) {
     const config = JSON.parse(read(path));
-    assert.deepEqual(config.git.deploymentEnabled, Object.fromEntries(branches.map((branch) => [branch, false])));
+    assert.deepEqual(config.git.deploymentEnabled, Object.fromEntries(previewExcludedBranches.map((branch) => [branch, false])));
   }
 });
 
-test('legacy deployment workflow excludes this PR from health and preview paths', () => {
+test('legacy deployment workflow keeps quality checks active and excludes remediation from preview deploys', () => {
   const workflow = read('.github/workflows/deploy.yml');
   const qualityGuard = workflow.match(/quality:\s*#[^\n]*\n\s*if: ([^\n]+)/)?.[1];
   const previewGuard = workflow.match(/if: github\.event_name == 'pull_request'([^\n]+)/)?.[1];
@@ -30,6 +31,9 @@ test('legacy deployment workflow excludes this PR from health and preview paths'
     assert.ok(qualityGuard?.includes(`github.head_ref != '${branch}'`));
     assert.ok(previewGuard?.includes(`github.head_ref != '${branch}'`));
   }
+  const remediationBranch = 'feat/tasks-canonical-remediation-20261227';
+  assert.ok(!qualityGuard?.includes(`github.head_ref != '${remediationBranch}'`));
+  assert.ok(previewGuard?.includes(`github.head_ref != '${remediationBranch}'`));
 });
 
 test('disposable workflow has no production credentials, remote database commands, repair, push, or deployment steps', () => {
