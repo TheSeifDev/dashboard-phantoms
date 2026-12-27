@@ -627,8 +627,10 @@ BEGIN
     ELSIF v_action IN ('review','reject') AND v_state='submitted' THEN
       SELECT id INTO v_submission FROM public.work_submissions
         WHERE assignment_id=v_assignment.id ORDER BY version DESC LIMIT 1;
-      IF v_submission IS NULL OR v_submission IS DISTINCT FROM CASE
-        WHEN coalesce(p_payload->>'submissionId','') ~* '^[0-9a-f-]{36}$' THEN (p_payload->>'submissionId')::uuid END THEN
+      IF v_submission IS NULL OR coalesce(p_payload->>'submissionId','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
+        RAISE EXCEPTION 'WORK_SUBMISSION_CONFLICT' USING ERRCODE = '40001';
+      END IF;
+      IF v_submission IS DISTINCT FROM (p_payload->>'submissionId')::uuid THEN
         RAISE EXCEPTION 'WORK_SUBMISSION_CONFLICT' USING ERRCODE = '40001';
       END IF;
       IF v_action='reject' THEN
