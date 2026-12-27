@@ -37,10 +37,12 @@ export default async function TeamSectionPage({
   });
   const directory =
     section === 'members'
-      ? await loadTeamDirectoryData({
+        ? await loadTeamDirectoryData({
           teamId,
-          canViewPrivateFields: true,
-          canManageTasks: true,
+          workspace,
+          canViewPrivateFields: workspace.permissions.includes('members'),
+          canManageTasks: workspace.permissions.includes('tasks'),
+          canViewRanking: workspace.permissions.includes('ranking'),
         })
       : null;
   const meta = SECTION_META[section] ?? {

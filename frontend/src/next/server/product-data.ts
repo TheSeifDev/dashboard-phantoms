@@ -435,7 +435,7 @@ export async function productPage(
         snapshot(),
         loadCanonicalTasks(workspace, { route: '/member' }),
       ]);
-      const pending = canonical.counts.assigned + canonical.counts.inProgress;
+      const pending = canonical.counts.assigned + canonical.counts.inProgress + canonical.counts.revisionRequested;
       kpis.push(
         { label: 'Active Tasks', labelAr: 'المهام النشطة', value: String(pending), tone: 'warning' },
         { label: 'Approved Tasks', labelAr: 'المهام المعتمدة', value: String(canonical.counts.approved), tone: 'success' },
@@ -459,30 +459,27 @@ export async function productPage(
           ? loadCanonicalTasks(workspace, { route: `/team/${teamId}` })
           : Promise.resolve(null),
       ]);
-      const counts = canonical?.counts;
-      const tasks = canonical?.items ?? [];
+      const taskGroups = canonical?.groups ?? [];
+      const tasks = taskGroups.map((task) => ({
+        ...task,
+        assignmentId: task.assignments.find((assignment) => assignment.actionable)?.assignmentId
+          ?? task.assignments[0]?.assignmentId
+          ?? '',
+      }));
       kpis.push(
         { label: 'Team Members', labelAr: 'أعضاء الفريق', value: String(roster.length), tone: 'primary' },
-        { label: 'Total Tasks', labelAr: 'إجمالي المهام', value: String(counts?.total ?? 0), tone: 'primary' },
-        {
-          label: 'Needs Review',
-          labelAr: 'بانتظار المراجعة',
-          value: String(counts?.underReview ?? 0),
-          tone: 'warning',
-        },
-        {
-          label: 'Overdue',
-          labelAr: 'متأخرة',
-          value: String(counts?.overdue ?? 0),
-          tone: (counts?.overdue ?? 0) > 0 ? 'danger' : 'primary',
-        },
-        {
-          label: 'Approved',
-          labelAr: 'المعتمدة',
-          value: String(counts?.approved ?? 0),
-          tone: 'success',
-        },
       );
+      if (canonical) {
+        const needsReview = taskGroups.filter((task) => task.state === 'under_review').length;
+        const overdue = taskGroups.filter((task) => task.overdue).length;
+        const approved = taskGroups.filter((task) => task.state === 'approved').length;
+        kpis.push(
+          { label: 'Total Tasks', labelAr: 'إجمالي المهام', value: String(taskGroups.length), tone: 'primary' },
+          { label: 'Needs Review', labelAr: 'بانتظار المراجعة', value: String(needsReview), tone: 'warning' },
+          { label: 'Overdue', labelAr: 'متأخرة', value: String(overdue), tone: overdue > 0 ? 'danger' : 'primary' },
+          { label: 'Approved', labelAr: 'المعتمدة', value: String(approved), tone: 'success' },
+        );
+      }
       if (roster.length) add('Team Roster', roster, defaultFields, 'أعضاء الفريق');
       if (tasks.length) {
         add(
@@ -517,7 +514,8 @@ export async function productPage(
       }
     }
     if (section === 'performance') {
-      add('Leaderboard', s.ranking, { title: ['name'], meta: ['rank', 'bonus'] }, 'لوحة الترتيب');
+      const taskRanking = rows(obj(await call('work_performance_ranking_v2', { p_workspace: 'member', p_team: null })).ranking);
+      add('Task Score Ranking', taskRanking, { title: ['name'], meta: ['rank', 'score'] }, 'ترتيب نقاط المهام');
       add(
         'Evaluations',
         s.evaluations,
@@ -558,10 +556,10 @@ export async function productPage(
       .map((m) => ({ value: str(m.member_id), label: str(m.full_name) }));
   } else if (kind === 'team' && section === 'performance') {
     const [ranking, evaluations] = await Promise.all([
-      call('team_list_ranking', teamArgs),
+      call('work_performance_ranking_v2', { p_workspace: 'team', p_team: teamId }),
       call('team_list_evaluations', teamArgs),
     ]);
-    add('Team Ranking', ranking, { title: ['full_name'], meta: ['bonus_points'] }, 'ترتيب الفريق');
+    add('Team Task Score Ranking', rows(obj(ranking).ranking), { title: ['name'], meta: ['rank', 'score'] }, 'ترتيب نقاط مهام الفريق');
     add('Evaluations', evaluations, defaultFields, 'التقييمات');
   } else if (kind === 'team' && section === 'notes') {
     add(
@@ -955,26 +953,24 @@ export async function productPage(
       choices.lead = choices.owner;
     }
   } else if (kind === 'admin' && section === 'performance') {
-    const [evaluations, ranking, notes] = await Promise.all([
+    const [evaluations, rankingResult, notes] = await Promise.all([
       table('member_evaluations', 'id,title,feedback,grade,points,created_at', token),
-      table('members', 'id,full_name,completion_rank,bonus_infinite', token),
+      call('work_performance_ranking_v2', { p_workspace: 'admin', p_team: null }),
       workspace.permissions.includes('notes')
         ? table('notes', 'id,text,target_name,created_at', token)
         : Promise.resolve([]),
     ]);
-    const sortedRanking = [...ranking].sort(
-      (a, b) => Number(b.bonus_infinite ?? 0) - Number(a.bonus_infinite ?? 0),
-    );
+    const taskRanking = rows(obj(rankingResult).ranking);
     kpis.push(
-      { label: 'Ranked Members', labelAr: 'الأعضاء المصنفون', value: String(sortedRanking.length), tone: 'primary' },
+      { label: 'Ranked Members', labelAr: 'الأعضاء المصنفون', value: String(taskRanking.length), tone: 'primary' },
       { label: 'Evaluations', labelAr: 'التقييمات', value: String(evaluations.length), tone: 'success' },
       { label: 'Contextual Notes', labelAr: 'الملاحظات', value: String(notes.length), tone: 'warning' },
     );
     add(
-      'Member Ranking',
-      sortedRanking,
-      { title: ['full_name'], meta: ['bonus_infinite', 'completion_rank'] },
-      'لوحة الترتيب',
+      'Task Score Ranking',
+      taskRanking,
+      { title: ['name'], meta: ['rank', 'score'] },
+      'ترتيب نقاط المهام',
     );
     add('Evaluations', evaluations, defaultFields, 'التقييمات');
     if (workspace.permissions.includes('notes')) {

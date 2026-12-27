@@ -13,7 +13,7 @@ export async function GET(request: Request) {
       throw new GatewayError(400);
     }
     const result = await rpc(
-      'product_task_targets',
+      'work_task_targets_v2',
       { p_workspace: kind, p_team: team },
       await sessionToken(),
     );

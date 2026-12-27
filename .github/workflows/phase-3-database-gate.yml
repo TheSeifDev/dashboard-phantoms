@@ -71,7 +71,21 @@ jobs:
       - name: Start local Supabase and apply migrations
         run: |
           set -euo pipefail
-          npx --yes supabase@3.8.0 start --workdir backend -x studio,imgproxy,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta,storage-api >/dev/null 2>&1 || { echo 'Local Supabase startup failed'; exit 1; }
+          raw_log="$RUNNER_TEMP/phantoms-supabase-start.log"
+          redacted_log=gate-logs/supabase-start-redacted.log
+          start_status=0
+          npx --yes supabase@3.8.0 start --workdir backend -x studio,imgproxy,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta,storage-api >"$raw_log" 2>&1 || start_status=$?
+          if [ "$start_status" -ne 0 ]; then
+            python3 backend/scripts/sanitize-supabase-start-log.py "$raw_log" >"$redacted_log"
+            rm -f "$raw_log"
+            echo "::error::Local Supabase startup failed (exit $start_status); sanitized CLI diagnostics follow."
+            cat "$redacted_log"
+            echo 'Docker diagnostics:'
+            docker info --format 'Docker server={{.ServerVersion}} driver={{.Driver}}' 2>&1 || true
+            docker ps -a --format 'table {{.Names}}\t{{.State}}\t{{.Status}}' 2>&1 || true
+            exit "$start_status"
+          fi
+          rm -f "$raw_log"
       - name: Verify migration history and run database tests
         run: |
           set -euo pipefail
