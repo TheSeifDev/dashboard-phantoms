@@ -138,3 +138,21 @@ test('overdue and search filters remain scoped to actual matching assignments an
   assert.deepEqual(filterTaskGroups(groups, 'overdue', 'not a match'), []);
   assert.deepEqual(filterTaskGroups(groups, 'overdue', 'not a match', true), []);
 });
+
+test('urgent, cancelled, and unknown filters include only their intended active or terminal states', () => {
+  const groups = buildCanonical([
+    { source: 'work', assignmentId: 'urgent-open', taskId: 'urgent-open-task', title: 'Urgent open', state: 'assigned', priority: 'urgent' },
+    { source: 'work', assignmentId: 'urgent-done', taskId: 'urgent-done-task', title: 'Urgent done', state: 'approved', priority: 'urgent' },
+    { source: 'work', assignmentId: 'cancelled', taskId: 'cancelled-task', title: 'Cancelled', state: 'cancelled' },
+    { source: 'legacy', assignmentId: 'unknown', taskId: 'unknown-task', title: 'Unknown', legacyStatus: 'future_state' },
+  ], NOW).groups;
+
+  assert.deepEqual(filterTaskGroups(groups, 'urgent', '').map((group) => group.taskId), ['urgent-open-task']);
+  assert.deepEqual(filterTaskGroups(groups, 'cancelled', '').map((group) => group.taskId), ['cancelled-task']);
+  assert.deepEqual(filterTaskGroups(groups, 'unknown', '').map((group) => group.taskId), ['unknown-task']);
+  assert.deepEqual(filterTaskGroups(groups, 'urgent', '', true).flatMap((group) => group.assignments.map((item) => item.assignmentId)), ['urgent-open']);
+  assert.equal(countTaskFilters(groups).urgent, 1);
+  assert.equal(countTaskFilters(groups, true).urgent, 1);
+  assert.equal(countTaskFilters(groups).cancelled, 1);
+  assert.equal(countTaskFilters(groups, true).unknown, 1);
+});

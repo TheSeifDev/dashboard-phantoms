@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Member, Note, Task } from '../../types/db';
+import type { Member, Note } from '../../types/db';
 import {
   getCairoDate,
   parseTaskContributions,
@@ -38,22 +38,6 @@ export const SAFE_MEMBER_COLUMNS = [
 ].join(',');
 
 /**
- * Explicit columns matching live `public.tasks` schema.
- */
-export const DASHBOARD_TASK_COLUMNS = [
-  'id',
-  'created_at',
-  'team_id',
-  'title',
-  'description',
-  'has_deadline',
-  'deadline_date',
-  'assigned_to',
-  'tracking',
-  'bonus_points',
-].join(',');
-
-/**
  * Explicit columns matching live `public.notes` schema.
  */
 export const DASHBOARD_NOTE_COLUMNS = [
@@ -82,7 +66,6 @@ export function getCairoHour(now: Date = new Date()): number {
 
 export type MainDashboardServerData = {
   members: Member[];
-  tasks: Task[];
   notes: Note[];
   initialYear: number;
   serverCairoDate: string;
@@ -97,7 +80,7 @@ export async function loadMainDashboardData(): Promise<MainDashboardServerData> 
   const serverCairoHour = getCairoHour(now);
   const initialYear = Number(serverCairoDate.slice(0, 4));
 
-  const [members, tasks, notes, rawContributions] = await Promise.all([
+  const [members, notes, rawContributions] = await Promise.all([
     restSelect<Member>('members', SAFE_MEMBER_COLUMNS, token, { order: 'id.asc', limit: '500' }).catch(
       (error) => {
         logServerLoaderError({
@@ -108,18 +91,6 @@ export async function loadMainDashboardData(): Promise<MainDashboardServerData> 
         });
         if (isAuthError(error)) throw error;
         return [] as Member[];
-      },
-    ),
-    restSelect<Task>('tasks', DASHBOARD_TASK_COLUMNS, token, { order: 'created_at.desc', limit: '500' }).catch(
-      (error) => {
-        logServerLoaderError({
-          route: '/admin/dashboard',
-          loader: 'loadMainDashboardData',
-          operation: 'rest:tasks',
-          error,
-        });
-        if (isAuthError(error)) throw error;
-        return [] as Task[];
       },
     ),
     restSelect<Note>('notes', DASHBOARD_NOTE_COLUMNS, token, { order: 'created_at.desc', limit: '250' }).catch(
@@ -150,7 +121,6 @@ export async function loadMainDashboardData(): Promise<MainDashboardServerData> 
 
   return {
     members,
-    tasks,
     notes,
     initialYear,
     serverCairoDate,

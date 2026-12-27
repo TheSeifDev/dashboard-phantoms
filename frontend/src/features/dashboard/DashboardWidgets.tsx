@@ -174,7 +174,7 @@ export function CrewPulse({ activity, people, onOpenDay, compact }: { activity: 
               <span className="crew-bar" aria-hidden="true"><span className="crew-bar-fill" style={{ width: `${Math.max(6, (member.score / maxScore) * 100)}%` }} /></span>
             </span>
             <span className="crew-stats">
-              {member.approved + member.submitted > 0 && <span data-kind="task" title={t('تسليمات', 'Deliveries')}>{number(member.approved + member.submitted)}</span>}
+              {member.submitted > 0 && <span data-kind="task" title={t('تسليمات بانتظار المراجعة', 'Current submissions awaiting review')}>{number(member.submitted)}</span>}
               {member.github > 0 && <span data-kind="github"><GithubMark size={12} />{number(member.github)}</span>}
             </span>
           </li>

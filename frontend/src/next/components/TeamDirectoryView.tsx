@@ -18,6 +18,25 @@ import { useLocale } from '../../i18n/useLocale';
 import type { DirectoryMemberCard, TeamDirectorySnapshot } from '../server/team-directory-data';
 import { compareDirectoryScore } from './team-directory-sort';
 
+function taskStateLabel(state: string, t: (ar: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    assigned: ['مُكلَّفة', 'Assigned'],
+    started: ['بدأت', 'Started'],
+    in_progress: ['قيد التنفيذ', 'In progress'],
+    submitted: ['تم التسليم', 'Submitted'],
+    under_review: ['تحت المراجعة', 'Under review'],
+    reviewed: ['تمت المراجعة', 'Reviewed'],
+    revision_requested: ['مطلوب تعديل', 'Revision requested'],
+    changes_requested: ['مطلوب تعديل', 'Changes requested'],
+    approved: ['معتمدة', 'Approved'],
+    rejected: ['مرفوضة', 'Rejected'],
+    cancelled: ['ملغاة', 'Cancelled'],
+    unknown: ['غير معروفة', 'Unknown'],
+  };
+  const [ar, en] = labels[state] ?? labels.unknown;
+  return t(ar, en);
+}
+
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
@@ -77,7 +96,7 @@ export function TeamDirectoryView({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = snapshot.members.filter((m) => {
+    const matching = snapshot.members.filter((m) => {
       if (selectedTeam !== 'all' && (m.teamId ?? 'general') !== selectedTeam) return false;
       if (statusFilter !== 'all' && m.status !== statusFilter) return false;
       if (!q) return true;
@@ -89,6 +108,13 @@ export function TeamDirectoryView({
         (m.academicId?.toLowerCase().includes(q) ?? false) ||
         (m.email?.toLowerCase().includes(q) ?? false)
       );
+    });
+    const seen = new Set<string>();
+    const list = matching.filter((m) => {
+      const key = JSON.stringify([m.teamId ?? 'general', m.id]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
     });
 
     return [...list].sort((a, b) => {
@@ -335,7 +361,7 @@ export function TeamDirectoryView({
                             <div key={task.assignmentId} className="ph-member-active-task-row">
                               {detailHref ? <Link href={detailHref} title={title}>{task.title}</Link> : <span title={title}>{task.title}</span>}
                               <span className="ph-badge" data-tone={task.overdue ? 'danger' : task.state === 'under_review' ? 'warning' : 'primary'}>
-                                {task.state === 'under_review' ? t('مراجعة', 'Review') : task.state === 'changes_requested' ? t('تعديل', 'Changes') : task.state.replaceAll('_', ' ')}
+                                {taskStateLabel(task.state, t)}
                               </span>
                             </div>
                           );

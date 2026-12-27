@@ -394,6 +394,46 @@ export type ProductPageData = {
   kpis?: Array<{ label: string; labelAr?: string; value: string; tone?: 'primary' | 'success' | 'warning' | 'danger' }>;
 };
 
+function addCanonicalTaskPerformanceKpis(
+  canonical: Awaited<ReturnType<typeof loadCanonicalTasks>>,
+  kpis: NonNullable<ProductPageData['kpis']>,
+): void {
+  const countGroups = (states: string[]) => canonical.groups.filter((task) => states.includes(task.state)).length;
+  const scoreImpact = canonical.items.reduce((sum, item) => sum + item.scoreImpact, 0);
+  const bonus = canonical.groups.reduce((sum, task) => sum + task.bonus, 0);
+  const minus = canonical.groups.reduce((sum, task) => sum + task.minus, 0);
+  const completed = countGroups(['approved']);
+  const overdue = canonical.groups.filter((task) => task.overdue).length;
+  const needsReview = countGroups(['submitted', 'under_review']);
+  const outcomes = `${countGroups(['approved'])} / ${countGroups(['revision_requested', 'changes_requested'])} / ${countGroups(['rejected'])}`;
+  kpis.push(
+    { label: 'Completed Tasks', labelAr: 'المهام المكتملة', value: String(completed), tone: 'success' },
+    { label: 'Overdue Tasks', labelAr: 'المهام المتأخرة', value: String(overdue), tone: overdue ? 'danger' : 'primary' },
+    { label: 'Awaiting Review', labelAr: 'بانتظار المراجعة', value: String(needsReview), tone: 'warning' },
+    { label: 'Review Outcomes (Approved / Changes / Rejected)', labelAr: 'نتائج المراجعة (معتمدة / تعديل / مرفوضة)', value: outcomes, tone: 'primary' },
+    { label: 'Configured Bonus / Minus', labelAr: 'المكافآت / الخصومات المحددة', value: `+${bonus} / −${minus}`, tone: 'primary' },
+    { label: 'Canonical Task Score Impact', labelAr: 'أثر نقاط المهام المعتمد', value: `${scoreImpact > 0 ? '+' : ''}${scoreImpact}`, tone: scoreImpact < 0 ? 'danger' : 'success' },
+  );
+}
+
+function canonicalPerformanceHistory(result: unknown) {
+  const data = obj(result);
+  const scoreHistory = rows(data.scoreHistory).map((event) => ({
+    ...event,
+    historyTitle: str(event.taskTitle) || `${str(event.type).replaceAll('_', ' ')} score event`,
+    historyDetail: [str(event.memberName), str(event.reason)].filter(Boolean).join(' · '),
+    scoreLabel: `${Number(event.points) > 0 ? '+' : ''}${str(event.points)} pts · ${str(event.type).replaceAll('_', ' ')}`,
+  }));
+  const streaks = rows(data.streaks).map((streak) => ({
+    ...streak,
+    currentStreak: Number(streak.currentStreak ?? 0) || 0,
+    bestStreak: Number(streak.bestStreak ?? 0) || 0,
+    lastApprovalDate: str(streak.lastApprovalDate),
+    streakSummary: `${str(streak.currentStreak)} current · ${str(streak.bestStreak)} best`,
+  }));
+  return { scoreHistory, streaks };
+}
+
 export async function productPage(
   kind: string,
   section: string,
@@ -514,8 +554,23 @@ export async function productPage(
       }
     }
     if (section === 'performance') {
-      const taskRanking = rows(obj(await call('work_performance_ranking_v2', { p_workspace: 'member', p_team: null })).ranking);
+      const [rankingResult, canonical] = await Promise.all([
+        call('work_performance_ranking_v2', { p_workspace: 'member', p_team: null }),
+        loadCanonicalTasks(workspace, { route: '/member/performance' }),
+      ]);
+      const taskRanking = rows(obj(rankingResult).ranking);
+      const { scoreHistory, streaks } = canonicalPerformanceHistory(rankingResult);
+      addCanonicalTaskPerformanceKpis(canonical, kpis);
+      const ownStreak = streaks[0];
+      if (ownStreak) kpis.push({
+        label: 'Task Approval Streak (current / best)',
+        labelAr: 'سلسلة اعتماد المهام (الحالية / الأفضل)',
+        value: `${str(ownStreak.currentStreak)} / ${str(ownStreak.bestStreak)}`,
+        tone: Number(ownStreak.currentStreak) > 0 ? 'success' : 'primary',
+      });
       add('Task Score Ranking', taskRanking, { title: ['name'], meta: ['rank', 'score'] }, 'ترتيب نقاط المهام');
+      add('Task Approval Streak', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلسلة اعتماد المهام');
+      if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
       add(
         'Evaluations',
         s.evaluations,
@@ -555,11 +610,26 @@ export async function productPage(
       .filter((m) => m.membership_status === 'active')
       .map((m) => ({ value: str(m.member_id), label: str(m.full_name) }));
   } else if (kind === 'team' && section === 'performance') {
-    const [ranking, evaluations] = await Promise.all([
+    const [ranking, evaluations, canonical] = await Promise.all([
       call('work_performance_ranking_v2', { p_workspace: 'team', p_team: teamId }),
       call('team_list_evaluations', teamArgs),
+      workspace.permissions.includes('tasks')
+        ? loadCanonicalTasks(workspace, { route: `/team/${teamId}/performance` })
+        : Promise.resolve(null),
     ]);
+    const { scoreHistory, streaks } = canonicalPerformanceHistory(ranking);
+    if (canonical) addCanonicalTaskPerformanceKpis(canonical, kpis);
     add('Team Task Score Ranking', rows(obj(ranking).ranking), { title: ['name'], meta: ['rank', 'score'] }, 'ترتيب نقاط مهام الفريق');
+    if (workspace.permissions.includes('tasks')) {
+      kpis.push({
+        label: 'Members on an active approval streak',
+        labelAr: 'أعضاء لديهم سلسلة اعتماد نشطة',
+        value: String(streaks.filter((streak) => Number(streak.currentStreak) > 0).length),
+        tone: 'primary',
+      });
+      add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلاسل اعتماد المهام');
+      if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
+    }
     add('Evaluations', evaluations, defaultFields, 'التقييمات');
   } else if (kind === 'team' && section === 'notes') {
     add(
@@ -953,14 +1023,27 @@ export async function productPage(
       choices.lead = choices.owner;
     }
   } else if (kind === 'admin' && section === 'performance') {
-    const [evaluations, rankingResult, notes] = await Promise.all([
+    const [evaluations, rankingResult, notes, canonical] = await Promise.all([
       table('member_evaluations', 'id,title,feedback,grade,points,created_at', token),
       call('work_performance_ranking_v2', { p_workspace: 'admin', p_team: null }),
       workspace.permissions.includes('notes')
         ? table('notes', 'id,text,target_name,created_at', token)
         : Promise.resolve([]),
+      workspace.permissions.includes('tasks')
+        ? loadCanonicalTasks(workspace, { route: '/admin/performance' })
+        : Promise.resolve(null),
     ]);
     const taskRanking = rows(obj(rankingResult).ranking);
+    const { scoreHistory, streaks } = canonicalPerformanceHistory(rankingResult);
+    if (canonical) addCanonicalTaskPerformanceKpis(canonical, kpis);
+    if (workspace.permissions.includes('tasks')) {
+      kpis.push({
+        label: 'Members on an active approval streak',
+        labelAr: 'أعضاء لديهم سلسلة اعتماد نشطة',
+        value: String(streaks.filter((streak) => Number(streak.currentStreak) > 0).length),
+        tone: 'primary',
+      });
+    }
     kpis.push(
       { label: 'Ranked Members', labelAr: 'الأعضاء المصنفون', value: String(taskRanking.length), tone: 'primary' },
       { label: 'Evaluations', labelAr: 'التقييمات', value: String(evaluations.length), tone: 'success' },
@@ -972,6 +1055,10 @@ export async function productPage(
       { title: ['name'], meta: ['rank', 'score'] },
       'ترتيب نقاط المهام',
     );
+    if (workspace.permissions.includes('tasks')) {
+      add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلاسل اعتماد المهام');
+      if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
+    }
     add('Evaluations', evaluations, defaultFields, 'التقييمات');
     if (workspace.permissions.includes('notes')) {
       add('Notes', notes, { title: ['text'], meta: ['target_name'], date: 'created_at' }, 'الملاحظات');

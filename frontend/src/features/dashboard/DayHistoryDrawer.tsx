@@ -89,7 +89,7 @@ export function DayHistoryDrawer({ date, onClose, day, records, people, githubEn
       const text = (note.text || '').replace(BONUS_MARKER_GLOBAL, '').trim();
       items.push({ kind: 'note', id: `n-${note.id}`, at: note.created_at, author: note.author || t('الإدارة', 'Admin'), target: note.target_name || t('عضو', 'a member'), text, points: pointsOf(note.text || '') });
     }
-    for (const task of records.tasksCreated) items.push({ kind: 'task', id: `t-${task.id}`, at: task.created_at, title: task.title });
+    for (const task of records.tasksCreated) items.push({ kind: 'task', id: `t-${task.source}-${task.taskId}`, at: task.createdAt ?? date, title: task.title });
     for (const member of records.membersJoined) items.push({ kind: 'member', id: `m-${member.id}`, at: member.created_at, memberId: member.id, name: member.full_name });
     const seen = new Set<string>();
     return items
@@ -137,7 +137,6 @@ export function DayHistoryDrawer({ date, onClose, day, records, people, githubEn
   const title = formatDate(new Date(`${date}T12:00:00Z`), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   const total = day?.total ?? 0;
   const crew = day?.crew ?? 0;
-  const approvedVisible = (day?.deliveries ?? []).filter((item) => item.status === 'approved').length;
   const nameOf = (id: number | null) => (id === null ? null : people.get(id)?.name ?? `#${id}`);
   const statusCopy = (status: string) => ({
     approved: { label: t('اتعمد', 'Approved'), icon: CircleCheck },
@@ -200,9 +199,7 @@ export function DayHistoryDrawer({ date, onClose, day, records, people, githubEn
             <ClipboardCheck size={18} aria-hidden="true" />
             <div>
               <p><strong>{number(day?.approvals ?? 0)}</strong> {t('اعتماد موثّق في سجل الأحداث لليوم ده.', 'audited approvals in the event ledger for this day.')}</p>
-              {(day?.approvals ?? 0) > approvedVisible && (
-                <small>{t('السجل الموثّق بيحفظ العدد فقط؛ بعض التسليمات اتغيرت حالتها بعد كده فمش ظاهرة تفاصيلها هنا.', 'The ledger stores counts only; some deliveries changed state later, so their details are not listed here.')}</small>
-              )}
+              <small>{t('السجل التاريخي يحفظ عدد الاعتمادات فقط؛ تفاصيل العضو والمهمة غير متاحة هنا ولا يتم استنتاجها.', 'Historical approvals are available only as aggregate counts here; member and task details are not inferred.')}</small>
             </div>
           </section>
         )}

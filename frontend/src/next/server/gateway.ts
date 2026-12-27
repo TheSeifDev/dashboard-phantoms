@@ -247,11 +247,47 @@ export async function taskDetail(
   id: string,
   workspace: WorkspaceRef,
 ): Promise<CanonicalTaskDetail> {
-  if (!uuid.test(id)) throw new GatewayError(404);
+  const token = await sessionToken();
+  if (!uuid.test(id)) {
+    if (!/^legacy:[0-9]+:[0-9]+$/.test(id)) throw new GatewayError(404);
+    const rows = detailRows(await rpc(
+      'work_canonical_task_assignments_v2',
+      { p_workspace: workspace.kind, p_team: workspace.teamId ?? null },
+      token,
+    ));
+    const now = new Date();
+    const assignments = rows.map((row) => normalizeAssignment(row, now));
+    const sourceAssignment = assignments.find((assignment) => assignment.assignmentId === id && assignment.source === 'legacy');
+    const taskGroup = sourceAssignment && groupItems(assignments).find((group) => group.source === 'legacy' && group.taskId === sourceAssignment.taskId);
+    if (!sourceAssignment || !taskGroup) throw new GatewayError(404);
+    return {
+      task: { ...taskGroup, editVersion: 0 },
+      assignment: {
+        id: sourceAssignment.assignmentId,
+        taskId: sourceAssignment.taskId,
+        memberId: sourceAssignment.memberId,
+        state: sourceAssignment.state,
+        version: sourceAssignment.version ?? 0,
+      },
+      permissions: {
+        viewerMemberId: workspace.kind === 'member' ? sourceAssignment.memberId : null,
+        isAssignee: workspace.kind === 'member' && sourceAssignment.memberId !== null,
+        isCollaborator: false,
+        isReviewer: false,
+        isManager: false,
+      },
+      submissions: [],
+      reviews: [],
+      events: [],
+      edits: [],
+      scoreEvents: [],
+      latestSubmissionId: null,
+    };
+  }
   const row = (await rpc(
     'work_task_detail_v2',
     { p_assignment: id, p_workspace: workspace.kind, p_team: workspace.teamId ?? null },
-    await sessionToken(),
+    token,
   )) as DetailRow;
   const taskRow = detailRecord(row.task);
   const sourceAssignment = row.assignment ?? null;
@@ -284,6 +320,7 @@ export async function taskDetail(
     memberName: assignment.memberName,
     createdAt: taskRow.created_at,
     updatedAt: taskRow.updated_at,
+    taskUpdatedAt: taskRow.updated_at,
     priority: taskRow.priority,
     category: taskRow.category,
     scope: taskRow.scope,
@@ -297,7 +334,7 @@ export async function taskDetail(
     description: taskRow.description, teamId: taskRow.team_id, teamName: row.teamName,
     state: 'unknown', deadline: taskRow.deadline, points: taskRow.points, bonus: taskRow.bonus,
     minus: taskRow.minus, scoreImpact: 0, memberId: null, memberName: null,
-    createdAt: taskRow.created_at, updatedAt: taskRow.updated_at, priority: taskRow.priority,
+    createdAt: taskRow.created_at, updatedAt: taskRow.updated_at, taskUpdatedAt: taskRow.updated_at, priority: taskRow.priority,
     category: taskRow.category, scope: taskRow.scope, reference: taskRow.reference,
     creator, collaborators: row.collaborators, reviewers: row.reviewers,
   }, now);
@@ -333,12 +370,12 @@ export async function taskDetail(
     type: String(event.action ?? 'task_audit'),
     taskId: String(event.task_id ?? taskRow.id),
     assignmentId: detailText(event.assignment_id),
-    memberId: null,
-    memberName: null,
+    memberId: detailNumber(event.memberId ?? event.member_id),
+    memberName: detailText(event.memberName ?? event.member_name),
     actorId: detailText(event.actor_id),
     actorName: detailText(event.actorName ?? event.actor_name),
     at: detailInstant(event.occurred_at),
-    detail: typeof event.details === 'string' ? event.details : JSON.stringify(event.details ?? {}),
+    detail: detailText(event.detail) ?? (typeof event.details === 'string' ? event.details : JSON.stringify(event.details ?? {})),
   }));
   const rawScoreEvents = collaboratorOnlyView ? [] : detailRows(row.scoreEvents);
   return {
@@ -412,6 +449,7 @@ export async function taskDetail(
       kind: String(event.type ?? event.event_type ?? 'adjustment'),
       reason: detailText(event.reason),
       actorName: detailText(event.actorName ?? event.actor_name),
+      memberName: detailText(event.memberName ?? event.member_name),
       occurredAt: detailInstant(event.occurredAt ?? event.occurred_at),
     })),
     latestSubmissionId: detailText(sourceAssignment?.latestSubmissionId ?? sourceAssignment?.latest_submission_id) ?? detailText(latestSourceSubmission?.id),

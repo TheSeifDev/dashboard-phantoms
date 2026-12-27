@@ -91,6 +91,8 @@ export const EMPTY_TASK_COUNTS: CanonicalTaskCounts = {
   approved: 0,
   revisionRequested: 0,
   rejected: 0,
+  cancelled: 0,
+  unknown: 0,
   overdue: 0,
 };
 
@@ -122,6 +124,7 @@ export async function loadTasksPage(
 }
 
 export function dashboardTaskStats(data: CanonicalTasks): DashboardTaskStats {
+  const urgentCount = data.items.filter((item) => item.priority === 'urgent' && !['approved', 'rejected', 'cancelled'].includes(item.state)).length;
   const late = data.items
     .filter((item) => item.overdue)
     .sort((a, b) => Date.parse(a.deadline ?? '') - Date.parse(b.deadline ?? ''))
@@ -131,5 +134,5 @@ export function dashboardTaskStats(data: CanonicalTasks): DashboardTaskStats {
       taskTitle: item.title,
       taskId: item.taskId,
     }));
-  return { ...data.counts, lateAssignments: late };
+  return { ...data.counts, urgentCount, lateAssignments: late };
 }

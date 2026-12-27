@@ -23,6 +23,8 @@ import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input
 import { formatCairoDateTime } from '../../../../packages/domain/src/date-time.ts';
 import { useLocale } from '../../i18n/useLocale';
 import { groupItems } from '../tasks/canonical';
+import { clearTaskIdempotencyKey, taskIdempotencyKey } from '../tasks/idempotency';
+import { safeExternalUrl } from '../lib/safe-url';
 import type { CanonicalTaskGroup, TaskAssignmentScope, TaskPerson, TaskPriority, TaskReferenceType } from '../server/tasks-types';
 
 /** Canonical task types live in the server service; this is a type-only import (erased at build). */
@@ -52,6 +54,7 @@ const STATE_META: Record<
   approved: { ar: 'معتمدة', en: 'Approved', tone: 'success', progress: 100 },
   rejected: { ar: 'مرفوضة', en: 'Rejected', tone: 'danger', progress: 0 },
   cancelled: { ar: 'ملغاة', en: 'Cancelled', tone: 'danger', progress: 0 },
+  unknown: { ar: 'حالة غير معروفة', en: 'Unknown state', tone: 'warning', progress: 0 },
 };
 
 const BOARD_COLUMNS: Array<{
@@ -78,31 +81,39 @@ const BOARD_COLUMNS: Array<{
   },
   { key: 'done', labelAr: 'معتمدة', labelEn: 'Approved', tone: 'success', states: ['approved'] },
   { key: 'rejected', labelAr: 'مرفوضة', labelEn: 'Rejected', tone: 'danger', states: ['rejected'] },
+  { key: 'cancelled', labelAr: 'ملغاة', labelEn: 'Cancelled', tone: 'danger', states: ['cancelled'] },
+  { key: 'unknown', labelAr: 'حالة غير معروفة', labelEn: 'Unknown', tone: 'warning', states: ['unknown'] },
 ];
 
-const STATE_FILTER_MATCHERS: Record<Exclude<TaskFilter, 'all' | 'overdue'>, (state: string) => boolean> = {
+const STATE_FILTER_MATCHERS: Record<Exclude<TaskFilter, 'all' | 'overdue' | 'urgent'>, (state: string) => boolean> = {
   review: (state) => ['submitted', 'under_review', 'reviewed'].includes(state),
   approved: (state) => state === 'approved',
   progress: (state) => ['started', 'in_progress'].includes(state),
   revision: (state) => ['revision_requested', 'changes_requested'].includes(state),
   assigned: (state) => state === 'assigned',
   rejected: (state) => state === 'rejected',
+  cancelled: (state) => state === 'cancelled',
+  unknown: (state) => state === 'unknown',
 };
 
 const FILTER_MATCHERS: Record<TaskFilter, (item: CanonicalTaskAssignment) => boolean> = {
   all: () => true,
   overdue: (item) => item.overdue,
+  urgent: (item) => item.priority === 'urgent' && !['approved', 'rejected', 'cancelled'].includes(item.state),
   review: (item) => STATE_FILTER_MATCHERS.review(item.state),
   approved: (item) => STATE_FILTER_MATCHERS.approved(item.state),
   progress: (item) => STATE_FILTER_MATCHERS.progress(item.state),
   revision: (item) => STATE_FILTER_MATCHERS.revision(item.state),
   assigned: (item) => STATE_FILTER_MATCHERS.assigned(item.state),
   rejected: (item) => STATE_FILTER_MATCHERS.rejected(item.state),
+  cancelled: (item) => STATE_FILTER_MATCHERS.cancelled(item.state),
+  unknown: (item) => STATE_FILTER_MATCHERS.unknown(item.state),
 };
 
 function matchesGroupFilter(group: CanonicalTaskGroup, filter: TaskFilter) {
   if (filter === 'all') return true;
   if (filter === 'overdue') return group.overdue;
+  if (filter === 'urgent') return group.priority === 'urgent' && !['approved', 'rejected', 'cancelled'].includes(group.state);
   return STATE_FILTER_MATCHERS[filter](group.state);
 }
 
@@ -178,12 +189,15 @@ export function countTaskFilters(groups: CanonicalTaskGroup[], listView = false)
   return {
     all: count('all'),
     overdue: count('overdue'),
+    urgent: count('urgent'),
     review: count('review'),
     approved: count('approved'),
     progress: count('progress'),
     revision: count('revision'),
     assigned: count('assigned'),
     rejected: count('rejected'),
+    cancelled: count('cancelled'),
+    unknown: count('unknown'),
   };
 }
 
@@ -251,7 +265,7 @@ export function TasksWorkspaceView({
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
+  const [bulkMsg, setBulkMsg] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
   const [targets, setTargets] = useState<{
@@ -374,9 +388,25 @@ export function TasksWorkspaceView({
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!title.trim() || selectedMembers.length === 0 || (assignmentScope === 'team' && !selectedTeamId)) {
+    const titleValue = title.trim();
+    const descriptionValue = description.trim();
+    const categoryValue = category.trim() || 'general';
+    const pointsValue = Number(points);
+    const bonusValue = Number(bonus);
+    const minusValue = Number(minus);
+    const refValue = referenceValue.trim();
+    const refUrl = safeExternalUrl(refValue);
+    if (!titleValue || titleValue.length > 200 || descriptionValue.length > 10000 ||
+      !Number.isInteger(pointsValue) || pointsValue < 0 || pointsValue > 50 ||
+      !Number.isInteger(bonusValue) || bonusValue < 0 || bonusValue > 50 ||
+      !Number.isInteger(minusValue) || minusValue < 0 || minusValue > 50 ||
+      !categoryValue || categoryValue.length > 80 || referenceLabel.trim().length > 120 ||
+      refValue.length > (['document', 'file', 'text'].includes(referenceType) ? 1000 : 2048) ||
+      (referenceType && refValue && ['url', 'github', 'figma'].includes(referenceType) && !refUrl) ||
+      (referenceType === 'file' && refValue && !refUrl) ||
+      selectedMembers.length === 0 || (assignmentScope === 'team' && !selectedTeamId)) {
       setError(
-        t('أدخل العنوان واختر عضوًا واحدًا على الأقل، وحدد الفريق عند اختيار نطاق الفريق.', 'Enter a title and at least one assignee; choose a team for team-scoped tasks.'),
+        t('تحقق من العنوان (حتى 200 حرفًا)، والوصف، والنقاط (0–50)، والمكافأة/الخصم (0–50)، والمرجع، والأعضاء والفريق.', 'Check the title (up to 200 characters), description, points (0–50), bonus/minus (0–50), reference, assignees, and team.'),
       );
       return;
     }
@@ -386,47 +416,49 @@ export function TasksWorkspaceView({
       if (deadline) {
         deadlineIso = cairoInputToInstant(deadline);
       }
-      const refValue = referenceValue.trim();
       const reference = !referenceType || !refValue ? null : {
         kind: referenceType,
         label: referenceLabel.trim() || null,
         ...(['url', 'github', 'figma'].includes(referenceType) ||
-          (['document', 'file'].includes(referenceType) && /^https?:\/\//i.test(refValue))
-          ? { url: refValue }
+          (['document', 'file'].includes(referenceType) && refUrl)
+          ? { url: refUrl ?? refValue }
           : { text: refValue }),
       };
+      const requestBody = {
+        workspace: { kind, ...(teamId ? { teamId } : {}) },
+        payload: {
+          action: 'create',
+          title: titleValue,
+          description: descriptionValue,
+          points: pointsValue,
+          deadline: deadlineIso,
+          memberIds: selectedMembers,
+          priority,
+          category: categoryValue,
+          scope: assignmentScope,
+          bonus: bonusValue,
+          minus: minusValue,
+          collaboratorIds: selectedCollaborators,
+          reviewerIds: selectedReviewers,
+          reference,
+          ...(assignmentScope !== 'global' && selectedTeamId ? { teamId: selectedTeamId } : {}),
+        },
+      };
+      const intent = `task-create:${kind}:${teamId ?? 'workspace'}`;
       const res = await fetch('/api/work/tasks', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
+          'Idempotency-Key': taskIdempotencyKey(intent, requestBody),
         },
-        body: JSON.stringify({
-          workspace: { kind, ...(teamId ? { teamId } : {}) },
-          payload: {
-            action: 'create',
-            title: title.trim(),
-            description: description.trim(),
-            points: Number(points) || 0,
-            deadline: deadlineIso,
-            memberIds: selectedMembers,
-            priority,
-            category: category.trim() || 'general',
-            scope: assignmentScope,
-            bonus: Number(bonus) || 0,
-            minus: Number(minus) || 0,
-            collaboratorIds: selectedCollaborators,
-            reviewerIds: selectedReviewers,
-            reference,
-            ...(assignmentScope !== 'global' && selectedTeamId ? { teamId: selectedTeamId } : {}),
-          },
-        }),
+        body: JSON.stringify(requestBody),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setError(body.error || t('تعذر إنشاء المهمة.', 'Could not create task.'));
         return;
       }
+      clearTaskIdempotencyKey(intent, requestBody);
       setTitle('');
       setDescription('');
       setDeadline('');
@@ -438,6 +470,8 @@ export function TasksWorkspaceView({
       setReferenceLabel('');
       setShowCreate(false);
       router.refresh();
+    } catch {
+      setError(t('تعذر الاتصال بالخادم. لم يُؤكّد إنشاء المهمة؛ أعد المحاولة دون تغيير النموذج.', 'Network error. Task creation was not confirmed; retry without changing the form.'));
     } finally {
       setCreating(false);
     }
@@ -448,45 +482,57 @@ export function TasksWorkspaceView({
     setBulkBusy(true);
     setBulkMsg(null);
     let okCount = 0;
+    let failedCount = 0;
+    const completed = new Set<string>();
     const selectedAssignments = items.filter((item) =>
       selectedIds.includes(item.assignmentId) && item.actionable && item.state === 'under_review' &&
       Boolean(item.latestSubmissionId) && item.version !== null,
     );
     try {
       for (const assignment of selectedAssignments) {
+        const requestBody = {
+          workspace: { kind, ...(teamId ? { teamId } : {}) },
+          payload: {
+            action: 'review',
+            decision,
+            assignmentId: assignment.assignmentId,
+            submissionId: assignment.latestSubmissionId,
+            expectedVersion: assignment.version,
+            feedback: decision === 'approved'
+              ? 'Approved via workspace batch review.'
+              : 'Revision requested via workspace batch review.',
+          },
+        };
+        const intent = `task-review:${assignment.assignmentId}:${decision}`;
         try {
           const res = await fetch('/api/work/tasks', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Idempotency-Key': crypto.randomUUID(),
+              'Idempotency-Key': taskIdempotencyKey(intent, requestBody),
             },
-            body: JSON.stringify({
-              workspace: { kind, ...(teamId ? { teamId } : {}) },
-              payload: {
-                action: 'review',
-                decision,
-                assignmentId: assignment.assignmentId,
-                submissionId: assignment.latestSubmissionId,
-                expectedVersion: assignment.version,
-                feedback: decision === 'approved'
-                  ? 'Approved via workspace batch review.'
-                  : 'Revision requested via workspace batch review.',
-              },
-            }),
+            body: JSON.stringify(requestBody),
           });
-          if (res.ok) okCount += 1;
+          if (res.ok) {
+            okCount += 1;
+            completed.add(assignment.assignmentId);
+            clearTaskIdempotencyKey(intent, requestBody);
+          } else failedCount += 1;
         } catch {
-          // Continue other independent review decisions; the summary reports partial success.
+          // Retain this request's key and selection so an uncertain outcome can be retried safely.
+          failedCount += 1;
         }
       }
       setBulkMsg(
-        t(
-          `تم تحديث ${okCount} من ${selectedAssignments.length} تكليفات قابلة للمراجعة (${selectedIds.length} محددة).`,
-          `Updated ${okCount} of ${selectedAssignments.length} reviewable assignments (${selectedIds.length} selected).`,
-        ),
+        {
+          tone: failedCount === 0 ? 'success' : 'warning',
+          text: t(
+            `تم تحديث ${okCount} من ${selectedAssignments.length} تكليفات قابلة للمراجعة؛ بقي ${failedCount} لإعادة المحاولة.`,
+            `Updated ${okCount} of ${selectedAssignments.length} reviewable assignments; ${failedCount} remain selected for retry.`,
+          ),
+        },
       );
-      setSelectedIds([]);
+      setSelectedIds((current) => current.filter((id) => !completed.has(id)));
       router.refresh();
     } finally {
       setBulkBusy(false);
@@ -698,12 +744,15 @@ export function TasksWorkspaceView({
               [
                 ['all', t('الكل', 'All')],
                 ['overdue', t('متأخرة', 'Overdue')],
+                ['urgent', t('عاجلة', 'Urgent')],
                 ['assigned', t('مُكلَّفة', 'Assigned')],
                 ['progress', t('قيد التنفيذ', 'In progress')],
                 ['revision', t('مطلوب تعديل', 'Needs Revision')],
                 ['review', t('تحت المراجعة', 'Under review')],
                 ['approved', t('معتمدة', 'Approved')],
                 ['rejected', t('مرفوضة', 'Rejected')],
+                ['cancelled', t('ملغاة', 'Cancelled')],
+                ['unknown', t('حالة غير معروفة', 'Unknown')],
               ] as Array<[TaskFilter, string]>
             ).map(([key, label]) => (
               <button
@@ -785,7 +834,7 @@ export function TasksWorkspaceView({
             </div>
           </div>
         )}
-        {bulkMsg && <div className="ph-alert" data-tone="success">{bulkMsg}</div>}
+        {bulkMsg && <div className="ph-alert" data-tone={bulkMsg.tone} role="status">{bulkMsg.text}</div>}
       </section>
 
       {emptyWorkspace && (
@@ -817,6 +866,7 @@ export function TasksWorkspaceView({
                 className="ph-input"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                maxLength={200}
                 required
               />
             </label>
@@ -828,7 +878,8 @@ export function TasksWorkspaceView({
                 value={points}
                 onChange={(e) => setPoints(e.target.value)}
                 min={0}
-                max={1000}
+                max={50}
+                step={1}
               />
             </label>
             <label className="ph-label">
@@ -894,6 +945,7 @@ export function TasksWorkspaceView({
               className="ph-textarea"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              maxLength={10000}
             />
           </label>
 
@@ -956,7 +1008,7 @@ export function TasksWorkspaceView({
                 <option value="">{t('بدون مرجع', 'No reference')}</option>
                 <option value="url">URL</option>
                 <option value="document">{t('مستند', 'Document')}</option>
-                <option value="file">{t('ملف / صورة', 'File / image')}</option>
+                <option value="file">{t('رابط ملف / صورة خارجي (لا يوجد رفع)', 'External file/image link (no upload)')}</option>
                 <option value="text">{t('ملاحظة نصية', 'Text note')}</option>
                 <option value="github">GitHub</option>
                 <option value="figma">Figma</option>
@@ -964,7 +1016,7 @@ export function TasksWorkspaceView({
             </label>
             <label className="ph-label">
               <span>{referenceType === 'text' ? t('الملاحظة المرجعية', 'Reference note') : t('الرابط أو النص المرجعي', 'Reference URL or text')}</span>
-              <input className="ph-input" value={referenceValue} onChange={(e) => setReferenceValue(e.target.value)} maxLength={2048} disabled={!referenceType} />
+              <input className="ph-input" value={referenceValue} onChange={(e) => setReferenceValue(e.target.value)} maxLength={['document', 'file', 'text'].includes(referenceType) ? 1000 : 2048} disabled={!referenceType} />
             </label>
             <label className="ph-label">
               <span>{t('اسم المرجع (اختياري)', 'Reference label (optional)')}</span>

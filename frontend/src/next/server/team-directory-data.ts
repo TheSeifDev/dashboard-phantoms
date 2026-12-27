@@ -252,7 +252,7 @@ export async function loadTeamDirectoryData(options: {
         scoreImpact: item.scoreImpact,
       });
     }
-    const timestamp = item.updatedAt ?? item.createdAt;
+    const timestamp = item.taskUpdatedAt ?? item.updatedAt ?? item.createdAt;
     if (timestamp && (!stat.lastActivityIso || timestamp > stat.lastActivityIso)) stat.lastActivityIso = timestamp;
   }
 
