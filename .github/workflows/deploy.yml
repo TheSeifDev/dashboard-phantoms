@@ -117,13 +117,14 @@ jobs:
           test -f public/branding/phantoms-mark.png && echo "✓ PWA branding"
 
   # ─────────────────────────────────────────────────────────
-  # الوظيفة 3: نشر Preview (على كل PR)
+  # الوظيفة 3: نشر Preview بعد اعتماد المسودة للمراجعة
   # ─────────────────────────────────────────────────────────
   deploy-preview:
     name: Deploy Preview
     runs-on: ubuntu-latest
     needs: build
-    if: github.event_name == 'pull_request' && github.head_ref != 'fix/phantoms-production-init-wxwo' && github.head_ref != 'fix/phantoms-member-projections-wxwo'
+    # The remediation branch is excluded from both Vercel Git and CLI previews until separately approved.
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.head_ref != 'feat/tasks-canonical-remediation-20261227' && github.head_ref != 'fix/phantoms-production-init-wxwo' && github.head_ref != 'fix/phantoms-member-projections-wxwo'
     permissions:
       contents: read
       issues: write
