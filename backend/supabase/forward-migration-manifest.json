@@ -873,7 +873,7 @@
     "version": "20261227230000",
     "name": "work_canonical_task_projection",
     "canonical_repository_filename": "backend/supabase/migrations/20261227230000_work_canonical_task_projection.sql",
-    "sha256": "fe9b5004f1341ff83c5d6d94e56d3549751d9add5feffc8ee703d81992ba01db",
+    "sha256": "85f8da3a39b0416e70e12919260f5a90753a255ae9426645fb3c86c6162f9310",
     "production_status": "not_applied",
     "remote_applied_timestamp": null,
     "original_source_version": "20261227230000",

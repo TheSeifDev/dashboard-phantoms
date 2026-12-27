@@ -3,6 +3,25 @@
 -- branches, SECURITY DEFINER settings, and authenticated-only grants are retained.
 BEGIN;
 
+-- Preserve historical rows without rewriting them; new tasks and task edits get a
+-- server-owned task timestamp, and older rows fall back to created_at in projections.
+ALTER TABLE public.work_tasks ADD COLUMN updated_at timestamptz;
+CREATE OR REPLACE FUNCTION public.work_v2_stamp_task_updated_at()
+RETURNS trigger LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF TG_OP='UPDATE' THEN
+    NEW.updated_at := statement_timestamp();
+  ELSE
+    NEW.updated_at := coalesce(NEW.created_at,statement_timestamp());
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.work_v2_stamp_task_updated_at() FROM PUBLIC, anon, authenticated, service_role;
+CREATE TRIGGER work_tasks_stamp_updated_at
+BEFORE INSERT OR UPDATE ON public.work_tasks
+FOR EACH ROW EXECUTE FUNCTION public.work_v2_stamp_task_updated_at();
+
 CREATE OR REPLACE FUNCTION public.work_canonical_task_assignments_v2(p_workspace text,p_team uuid)
 RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE v_member bigint;
@@ -28,7 +47,7 @@ BEGIN
     'note',CASE WHEN p_workspace='member' AND a.member_id<>v_member THEN NULL ELSE s.note END,
     'latestSubmissionId',CASE WHEN p_workspace='member' AND a.member_id<>v_member THEN NULL ELSE s.id END,
     'updatedAt',CASE WHEN p_workspace='member' AND a.member_id<>v_member THEN NULL ELSE s.submitted_at END,
-    'taskUpdatedAt',t.updated_at,
+    'taskUpdatedAt',coalesce(t.updated_at,t.created_at),
     'version',CASE WHEN p_workspace='member' AND a.member_id<>v_member THEN NULL ELSE a.version END,
     'creator',jsonb_build_object('id',t.created_by,'name',coalesce((SELECT m2.full_name FROM public.member_auth_bindings b
       JOIN public.members m2 ON m2.id=b.member_id WHERE b.auth_user_id=t.created_by AND m2.work_status='active'),'Task creator')),
