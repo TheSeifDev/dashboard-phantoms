@@ -29,14 +29,18 @@ function runCheck() {
     encoding: 'utf8',
   });
 }
-test('local inventory retains reconciled forwards and all forwards applied in production', () => {
+test('local inventory retains reconciled forwards and only the new task v2 forward is pending', () => {
   const result = runCheck();
   assert.equal(result.status, 0, result.stderr);
   const entries = JSON.parse(readFileSync(resolve(repoRoot, 'backend/supabase/forward-migration-manifest.json'), 'utf8'));
-  const pending = entries.filter((entry) => entry.production_status === 'not_applied').length;
+  const pendingEntries = entries.filter((entry) => entry.production_status === 'not_applied');
+  const pending = pendingEntries.length;
   const applied = entries.length - pending;
-  assert.equal(pending, 0);
+  assert.equal(pending, 1);
   assert.equal(applied, 86);
+  assert.equal(pendingEntries[0]?.version, '20261227190000');
+  assert.equal(pendingEntries[0]?.name, 'work_task_model_v2');
+  assert.equal(pendingEntries[0]?.remote_applied_timestamp, null);
   const pendingScopeFix = entries.find((entry) => entry.version === '20261126130000');
   assert.equal(pendingScopeFix?.name, 'team_rpc_scope_isolation');
   assert.equal(pendingScopeFix?.production_status, 'applied');
