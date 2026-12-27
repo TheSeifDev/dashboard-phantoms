@@ -459,7 +459,7 @@ RESET ROLE;
 SELECT phantoms_test.login_as('v2-head');
 SELECT ok((phantoms_test.var('detail')::jsonb->'reviewers' @> jsonb_build_array(
   jsonb_build_object('id',phantoms_test.uid('v2-admin'),'role','admin')))
-  AND NOT (phantoms_test.var('detail')::jsonb->'reviewers'::text ILIKE '%@%'),
+  AND NOT ((phantoms_test.var('detail')::jsonb->'reviewers')::text ILIKE '%@%'),
   'detail returns safe reviewer name/role fields without email');
 SELECT ok(EXISTS (SELECT 1 FROM public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid) c
   WHERE c->>'assignmentId'=phantoms_test.var('assignment_one') AND c->>'priority'='high'
