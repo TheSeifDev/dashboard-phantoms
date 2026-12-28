@@ -878,5 +878,15 @@
     "remote_applied_timestamp": null,
     "original_source_version": "20261227230000",
     "original_source_filename": "backend/supabase/migrations/20261227230000_work_canonical_task_projection.sql"
+  },
+  {
+    "version": "20261228200000",
+    "name": "work_task_detail_per_person_visibility",
+    "canonical_repository_filename": "backend/supabase/migrations/20261228200000_work_task_detail_per_person_visibility.sql",
+    "sha256": "85964b39fe6e8f08ab616ac34ecea714f1cab49409df3c9ee4331a2967e2668b",
+    "production_status": "not_applied",
+    "remote_applied_timestamp": null,
+    "original_source_version": "20261228200000",
+    "original_source_filename": "backend/supabase/migrations/20261228200000_work_task_detail_per_person_visibility.sql"
   }
 ]

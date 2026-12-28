@@ -55,6 +55,7 @@ export type CanonicalTaskAssignment = {
   memberId: number | null;
   memberName: string | null;
   memberAvatarUrl: string | null;
+  memberRole: string | null;
   createdAt: string | null;
   updatedAt: string | null;
   taskUpdatedAt: string | null;
@@ -228,4 +229,14 @@ export type DashboardTaskStats = CanonicalTaskCounts & {
 
 export function parseTaskFilter(value: unknown): TaskFilter {
   return typeof value === 'string' && (TASK_FILTERS as readonly string[]).includes(value) ? (value as TaskFilter) : 'all';
+}
+
+export function parseTaskMemberFilter(value: unknown): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw === 'number' && Number.isSafeInteger(raw) && raw > 0) return raw;
+  if (typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw.trim())) {
+    const parsed = Number(raw.trim());
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
 }

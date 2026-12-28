@@ -10,11 +10,11 @@ export const dynamic = 'force-dynamic';
 export default async function AdminTasksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string }>;
+  searchParams: Promise<{ filter?: string | string[]; member?: string | string[] }>;
 }) {
   const { workspace } = await requireWorkspace('admin');
   assertNavAllowed(workspace, '/admin/tasks');
-  const { data, loadError, filter } = await loadTasksPage(workspace, '/admin/tasks', searchParams);
+  const { data, loadError, filter, memberId } = await loadTasksPage(workspace, '/admin/tasks', searchParams);
   return (
     <TasksWorkspaceView
       kind="admin"
@@ -23,6 +23,7 @@ export default async function AdminTasksPage({
       counts={data?.counts ?? EMPTY_TASK_COUNTS}
       scope={data?.scope ?? { kind: 'admin', teamId: null, teamName: null, memberId: null, roleLabel: workspace.roleLabel, label: workspace.label, basePath: '/admin' }}
       initialFilter={filter}
+      initialMemberId={memberId}
       loadError={loadError}
       canCreate={true}
     />

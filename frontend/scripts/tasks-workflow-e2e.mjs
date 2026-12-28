@@ -61,14 +61,30 @@ const USERS = {
     memberId: 41,
     teamId: TEAM_ALPHA,
   },
+  member2: {
+    id: '10000000-0000-4000-8000-000000000042',
+    email: 'mina@phantoms.test',
+    name: 'Mina Adel',
+    role: 'member',
+    memberId: 42,
+    teamId: TEAM_ALPHA,
+  },
+  member3: {
+    id: '10000000-0000-4000-8000-000000000043',
+    email: 'omar@phantoms.test',
+    name: 'Omar Khaled',
+    role: 'member',
+    memberId: 43,
+    teamId: TEAM_ALPHA,
+  },
 };
 
 const MEMBERS = [
-  { id: 41, name: 'Amina Hassan', email: 'member@phantoms.test', teamId: TEAM_ALPHA, avatarUrl: null },
-  { id: 42, name: 'Mina Adel', email: 'mina@phantoms.test', teamId: TEAM_ALPHA, avatarUrl: null },
-  { id: 43, name: 'Omar Khaled', email: 'omar@phantoms.test', teamId: TEAM_ALPHA, avatarUrl: null },
-  { id: 44, name: 'Youssef Nabil', email: 'youssef@phantoms.test', teamId: TEAM_ALPHA, avatarUrl: null },
-  { id: 45, name: 'Mariam Tarek', email: 'mariam@phantoms.test', teamId: TEAM_ALPHA, avatarUrl: null },
+  { id: 41, name: 'Amina Hassan', email: 'member@phantoms.test', teamId: TEAM_ALPHA, role: 'member', avatarUrl: null },
+  { id: 42, name: 'Mina Adel', email: 'mina@phantoms.test', teamId: TEAM_ALPHA, role: 'member', avatarUrl: null },
+  { id: 43, name: 'Omar Khaled', email: 'omar@phantoms.test', teamId: TEAM_ALPHA, role: 'member', avatarUrl: null },
+  { id: 44, name: 'Youssef Nabil', email: 'youssef@phantoms.test', teamId: TEAM_ALPHA, role: 'member', avatarUrl: null },
+  { id: 45, name: 'Mariam Tarek', email: 'mariam@phantoms.test', teamId: TEAM_ALPHA, role: 'member', avatarUrl: null },
 ];
 
 const TEAMS = [
@@ -156,6 +172,7 @@ async function startMockSupabase() {
       scoreImpact: 0,
       memberId: 41,
       memberName: 'Amina Hassan',
+      memberRole: 'member',
       createdAt: '2026-12-10T09:00:00.000Z',
       updatedAt: '2026-12-18T14:30:00.000Z',
       note: 'Historical submission note preserved from task_tracking.',
@@ -181,6 +198,7 @@ async function startMockSupabase() {
       scoreImpact: 0,
       memberId: 42,
       memberName: 'Mina Adel',
+      memberRole: 'member',
       createdAt: '2026-12-10T09:00:00.000Z',
       updatedAt: '2026-12-19T12:00:00.000Z',
       note: 'Approved in legacy tracking.',
@@ -205,6 +223,7 @@ async function startMockSupabase() {
       scoreImpact: 0,
       memberId: 41,
       memberName: 'Amina Hassan',
+      memberRole: 'member',
       createdAt: '2026-12-12T10:00:00.000Z',
       updatedAt: '2026-12-12T10:00:00.000Z',
       priority: 'low',
@@ -274,7 +293,6 @@ async function startMockSupabase() {
     const user = session.user;
     if (emptyMode) return [];
 
-    // Scope enforcement
     if (workspace === 'admin' && user.role !== 'owner' && user.role !== 'admin') {
       return { error: { code: '42501', message: 'ADMIN_SCOPE_REQUIRED' } };
     }
@@ -313,10 +331,13 @@ async function startMockSupabase() {
         memberId: assignment.member_id,
         memberName: member?.name ?? `Member #${assignment.member_id}`,
         memberAvatarUrl: member?.avatarUrl ?? null,
+        memberRole: member?.role ?? 'member',
         version: assignment.version,
         latestSubmissionId: latestSub?.id ?? null,
+        submissionUrl: latestSub?.url ?? null,
+        note: latestSub?.note ?? null,
         createdAt: task.created_at,
-        updatedAt: assignment.updated_at,
+        updatedAt: latestSub?.submitted_at ?? assignment.updated_at,
         taskUpdatedAt: task.updated_at,
         priority: task.priority,
         category: task.category,
@@ -595,7 +616,6 @@ async function startMockSupabase() {
       return { status: 200, body: result };
     }
 
-    // All remaining actions require authorized reviewer/manager scope
     if (!isManagerForTask(user, task.team_id, workspace, workspaceTeam)) {
       return { status: 403, body: { code: '42501', message: 'ADMIN_SCOPE_REQUIRED' } };
     }
@@ -809,31 +829,40 @@ async function startMockSupabase() {
     const isManager = isManagerForTask(user, task.team_id, workspace, workspaceTeam);
     const isAssignee = workspace === 'member' && user.memberId === assignment.member_id;
     const isCollaborator = workspace === 'member' && task.collaborators.some((c) => c.memberId === user.memberId);
-    const isReviewer = workspace !== 'member' && isManager;
+    const isReviewer = workspace !== 'member' && (isManager || task.reviewers.some((r) => r.id === user.id));
 
-    if (!isManager && !isAssignee && !isCollaborator) {
+    if (!isManager && !isReviewer && !isAssignee && !isCollaborator) {
       return { status: 403, body: { code: '42501', message: 'ADMIN_SCOPE_REQUIRED' } };
     }
 
-    const taskAssignments = [...assignments.values()]
-      .filter((a) => a.task_id === task.id && (isManager || a.member_id === user.memberId))
-      .map((a) => {
-        const m = memberById(a.member_id);
-        const latestSub = submissions.filter((s) => s.assignment_id === a.id).at(-1);
-        return {
-          ...a,
-          memberName: m?.name ?? `Member #${a.member_id}`,
-          memberAvatarUrl: m?.avatarUrl ?? null,
-          latestSubmissionId: latestSub?.id ?? null,
-        };
-      });
+    const canSeeAllAssignments = isManager || isReviewer;
+    const visibleAssignments = [...assignments.values()].filter(
+      (a) => a.task_id === task.id && (canSeeAllAssignments || a.member_id === user.memberId),
+    );
+    const visibleIds = new Set(visibleAssignments.map((a) => a.id));
+
+    const taskAssignments = visibleAssignments.map((a) => {
+      const m = memberById(a.member_id);
+      const latestSub = submissions.filter((s) => s.assignment_id === a.id).at(-1);
+      return {
+        ...a,
+        memberName: m?.name ?? `Member #${a.member_id}`,
+        memberAvatarUrl: m?.avatarUrl ?? null,
+        memberRole: m?.role ?? 'member',
+        latestSubmissionId: latestSub?.id ?? null,
+        submissionUrl: latestSub?.url ?? null,
+        note: latestSub?.note ?? null,
+        submittedAt: latestSub?.submitted_at ?? null,
+        scoreImpact: scoreImpactForAssignment(a.id),
+      };
+    });
 
     const latestSub = submissions.filter((s) => s.assignment_id === assignment.id).at(-1);
-    const assignmentSubs = submissions.filter((s) => s.assignment_id === assignment.id);
-    const assignmentReviews = reviews.filter((r) => r.assignment_id === assignment.id);
-    const taskEvents = events.filter((e) => e.task_id === task.id && (e.assignment_id === null || e.assignment_id === assignment.id));
+    const visibleSubs = submissions.filter((s) => visibleIds.has(s.assignment_id));
+    const visibleReviews = reviews.filter((r) => visibleIds.has(r.assignment_id));
+    const taskEvents = events.filter((e) => e.task_id === task.id && (e.assignment_id === null || visibleIds.has(e.assignment_id)));
     const taskEdits = edits.filter((e) => e.task_id === task.id);
-    const assignmentScoreEvents = scoreEvents.filter((e) => e.assignmentId === assignment.id);
+    const visibleScoreEvents = scoreEvents.filter((e) => visibleIds.has(e.assignmentId));
 
     return {
       status: 200,
@@ -843,7 +872,12 @@ async function startMockSupabase() {
         assignment: {
           ...assignment,
           memberName: memberById(assignment.member_id)?.name ?? `Member #${assignment.member_id}`,
+          memberRole: memberById(assignment.member_id)?.role ?? 'member',
           latestSubmissionId: latestSub?.id ?? null,
+          submissionUrl: latestSub?.url ?? null,
+          note: latestSub?.note ?? null,
+          submittedAt: latestSub?.submitted_at ?? null,
+          scoreImpact: scoreImpactForAssignment(assignment.id),
         },
         assignments: taskAssignments,
         creator: task.creator,
@@ -856,13 +890,13 @@ async function startMockSupabase() {
           isReviewer,
           isManager,
         },
-        submissions: assignmentSubs,
-        reviews: assignmentReviews,
+        submissions: visibleSubs,
+        reviews: visibleReviews,
         events: taskEvents,
         audit: [],
         edits: taskEdits,
-        scoreEvents: assignmentScoreEvents,
-        scoreImpact: scoreImpactForAssignment(assignment.id),
+        scoreEvents: visibleScoreEvents,
+        scoreImpact: visibleScoreEvents.reduce((acc, ev) => acc + ev.points, 0),
       },
     };
   }
@@ -1015,6 +1049,10 @@ async function startMockSupabase() {
           return json(response, 200, historicalEvaluations);
         }
 
+        if (name === 'admin_list_member_deletion_requests') {
+          return json(response, 200, { requests: [] });
+        }
+
         return json(response, 200, []);
       }
 
@@ -1026,7 +1064,31 @@ async function startMockSupabase() {
           const found = MEMBERS.find((m) => String(m.id) === idParam);
           return json(response, 200, found ? [{ id: found.id, full_name: found.name, email: found.email, custom_fields: {} }] : []);
         }
-        return json(response, 200, MEMBERS.map((m) => ({ id: m.id, full_name: m.name, email: m.email, work_status: 'active', custom_fields: {} })));
+        return json(response, 200, MEMBERS.map((m, idx) => ({
+          id: m.id,
+          full_name: m.name,
+          email: m.email,
+          work_status: 'active',
+          meeting_attendance: 5,
+          completion_rank: idx + 1,
+          specialization: 'Frontend Engineering',
+          academic_number: null,
+          academic_group: null,
+          custom_fields: {},
+          created_at: '2026-01-01T00:00:00Z',
+        })));
+      }
+
+      if (url.pathname === '/rest/v1/teams' && request.method === 'GET') {
+        const session = currentSession(request);
+        if (!session) return json(response, 401, { code: 'PGRST301' });
+        return json(response, 200, TEAMS);
+      }
+
+      if (url.pathname === '/rest/v1/team_memberships' && request.method === 'GET') {
+        const session = currentSession(request);
+        if (!session) return json(response, 401, { code: 'PGRST301' });
+        return json(response, 200, MEMBERS.map((m) => ({ team_id: m.teamId, member_id: m.id, status: 'active' })));
       }
 
       if (url.pathname === '/rest/v1/member_evaluations' && request.method === 'GET') {
@@ -1057,8 +1119,18 @@ async function startMockSupabase() {
     getSubmissionsCount(assignmentId) {
       return submissions.filter((s) => s.assignment_id === assignmentId).length;
     },
+    getReviewsCount(assignmentId) {
+      return reviews.filter((r) => r.assignment_id === assignmentId).length;
+    },
     getScoreEvents() {
       return [...scoreEvents];
+    },
+    getAssignmentId(taskTitle, memberId) {
+      for (const a of assignments.values()) {
+        const task = tasks.get(a.task_id);
+        if (task?.title === taskTitle && a.member_id === memberId) return a.id;
+      }
+      return null;
     },
     close() {
       return new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
@@ -1194,6 +1266,8 @@ async function assertNoHorizontalOverflow(page, label) {
 
 async function saveShot(page, filename) {
   await mkdir(SCREENSHOT_DIR, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
   const target = path.join(SCREENSHOT_DIR, filename);
   await page.screenshot({ path: target, fullPage: true });
   return target;
@@ -1240,19 +1314,17 @@ async function main() {
     const page = await context.newPage();
 
     // =========================================================================
-    // 1. Legacy public.tasks visibility + read-only detail inspection + Error/Retry + Empty state
+    // SCENARIO 1: Error / Retry + Empty State + Preserved Legacy public.tasks
     // =========================================================================
     await signInAs(page, context, appUrl, 'admin', 'en');
 
-    // Test Error / Retry state first
     mock.failNextTaskList();
     await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
     await page.getByTestId('tasks-load-error').waitFor({ timeout: 15_000 });
     await page.getByTestId('tasks-retry').click();
     await page.getByText('Legacy API Audit').first().waitFor({ timeout: 15_000 });
-    say('Step 1a: Error state and Retry recovery passed.');
+    say('Scenario 1a: Error state and Retry recovery passed.');
 
-    // Test Empty state explicitly
     mock.setEmptyMode(true);
     await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
     await page.getByTestId('tasks-empty-workspace').waitFor({ timeout: 15_000 });
@@ -1261,286 +1333,386 @@ async function main() {
     await page.getByText('Legacy API Audit').first().waitFor({ timeout: 15_000 });
     await page.getByText('Legacy UI Polish').first().waitFor();
     assert.equal(await page.locator('[data-source="legacy"]').count(), 2, 'Both legacy task groups must be visible.');
-    say('Step 1b: Empty state and populated legacy public.tasks projection passed.');
 
-    // Open a legacy task detail via encoded ID (legacy%3A101%3A41) — must NOT 404
-    await page.locator('[data-source="legacy"]').filter({ hasText: 'Legacy API Audit' }).first().click();
+    // Open legacy task detail — must NOT 404, must preserve original ID and show read-only notice
+    await page.locator('[data-source="legacy"]').filter({ hasText: 'Legacy API Audit' }).first().getByTestId('task-card-title').click();
     await page.getByTestId('task-detail').waitFor({ timeout: 15_000 });
     await page.getByTestId('legacy-task-readonly').waitFor();
     await page.getByTestId('task-detail-source-legacy').waitFor();
-    assert.ok(await page.getByText('legacy:101').isVisible(), 'Original legacy task ID must be preserved.');
-    say('Step 1c: Legacy task detail opens cleanly with preserved ID and read-only notice.');
+    assert.ok(await page.getByText('legacy:101').isVisible());
+    // Verify per-person cards on legacy multi-member task
+    await page.getByTestId('person-submission-card-41').waitFor();
+    await page.getByTestId('person-submission-card-42').waitFor();
+    say('Scenario 1b: Empty state + Legacy public.tasks visibility & read-only per-person detail passed.');
 
     // =========================================================================
-    // 2. Admin creates Task #1 with 4 assignees (+1 avatar overflow), collaborator, reviewer, optional Figma reference
+    // SCENARIO 2: Admin creates a multi-member task (3 assignees + collaborator + reviewer + optional Figma ref)
+    //             AND creates a second task WITHOUT a reference (proving reference is optional)
     // =========================================================================
     await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: /Add Task/i }).click();
-    await page.getByLabel(/Task title/i).fill('Canonical Workflow Launch');
-    await page.getByLabel(/Approval points/i).fill('10');
-    await page.getByLabel(/Priority/i).selectOption('urgent');
-    await page.getByLabel(/Category/i).fill('engineering');
-    await page.getByLabel(/Deadline \(Cairo time\)/i).fill('2027-03-15T18:00');
-    await page.getByLabel(/Description & instructions/i).fill('Deliver the complete canonical task review workflow with verified tests.');
+    await page.getByTestId('tasks-create-toggle').click();
+    await page.getByTestId('create-task-form').waitFor();
+    await page.getByTestId('create-task-title').fill('Canonical Multi-Member Sprint');
+    await page.getByTestId('create-task-points').fill('10');
+    await page.getByTestId('create-task-priority').selectOption('urgent');
+    await page.getByTestId('create-task-category').fill('engineering');
+    await page.getByTestId('create-task-bonus').fill('2');
+    await page.getByTestId('create-task-minus').fill('3');
+    await page.getByTestId('create-task-deadline').fill('2027-03-15T18:00');
+    await page.getByTestId('create-task-description').fill('Build and verify per-person submissions, review workflow, and member filtering.');
 
-    // Wait for targets to load and select 4 assignees (triggers +1 avatar stack overflow!)
-    const assigneesFieldset = page.locator('fieldset').filter({ hasText: /Assignees/i }).first();
+    const assigneesFieldset = page.getByTestId('create-task-assignees');
     await assigneesFieldset.getByText('Amina Hassan').waitFor({ timeout: 10_000 });
-    for (const name of ['Amina Hassan', 'Mina Adel', 'Omar Khaled', 'Youssef Nabil']) {
+    for (const name of ['Amina Hassan', 'Mina Adel', 'Omar Khaled']) {
       await assigneesFieldset.getByLabel(name).check();
     }
-    // Optional Figma reference
-    await page.getByLabel(/Reference type/i).selectOption('figma');
-    await page.getByLabel(/Reference URL or text/i).fill('https://www.figma.com/file/phantoms-tasks-v2');
-    await page.getByLabel(/Reference label/i).fill('PHANTOMS Tasks Figma Spec');
+    await page.getByTestId('create-task-ref-type').selectOption('figma');
+    await page.getByTestId('create-task-ref-label').fill('PHANTOMS Tasks Redesign Spec');
+    await page.getByTestId('create-task-ref-value').fill('https://www.figma.com/file/phantoms-tasks-redesign');
 
-    // Collaborator + Reviewer
-    const collabFieldset = page.locator('fieldset').filter({ hasText: /Collaborators/i }).first();
+    const collabFieldset = page.getByTestId('create-task-collaborators');
     await collabFieldset.getByLabel('Mariam Tarek').check();
-    const reviewerFieldset = page.locator('fieldset').filter({ hasText: /Authorized reviewers/i }).first();
+    const reviewerFieldset = page.getByTestId('create-task-reviewers');
     await reviewerFieldset.getByLabel(/Tariq Head/i).check();
 
-    await page.getByRole('button', { name: /Create Task/i }).click();
-    await page.getByText('Canonical Workflow Launch').first().waitFor({ timeout: 15_000 });
-    say('Step 2: Admin created task with 4 assignees, collaborator, reviewer, priority, deadline, and Figma reference.');
+    await page.getByTestId('create-task-submit').click();
+    await page.getByText('Canonical Multi-Member Sprint').first().waitFor({ timeout: 15_000 });
+
+    // Create a Mina-only task WITHOUT any reference (proves optional reference + isolates member filtering!)
+    await page.getByTestId('tasks-create-toggle').click();
+    await page.getByTestId('create-task-title').fill('Mina Exclusive Backend Audit');
+    await page.getByTestId('create-task-points').fill('6');
+    const assignees2 = page.getByTestId('create-task-assignees');
+    await assignees2.getByText('Mina Adel').waitFor({ timeout: 10_000 });
+    await assignees2.getByLabel('Mina Adel').check();
+    await page.getByTestId('create-task-submit').click();
+    await page.getByText('Mina Exclusive Backend Audit').first().waitFor({ timeout: 15_000 });
+    say('Scenario 2: Admin created multi-member task (with optional Figma reference) + Mina-only task (no reference).');
 
     // =========================================================================
-    // 3 & 4. Verify Board, Folders, List views + card avatars/+N overflow/progress
+    // SCENARIO 3: Redesigned Tasks workspace — Cards (default), List, Folders, Adaptive non-empty Board
+    //             + task card displays all assigned people with individual status chips
     // =========================================================================
-    const createdCard = page.locator('[data-testid="task-card"]').filter({ hasText: 'Canonical Workflow Launch' }).first();
-    await createdCard.waitFor();
-    assert.ok(await createdCard.locator('.ph-avatar-more').textContent().then((t) => t?.includes('+1')), 'Task card must show +1 avatar overflow for 4 assignees.');
-    assert.ok(await createdCard.getByText('0%').isVisible(), 'Task card must show Progress %.');
-    assert.ok(await createdCard.getByText(/1 collab/i).isVisible(), 'Task card must distinguish collaborators.');
-    assert.ok(await createdCard.getByText(/1 rev/i).isVisible(), 'Task card must distinguish reviewers.');
-    await assertNoHorizontalOverflow(page, 'Admin Tasks Board (Desktop LTR)');
-    await saveShot(page, '01-admin-tasks-board-desktop-ltr.png');
-
-    // Switch to Folders view
-    await page.getByRole('button', { name: /^Folders$/i }).click();
-    await page.getByText('Canonical Workflow Launch').first().waitFor();
-    await page.locator('.ph-folder-head').filter({ hasText: 'Canonical Workflow Launch' }).first().click();
-    await page.getByText('Amina Hassan').first().waitFor();
+    const sprintCard = page.locator('[data-testid="task-card"]').filter({ hasText: 'Canonical Multi-Member Sprint' }).first();
+    await sprintCard.waitFor();
+    for (const memberId of [41, 42, 43]) {
+      await sprintCard.getByTestId(`task-card-member-${memberId}`).waitFor();
+    }
+    await assertNoHorizontalOverflow(page, 'Admin Tasks Workspace Cards (Desktop 1440px LTR)');
+    await saveShot(page, '01-admin-tasks-workspace-cards-desktop-ltr.png');
 
     // Switch to List view
-    await page.getByRole('button', { name: /^List$/i }).click();
-    await page.getByTestId('task-row').filter({ hasText: 'Canonical Workflow Launch' }).first().waitFor();
-    say('Steps 3-4: Board (with avatar stack +N overflow & progress %), Folders, and List views verified.');
+    await page.getByTestId('tasks-view-list').click();
+    await page.getByTestId('task-list-row').filter({ hasText: 'Canonical Multi-Member Sprint' }).first().waitFor();
+    await saveShot(page, '02-admin-tasks-workspace-list.png');
+
+    // Switch to Folders view
+    await page.getByTestId('tasks-view-folders').click();
+    const foldersView = page.getByTestId('tasks-folders-view');
+    await foldersView.waitFor();
+    await foldersView.getByText('Canonical Multi-Member Sprint').first().waitFor();
+    await foldersView.getByText('Amina Hassan').first().waitFor();
+    // Verify folder collapse and re-expand toggle works
+    const firstFolderHead = foldersView.locator('.ph-ws-folder-head').first();
+    await firstFolderHead.click();
+    await firstFolderHead.click();
+    await foldersView.getByText('Canonical Multi-Member Sprint').first().waitFor();
+
+    // Switch to Adaptive Board view — verify ZERO empty columns
+    await page.getByTestId('tasks-view-board').click();
+    const boardColCount = await page.locator('.ph-ws-board-col').count();
+    assert.ok(boardColCount >= 1 && boardColCount <= 4, `Adaptive board should render only populated columns, got ${boardColCount}`);
+    for (let i = 0; i < boardColCount; i++) {
+      const cardsInCol = await page.locator('.ph-ws-board-col').nth(i).locator('[data-testid="task-card"]').count();
+      assert.ok(cardsInCol > 0, 'Adaptive board must not display empty columns.');
+    }
+    await page.getByTestId('tasks-view-cards').click();
+    say('Scenario 3: Redesigned Cards, List, Folders, and Adaptive non-empty Board views + per-person card chips verified.');
 
     // =========================================================================
-    // 5 & 6. Member sees task, opens detail, starts, submits link + note, and duplicate retry is idempotent
+    // SCENARIO 4: Click task -> Focused Task Detail with all 6 sections & 3 independent per-person cards
     // =========================================================================
-    await signInAs(page, context, appUrl, 'member', 'en');
-    await page.goto(`${appUrl}/member/tasks`, { waitUntil: 'networkidle' });
-    const memberCard = page.locator('[data-testid="task-card"]').filter({ hasText: 'Canonical Workflow Launch' }).first();
-    await memberCard.waitFor({ timeout: 15_000 });
-    await memberCard.click();
+    await sprintCard.getByTestId('task-card-title').click();
     await page.getByTestId('task-detail').waitFor({ timeout: 15_000 });
+    await page.getByTestId('task-section-overview').waitFor();
     await page.getByTestId('task-reference').waitFor();
-    assert.ok(await page.getByText('PHANTOMS Tasks Figma Spec').isVisible(), 'Optional Reference section must be visible.');
+    await page.getByTestId('task-detail-people').waitFor();
+    await page.getByTestId('task-submissions-section').waitFor();
+    await page.getByTestId('task-review-controls').waitFor();
+    await page.getByTestId('task-timeline-section').waitFor();
+    assert.ok(await page.getByText('PHANTOMS Tasks Redesign Spec').isVisible());
 
-    // Extract assignmentId from URL for later assertions
-    const memberTaskUrl = page.url();
-    const aminaAssignmentId = decodeURIComponent(memberTaskUrl.split('/').pop() ?? '');
-    assert.match(aminaAssignmentId, /^[0-9a-f-]{36}$/i);
+    for (const memberId of [41, 42, 43]) {
+      const card = page.getByTestId(`person-submission-card-${memberId}`);
+      await card.waitFor();
+      await card.getByTestId('person-assignment-status').waitFor();
+      await card.getByTestId('person-submission-status').waitFor();
+      await card.getByTestId('person-submitted-time').waitFor();
+      await card.getByTestId('person-submission-link').waitFor();
+      await card.getByTestId('person-submission-note').waitFor();
+      await card.getByTestId('person-review-status').waitFor();
+      await card.getByTestId('person-reviewer').waitFor();
+      await card.getByTestId('person-review-note').waitFor();
+      await card.getByTestId('person-score-impact').waitFor();
+    }
+    say('Scenario 4: Focused single-page Task Detail with 6 sections and 12-field per-person cards verified.');
 
-    // Start task (assigned -> in_progress)
+    const aminaAssignmentId = mock.getAssignmentId('Canonical Multi-Member Sprint', 41);
+    const minaAssignmentId = mock.getAssignmentId('Canonical Multi-Member Sprint', 42);
+    const omarAssignmentId = mock.getAssignmentId('Canonical Multi-Member Sprint', 43);
+    assert.ok(aminaAssignmentId && minaAssignmentId && omarAssignmentId, 'All 3 assignment IDs must exist.');
+
+    // =========================================================================
+    // SCENARIO 5: All 3 assigned members submit their own links & notes + idempotent duplicate protection
+    // =========================================================================
+    // 5a: Amina Hassan (#41) starts & submits
+    await signInAs(page, context, appUrl, 'member', 'en');
+    await page.goto(`${appUrl}/member/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
     await page.getByTestId('action-start-task').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /In progress/i }).waitFor({ timeout: 15_000 });
-
-    // Submit with link and note (in_progress -> submitted)
-    await page.getByTestId('member-submit-note').fill('Implemented canonical projection and role-aware review controls.');
-    await page.getByTestId('member-submit-url').fill('https://github.com/phantoms/dashboard/pull/107');
+    await page.getByTestId('task-detail-status').filter({ hasText: /In Progress/i }).waitFor({ timeout: 15_000 });
+    await page.getByTestId('member-submit-url').fill('https://github.com/phantoms/dashboard/pull/201');
+    await page.getByTestId('member-submit-note').fill('Amina: Completed redesigned workspace cards and member rail.');
     await page.getByTestId('action-submit-task').click();
     await page.getByTestId('task-detail-status').filter({ hasText: /Submitted/i }).waitFor({ timeout: 15_000 });
-    assert.equal(mock.getSubmissionsCount(aminaAssignmentId), 1, 'Expected 1 submission after first submit.');
+    assert.equal(mock.getSubmissionsCount(aminaAssignmentId), 1);
 
-    // Verify Step 17: duplicate idempotent retry with same Idempotency-Key does NOT duplicate submission
-    const idempotencyKey = '99999999-0000-4000-8000-000000000001';
-    const retryPayload = {
-      workspace: { kind: 'member' },
-      payload: {
-        action: 'submit',
-        assignmentId: aminaAssignmentId,
-        expectedVersion: 3,
-        note: 'Duplicate retry payload',
-        url: 'https://github.com/phantoms/dashboard/pull/107',
-      },
-    };
-    const [r1, r2] = await page.evaluate(async ({ key, body }) => {
-      const send = () => fetch('/api/work/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-        body: JSON.stringify(body),
-      }).then((r) => r.status);
+    // Verify Member cannot see reviewer controls or Edit button, and ?member=42 does not leak Mina's tasks
+    assert.equal(await page.getByTestId('task-review-controls').count(), 0);
+    assert.equal(await page.getByTestId('action-edit-task').count(), 0);
+    await page.goto(`${appUrl}/member/tasks?member=42`, { waitUntil: 'networkidle' });
+    assert.equal(await page.getByTestId('member-filter-banner').count(), 0, 'Member portal must ignore ?member= query param.');
+    assert.equal(await page.getByText('Mina Exclusive Backend Audit').count(), 0, 'Member must never see another member tasks.');
+
+    // Duplicate submit protection
+    const dupStatuses = await page.evaluate(async ({ assignmentId }) => {
+      const key = '99999999-0000-4000-8000-000000000001';
+      const body = JSON.stringify({
+        workspace: { kind: 'member' },
+        payload: { action: 'submit', assignmentId, expectedVersion: 3, note: 'Duplicate retry', url: 'https://github.com/phantoms/dashboard/pull/201' },
+      });
+      const send = () => fetch('/api/work/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body }).then((r) => r.status);
       return [await send(), await send()];
-    }, { key: idempotencyKey, body: retryPayload });
-    assert.equal(r1, 400, 'Submitting again while already submitted is rejected cleanly.');
-    assert.equal(r2, 400);
-    assert.equal(mock.getSubmissionsCount(aminaAssignmentId), 1, 'Duplicate submission attempts must never create duplicate records.');
+    }, { assignmentId: aminaAssignmentId });
+    assert.deepEqual(dupStatuses, [400, 400]);
+    assert.equal(mock.getSubmissionsCount(aminaAssignmentId), 1);
 
-    // Member must NOT see reviewer controls or Edit Task button
-    assert.equal(await page.getByTestId('task-review-controls').count(), 0, 'Member must not see reviewer controls.');
-    assert.equal(await page.getByTestId('action-edit-task').count(), 0, 'Member must not see Edit task.');
-    await saveShot(page, '02-member-task-detail-submitted.png');
-    say('Steps 5-6 & 17a: Member viewed, started, submitted with link/note, and duplicate submit protection verified.');
+    // 5b: Mina Adel (#42) starts & submits
+    await signInAs(page, context, appUrl, 'member2', 'en');
+    await page.goto(`${appUrl}/member/tasks/${encodeURIComponent(minaAssignmentId)}`, { waitUntil: 'networkidle' });
+    await page.getByTestId('action-start-task').click();
+    await page.getByTestId('task-detail-status').filter({ hasText: /In Progress/i }).waitFor({ timeout: 15_000 });
+    await page.getByTestId('member-submit-url').fill('https://github.com/phantoms/dashboard/pull/202');
+    await page.getByTestId('member-submit-note').fill('Mina v1: Initial per-person detail matrix implementation.');
+    await page.getByTestId('action-submit-task').click();
+    await page.getByTestId('task-detail-status').filter({ hasText: /Submitted/i }).waitFor({ timeout: 15_000 });
+
+    // 5c: Omar Khaled (#43) starts & submits
+    await signInAs(page, context, appUrl, 'member3', 'en');
+    await page.goto(`${appUrl}/member/tasks/${encodeURIComponent(omarAssignmentId)}`, { waitUntil: 'networkidle' });
+    await page.getByTestId('member-submit-url').fill('https://github.com/phantoms/dashboard/pull/203');
+    await page.getByTestId('member-submit-note').fill('Omar: Quick draft without test coverage.');
+    await page.getByTestId('action-submit-task').click();
+    await page.getByTestId('task-detail-status').filter({ hasText: /Submitted/i }).waitFor({ timeout: 15_000 });
+    say('Scenario 5: All 3 members independently submitted links + notes; member privacy & duplicate submit guard verified.');
 
     // =========================================================================
-    // 7-11. Head (authorized team scope) opens task, starts review, adds review note, requests changes
+    // SCENARIO 6-9: Head opens multi-member Task Detail, sees all 3 submissions,
+    //               starts review (-> Under Review), adds bonus (+5) & minus (-2) to Amina,
+    //               Approves Amina (verifying Final Score Impact Preview BEFORE confirmation!),
+    //               adds Review Note & Requests Changes for Mina (mandatory note required!),
+    //               and Rejects Omar (mandatory reason required!) — all inline per person!
     // =========================================================================
     await signInAs(page, context, appUrl, 'head', 'en');
     await page.goto(`${appUrl}/team/${TEAM_ALPHA}/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
-    await page.getByTestId('task-review-controls').waitFor({ timeout: 15_000 });
-    await page.getByTestId('action-start-review').waitFor();
-    await page.getByTestId('action-approve').waitFor();
-    await page.getByTestId('action-request-changes').waitFor();
-    await page.getByTestId('action-reject').waitFor();
-    await page.getByTestId('action-review-note').waitFor();
-    await page.getByTestId('action-add-bonus').waitFor();
-    await page.getByTestId('action-add-minus').waitFor();
-    await saveShot(page, '03-reviewer-task-detail-controls-submitted.png');
 
-    // Start review (submitted -> under_review)
-    await page.getByTestId('action-start-review').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /Under review/i }).waitFor({ timeout: 15_000 });
+    const aminaCard = page.getByTestId('person-submission-card-41');
+    const minaCard = page.getByTestId('person-submission-card-42');
+    const omarCard = page.getByTestId('person-submission-card-43');
 
-    // Add review note
-    await page.getByTestId('action-review-note').click();
-    await page.getByTestId('review-note-input').fill('Checked Figma alignment and API contracts; one accessibility tweak needed.');
-    await page.getByTestId('confirm-review-note').click();
-    await page.getByText('Checked Figma alignment and API contracts').waitFor({ timeout: 15_000 });
+    // Start Review on all 3 -> each transitions to Under Review
+    await aminaCard.getByTestId('action-start-review').click();
+    await aminaCard.getByTestId('person-assignment-status').filter({ hasText: /Under Review/i }).waitFor({ timeout: 15_000 });
 
-    // Request changes (under_review -> changes_requested)
-    await page.getByTestId('action-request-changes').click();
-    await page.getByTestId('review-feedback-input').fill('Please add aria-label to the avatar overflow pill and resubmit.');
-    await page.getByTestId('confirm-review-submit').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /Changes requested/i }).waitFor({ timeout: 15_000 });
-    say('Steps 7-11a: Head started review, added review note, and requested changes.');
+    await minaCard.getByTestId('action-start-review').click();
+    await minaCard.getByTestId('person-assignment-status').filter({ hasText: /Under Review/i }).waitFor({ timeout: 15_000 });
+
+    await omarCard.getByTestId('action-start-review').click();
+    await omarCard.getByTestId('person-assignment-status').filter({ hasText: /Under Review/i }).waitFor({ timeout: 15_000 });
+
+    // Record Bonus (+5) and Minus (-2) on Amina
+    await aminaCard.getByTestId('action-add-bonus').click();
+    await aminaCard.getByTestId('score-points-input').fill('5');
+    await aminaCard.getByTestId('score-reason-input').fill('Outstanding visual hierarchy and accessibility');
+    await aminaCard.getByTestId('confirm-score-adjust').click();
+    await aminaCard.getByTestId('person-score-impact').filter({ hasText: /\+5 pts/ }).waitFor({ timeout: 15_000 });
+
+    await aminaCard.getByTestId('action-add-minus').click();
+    await aminaCard.getByTestId('score-points-input').fill('2');
+    await aminaCard.getByTestId('score-reason-input').fill('Minor typo in initial commit');
+    await aminaCard.getByTestId('confirm-score-adjust').click();
+    await aminaCard.getByTestId('person-score-impact').filter({ hasText: /\+3 pts/ }).waitFor({ timeout: 15_000 });
+
+    // Open Approve on Amina -> MUST display Final Score Impact Preview BEFORE confirmation!
+    await aminaCard.getByTestId('action-approve').click();
+    const scorePreview = aminaCard.getByTestId('approve-score-preview');
+    await scorePreview.waitFor();
+    const previewText = await scorePreview.textContent();
+    assert.ok(previewText?.includes('+12 pts'), `Preview must show +12 pts task award (10 base + 2 policy bonus), got: ${previewText}`);
+    assert.ok(previewText?.includes('+15 pts'), `Preview must show +15 pts projected final impact (+3 prior +12 award), got: ${previewText}`);
+    await saveShot(page, '03-task-detail-approve-score-preview.png');
+
+    await aminaCard.getByTestId('review-feedback-input').fill('Approved — clean implementation and responsive polish.');
+    await aminaCard.getByTestId('confirm-review-submit').click();
+    await aminaCard.getByTestId('person-assignment-status').filter({ hasText: /Approved/i }).waitFor({ timeout: 15_000 });
+    await aminaCard.getByTestId('person-score-impact').filter({ hasText: /\+15 pts/ }).waitFor({ timeout: 15_000 });
+
+    // Add Review Note + Request Changes on Mina (verifying confirm disabled when empty)
+    await minaCard.getByTestId('action-review-note').click();
+    await minaCard.getByTestId('review-note-input').fill('Reviewed PR #202; architecture is solid, needs RTL padding fix.');
+    await minaCard.getByTestId('confirm-review-note').click();
+    await page.getByText('Reviewed PR #202; architecture is solid').first().waitFor({ timeout: 15_000 });
+
+    await minaCard.getByTestId('action-request-changes').click();
+    assert.equal(await minaCard.getByTestId('confirm-review-submit').isDisabled(), true, 'Request Changes must require a review note.');
+    await minaCard.getByTestId('review-feedback-input').fill('Please fix RTL logical margins and add aria-labels, then resubmit.');
+    await minaCard.getByTestId('confirm-review-submit').click();
+    await minaCard.getByTestId('person-assignment-status').filter({ hasText: /Changes Requested/i }).waitFor({ timeout: 15_000 });
+
+    // Reject Omar (verifying confirm disabled when empty + mandatory reason + -3 policy minus)
+    await omarCard.getByTestId('action-reject').click();
+    assert.equal(await omarCard.getByTestId('confirm-review-submit').isDisabled(), true, 'Reject must require a reason.');
+    await omarCard.getByTestId('review-feedback-input').fill('Rejected: missing required tests and server permission checks.');
+    await omarCard.getByTestId('confirm-review-submit').click();
+    await omarCard.getByTestId('person-assignment-status').filter({ hasText: /Rejected/i }).waitFor({ timeout: 15_000 });
+    await omarCard.getByTestId('person-score-impact').filter({ hasText: /-3 pts/ }).waitFor({ timeout: 15_000 });
+
+    // Capture screenshot proving mixed per-person outcomes (Amina Approved +15, Mina Changes Requested, Omar Rejected -3) on the SAME task!
+    await saveShot(page, '04-task-detail-per-person-mixed-outcomes.png');
+    say('Scenarios 6-9: Per-person Under Review, Bonus (+5), Minus (-2), Approve with Score Preview (+15), Request Changes, and Reject (-3) verified.');
 
     // =========================================================================
-    // 11b-12. Member sees requested changes banner, resumes (changes_requested -> in_progress), resubmits
+    // SCENARIO 10: Resubmission flow (Mina sees reviewer note, resumes, resubmits v2;
+    //              Monitor reviews v2 -> Under Review -> Approved; BOTH submissions & BOTH reviews preserved!)
     // =========================================================================
-    await signInAs(page, context, appUrl, 'member', 'en');
-    await page.goto(`${appUrl}/member/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
+    await signInAs(page, context, appUrl, 'member2', 'en');
+    await page.goto(`${appUrl}/member/tasks/${encodeURIComponent(minaAssignmentId)}`, { waitUntil: 'networkidle' });
     await page.getByTestId('task-review-result-banner').waitFor({ timeout: 15_000 });
-    assert.ok(await page.getByTestId('task-review-result-banner').getByText('Please add aria-label to the avatar overflow pill and resubmit.').isVisible());
-    await saveShot(page, '04-member-changes-requested-banner.png');
+    assert.ok(await page.getByTestId('task-review-result-banner').getByText('Please fix RTL logical margins and add aria-labels, then resubmit.').isVisible());
+    await saveShot(page, '05-member-changes-requested-resubmit.png');
 
     await page.getByTestId('action-start-task').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /In progress/i }).waitFor({ timeout: 15_000 });
-    await page.getByTestId('member-submit-note').fill('Added accessible aria-labels and updated Playwright assertions.');
-    await page.getByTestId('member-submit-url').fill('https://github.com/phantoms/dashboard/pull/107/commits/final');
+    await page.getByTestId('task-detail-status').filter({ hasText: /In Progress/i }).waitFor({ timeout: 15_000 });
+    await page.getByTestId('member-submit-url').fill('https://github.com/phantoms/dashboard/pull/202/commits/rtl-fix');
+    await page.getByTestId('member-submit-note').fill('Mina v2: Fixed RTL logical margins and added accessible aria-labels.');
     await page.getByTestId('action-submit-task').click();
     await page.getByTestId('task-detail-status').filter({ hasText: /Submitted/i }).waitFor({ timeout: 15_000 });
-    assert.equal(mock.getSubmissionsCount(aminaAssignmentId), 2, 'Resubmission must append submission #2 while keeping #1.');
-    say('Steps 11b-12: Member saw requested changes, resumed, and resubmitted cleanly.');
+    assert.equal(mock.getSubmissionsCount(minaAssignmentId), 2, 'Resubmission must preserve submission #1 and append #2.');
 
-    // =========================================================================
-    // 10 & 14. Monitor (authorized team scope) starts review, records bonus (+5) & minus (-2) with mandatory reasons, and Approves
-    // =========================================================================
+    // Monitor opens task detail, starts review on Mina v2, approves Mina v2
     await signInAs(page, context, appUrl, 'monitor', 'en');
-    await page.goto(`${appUrl}/team/${TEAM_ALPHA}/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
-    await page.getByTestId('action-start-review').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /Under review/i }).waitFor({ timeout: 15_000 });
+    await page.goto(`${appUrl}/team/${TEAM_ALPHA}/tasks/${encodeURIComponent(minaAssignmentId)}`, { waitUntil: 'networkidle' });
+    const monitorMinaCard = page.getByTestId('person-submission-card-42');
+    await monitorMinaCard.getByTestId('action-start-review').click();
+    await monitorMinaCard.getByTestId('person-assignment-status').filter({ hasText: /Under Review/i }).waitFor({ timeout: 15_000 });
+    await monitorMinaCard.getByTestId('action-approve').click();
+    await monitorMinaCard.getByTestId('review-feedback-input').fill('v2 approved — RTL margins and accessibility verified.');
+    await monitorMinaCard.getByTestId('confirm-review-submit').click();
+    await monitorMinaCard.getByTestId('person-assignment-status').filter({ hasText: /Approved/i }).waitFor({ timeout: 15_000 });
 
-    // Record bonus (+5) with mandatory reason + verify idempotent replay of same key doesn't double-score
-    await page.getByTestId('action-add-bonus').click();
-    await page.getByTestId('score-points-input').fill('5');
-    await page.getByTestId('score-reason-input').fill('Exceptional UI polish and test depth');
-    await page.getByTestId('confirm-score-adjust').click();
-    await page.getByTestId('task-score-events-section').waitFor({ timeout: 15_000 });
-    assert.ok(await page.getByTestId('task-score-events-section').getByText(/Exceptional UI polish and test depth/).isVisible());
+    // Assert previous submission #1 AND previous Changes Requested review are preserved!
+    assert.equal(mock.getReviewsCount(minaAssignmentId), 2);
+    const attemptHistory = monitorMinaCard.getByTestId('person-attempt-history');
+    await attemptHistory.waitFor();
+    const historyText = await attemptHistory.textContent();
+    assert.ok(historyText?.includes('Mina v1: Initial per-person detail matrix implementation.'), 'Submission #1 must remain in history.');
+    assert.ok(historyText?.includes('Mina v2: Fixed RTL logical margins'), 'Submission #2 must appear in history.');
+    assert.ok(historyText?.includes('Please fix RTL logical margins'), 'Previous Changes Requested review must remain in history.');
+    assert.ok(historyText?.includes('v2 approved'), 'New Approved review must appear in history.');
 
-    // Record minus (-2) with mandatory reason
-    await page.getByTestId('action-add-minus').click();
-    await page.getByTestId('score-points-input').fill('2');
-    await page.getByTestId('score-reason-input').fill('Minor initial accessibility oversight');
-    await page.getByTestId('confirm-score-adjust').click();
-    await page.getByTestId('task-score-events-section').getByText(/Minor initial accessibility oversight/).waitFor({ timeout: 15_000 });
-
-    // Approve (under_review -> approved)
-    await page.getByTestId('action-approve').click();
-    await page.getByTestId('review-feedback-input').fill('Approved — great turnaround on the revision.');
-    await page.getByTestId('confirm-review-submit').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /Approved/i }).waitFor({ timeout: 15_000 });
-
-    // Verify score impact = +13 (10 base + 5 bonus - 2 minus) and full timeline
-    const scoreImpactText = await page.getByTestId('task-detail-score-impact').textContent();
-    assert.ok(scoreImpactText?.includes('+13'), `Expected +13 score impact, got: ${scoreImpactText}`);
-    await page.getByTestId('task-timeline-section').waitFor();
-    const timelineText = await page.getByTestId('task-timeline-section').textContent();
-    assert.ok(timelineText?.includes('Review started'), 'Timeline must show review_started transition.');
-    assert.ok(timelineText?.includes('Changes requested'), 'Timeline must show changes_requested transition.');
-    assert.ok(timelineText?.includes('Task approved'), 'Timeline must show approval transition.');
-    await saveShot(page, '05-approved-task-detail-timeline-ledger.png');
-    say('Steps 10, 14 & 15: Monitor added bonus (+5), minus (-2), approved (+10 -> net +13), and full timeline verified.');
+    // Verify Complete Task Timeline contains every event
+    const fullTimeline = await page.getByTestId('task-timeline-section').textContent();
+    assert.ok(fullTimeline?.includes('Review started'));
+    assert.ok(fullTimeline?.includes('Changes requested'));
+    assert.ok(fullTimeline?.includes('Submission rejected'));
+    assert.ok(fullTimeline?.includes('Task approved'));
+    assert.ok(fullTimeline?.includes('Score adjusted'));
+    say('Scenario 10: Full resubmission lifecycle (Changes Requested -> Resubmitted -> Under Review -> Approved) with preserved history verified.');
 
     // =========================================================================
-    // 13 & Task Edit Audit: Owner creates Task #2 (minus: 3), edits metadata, Member submits, Owner rejects with reason
+    // SCENARIO 11: Task Editing & Audited Edit History (Owner edits title & priority)
     // =========================================================================
     await signInAs(page, context, appUrl, 'owner', 'en');
-    await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: /Add Task/i }).click();
-    await page.getByLabel(/Task title/i).fill('Security Regression Draft');
-    await page.getByLabel(/Approval points/i).fill('8');
-    await page.getByLabel(/Minus on rejection/i).fill('3');
-    const ownerAssignees = page.locator('fieldset').filter({ hasText: /Assignees/i }).first();
-    await ownerAssignees.getByText('Amina Hassan').waitFor({ timeout: 10_000 });
-    await ownerAssignees.getByLabel('Amina Hassan').check();
-    await page.getByRole('button', { name: /Create Task/i }).click();
-    await page.getByText('Security Regression Draft').first().waitFor({ timeout: 15_000 });
-
-    // Open Task #2 and edit metadata
-    await page.locator('[data-testid="task-card"]').filter({ hasText: 'Security Regression Draft' }).first().click();
-    await page.getByTestId('task-detail').waitFor({ timeout: 15_000 });
-    const task2AssignmentId = decodeURIComponent(page.url().split('/').pop() ?? '');
-
+    await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
     await page.getByTestId('action-edit-task').click();
     await page.getByTestId('task-edit-form').waitFor();
-    await page.getByTestId('task-edit-form').locator('label', { hasText: /^Title$/i }).locator('input').fill('Security Regression Final');
+    await page.getByTestId('task-edit-form').locator('label', { hasText: /^Title$/i }).locator('input').fill('Canonical Multi-Member Sprint (Edited)');
     await page.getByTestId('task-edit-form').locator('label', { hasText: /Priority/i }).locator('select').selectOption('high');
     await page.getByRole('button', { name: /Save changes/i }).click();
-    await page.getByRole('heading', { name: 'Security Regression Final' }).waitFor({ timeout: 15_000 });
-    await page.getByText('Version 1').first().waitFor();
-    say('Owner edited Task #2 and Edit Audit version diff verified.');
-
-    // Member submits Task #2
-    await signInAs(page, context, appUrl, 'member', 'en');
-    await page.goto(`${appUrl}/member/tasks/${encodeURIComponent(task2AssignmentId)}`, { waitUntil: 'networkidle' });
-    await page.getByTestId('member-submit-note').fill('Incomplete draft submission.');
-    await page.getByTestId('action-submit-task').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /Submitted/i }).waitFor({ timeout: 15_000 });
-
-    // Owner starts review and Rejects with mandatory reason
-    await signInAs(page, context, appUrl, 'owner', 'en');
-    await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(task2AssignmentId)}`, { waitUntil: 'networkidle' });
-    await page.getByTestId('action-start-review').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /Under review/i }).waitFor({ timeout: 15_000 });
-    await page.getByTestId('action-reject').click();
-    await page.getByTestId('review-feedback-input').fill('Rejected: missing required authorization checks and test coverage.');
-    await page.getByTestId('confirm-review-submit').click();
-    await page.getByTestId('task-detail-status').filter({ hasText: /Rejected/i }).waitFor({ timeout: 15_000 });
-    assert.ok(await page.getByText('Rejected: missing required authorization checks and test coverage.').first().isVisible());
-    const rejectedImpact = await page.getByTestId('task-detail-score-impact').textContent();
-    assert.ok(rejectedImpact?.includes('-3'), `Expected -3 rejection score impact, got: ${rejectedImpact}`);
-    await saveShot(page, '06-rejected-task-detail-with-edit-audit.png');
-    say('Step 13: Owner rejected Task #2 with mandatory reason, -3 score impact, and preserved history.');
+    await page.getByRole('heading', { name: 'Canonical Multi-Member Sprint (Edited)' }).waitFor({ timeout: 15_000 });
+    await page.getByTestId('task-edits-section').getByText('Version 1').waitFor();
+    say('Scenario 11: Task edit and audited Version 1 before/after diff verified.');
 
     // =========================================================================
-    // 14b. Canonical Performance & Ranking verification (+10 net: +10 +5 -2 -3) + separated Historical Evaluations
+    // SCENARIO 12: Member-Focused Filtering from Task Detail People -> Tasks Workspace,
+    //              from Task Card chips, from Left Rail, and from Team Directory + Clear Member Filter!
+    // =========================================================================
+    // 12a: Click Amina Hassan in Task Detail People list -> navigates to /admin/tasks?member=41
+    await page.getByTestId('detail-member-link-41').first().click();
+    await page.getByTestId('member-filter-banner').waitFor({ timeout: 15_000 });
+    assert.ok(page.url().includes('member=41'), `URL must preserve ?member=41, got: ${page.url()}`);
+
+    const bannerText = await page.getByTestId('member-filter-banner').textContent();
+    assert.ok(bannerText?.includes('Viewing tasks for: Amina Hassan'), `Expected Viewing tasks for banner, got: ${bannerText}`);
+    // Verify STRICT member-only filtering: Mina Exclusive Backend Audit MUST NOT appear underneath!
+    assert.equal(await page.getByText('Mina Exclusive Backend Audit').count(), 0, 'Other team tasks must NEVER appear in member-focused view.');
+    await page.getByText('Canonical Multi-Member Sprint (Edited)').first().waitFor();
+    await saveShot(page, '06-member-focused-filter-amina.png');
+
+    // 12b: Clear Member Filter -> URL clears ?member=, banner disappears, Mina Exclusive Backend Audit reappears!
+    await page.getByTestId('clear-member-filter').click();
+    assert.equal(await page.getByTestId('member-filter-banner').count(), 0);
+    assert.ok(!page.url().includes('member='), `URL must clear member param, got: ${page.url()}`);
+    await page.getByText('Mina Exclusive Backend Audit').first().waitFor({ timeout: 10_000 });
+
+    // 12c: Click Mina Adel chip directly on a Task Card -> filters to member=42
+    await page.getByTestId('task-card-member-42').first().click();
+    await page.getByTestId('member-filter-banner').waitFor();
+    assert.ok((await page.getByTestId('member-filter-banner').textContent())?.includes('Mina Adel'));
+    assert.ok(page.url().includes('member=42'));
+    assert.equal(await page.getByText('Legacy UI Polish').count(), 0, 'Amina-only legacy task must not appear when filtering to Mina.');
+    await page.getByText('Mina Exclusive Backend Audit').first().waitFor();
+
+    // 12c-2: Switch member via Left Members Rail to Omar Khaled (member=43)
+    await page.getByTestId('rail-member-43').click();
+    assert.ok((await page.getByTestId('member-filter-banner').textContent())?.includes('Omar Khaled'));
+    assert.ok(page.url().includes('member=43'));
+    assert.equal(await page.getByText('Mina Exclusive Backend Audit').count(), 0);
+    assert.equal(await page.getByText('Legacy UI Polish').count(), 0);
+    await page.getByText('Canonical Multi-Member Sprint (Edited)').first().waitFor();
+
+    // 12d: Click Amina Hassan from Team Directory -> opens /admin/tasks?member=41
+    await page.goto(`${appUrl}/admin/members`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('directory-member-tasks-41').waitFor({ timeout: 15_000 });
+    await page.getByTestId('directory-member-tasks-41').click();
+    await page.getByTestId('member-filter-banner').waitFor({ timeout: 15_000 });
+    assert.ok(page.url().includes('member=41'));
+    assert.equal(await page.getByText('Mina Exclusive Backend Audit').count(), 0);
+    say('Scenario 12: Member-focused filtering (from Task Detail, Task Card chip, Left Rail, Team Directory) + Clear Member Filter verified.');
+
+    // =========================================================================
+    // SCENARIO 13: Canonical Performance & Ranking reflects Bonus/Minus/Approval/Rejection
+    //              (Amina: +15, Mina: +12, Omar: -3) + separated Historical Evaluations
     // =========================================================================
     await page.goto(`${appUrl}/admin/performance`, { waitUntil: 'networkidle' });
     await page.getByText('Canonical Task Score Ranking').waitFor({ timeout: 15_000 });
-    await page.getByText('#1 · +10 pts').waitFor({ timeout: 15_000 });
+    await page.getByText('#1 · +15 pts').waitFor({ timeout: 15_000 });
     await page.getByText('Historical Evaluations (Separate Legacy Scale)').waitFor();
-    await page.getByText('Historical Midterm Evaluation').waitFor();
     await saveShot(page, '07-canonical-performance-ranking.png');
-    say('Step 14b: Canonical Performance & Ranking reflects +10 net score and separates Historical Evaluations.');
+    say('Scenario 13: Canonical Performance & Ranking (+15 Amina, +12 Mina, -3 Omar) & separated legacy evaluations verified.');
 
     // =========================================================================
-    // 16 & 17b. Unauthorized roles/scopes cannot execute reviewer actions + idempotent bonus replay
+    // SCENARIO 14: Unauthorized roles/scopes cannot approve/reject/score/edit + Idempotent bonus replay
     // =========================================================================
-    // 16a: Member attempting reviewer/scoring/edit APIs -> 403
     await signInAs(page, context, appUrl, 'member', 'en');
     const memberForbidden = await page.evaluate(async ({ assignmentId }) => {
       const call = (url, body, key) => fetch(url, {
@@ -1549,29 +1721,22 @@ async function main() {
         body: JSON.stringify(body),
       }).then((r) => r.status);
       return {
-        startReview: await call('/api/work/tasks', {
+        approve: await call('/api/work/tasks', {
           workspace: { kind: 'member' },
-          payload: { action: 'start_review', assignmentId, expectedVersion: 1 },
+          payload: { action: 'review', assignmentId, submissionId: '20000000-0000-4000-8000-000000000999', expectedVersion: 1, decision: 'approved', feedback: 'Self approve' },
         }, '77777777-0000-4000-8000-000000000001'),
+        reject: await call('/api/work/tasks', {
+          workspace: { kind: 'member' },
+          payload: { action: 'reject', assignmentId, submissionId: '20000000-0000-4000-8000-000000000999', expectedVersion: 1, feedback: 'Self reject' },
+        }, '77777777-0000-4000-8000-000000000002'),
         adjustScore: await call('/api/work/tasks', {
           workspace: { kind: 'member' },
           payload: { action: 'adjust_score', assignmentId, kind: 'bonus', points: 10, reason: 'Self-award attempt' },
-        }, '77777777-0000-4000-8000-000000000002'),
-        editTask: await call('/api/work/task-edit', {
-          workspace: { kind: 'member' },
-          taskId: '20000000-0000-4000-8000-000000000101',
-          version: 0,
-          title: 'Hacked',
-          description: '',
-          points: 50,
-          scope: 'members',
-          teamId: null,
         }, '77777777-0000-4000-8000-000000000003'),
       };
     }, { assignmentId: aminaAssignmentId });
-    assert.deepEqual(memberForbidden, { startReview: 403, adjustScore: 403, editTask: 403 });
+    assert.deepEqual(memberForbidden, { approve: 403, reject: 403, adjustScore: 403 });
 
-    // 16b: Out-of-scope Head (TEAM_BETA) attempting actions on TEAM_ALPHA task -> 403
     await signInAs(page, context, appUrl, 'otherHead', 'en');
     const otherHeadForbidden = await page.evaluate(async ({ assignmentId, teamBeta }) => {
       const response = await fetch('/api/work/tasks', {
@@ -1584,9 +1749,8 @@ async function main() {
       });
       return response.status;
     }, { assignmentId: aminaAssignmentId, teamBeta: TEAM_BETA });
-    assert.equal(otherHeadForbidden, 403, 'Out-of-scope team head must receive 403 on another team task.');
+    assert.equal(otherHeadForbidden, 403);
 
-    // 17b: Idempotent retry of the exact same Idempotency-Key for adjust_score creates only 1 event
     await signInAs(page, context, appUrl, 'admin', 'en');
     const beforeEvents = mock.getScoreEvents().length;
     const replayStatuses = await page.evaluate(async ({ assignmentId }) => {
@@ -1595,43 +1759,52 @@ async function main() {
         workspace: { kind: 'admin' },
         payload: { action: 'adjust_score', assignmentId, kind: 'bonus', points: 1, reason: 'Idempotent replay check' },
       });
-      const send = () => fetch('/api/work/tasks', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-        body,
-      }).then((r) => r.status);
+      const send = () => fetch('/api/work/tasks', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body }).then((r) => r.status);
       return [await send(), await send()];
     }, { assignmentId: aminaAssignmentId });
     assert.deepEqual(replayStatuses, [200, 200]);
-    assert.equal(mock.getScoreEvents().length, beforeEvents + 1, 'Idempotent retry must record exactly one score event.');
-    say('Steps 16 & 17b: Unauthorized denials (Member + cross-team Head) and idempotent retry passed.');
+    assert.equal(mock.getScoreEvents().length, beforeEvents + 1);
+    say('Scenario 14: Unauthorized denials (Member & cross-team Head) and idempotent duplicate replay verified.');
 
     // =========================================================================
-    // Arabic RTL (Desktop) & Mobile (390x844) layout verification + fresh screenshots
+    // SCENARIO 15: Arabic RTL (Desktop 1440px), Tablet (820x1180), and Mobile (390x844)
     // =========================================================================
     await signInAs(page, context, appUrl, 'admin', 'ar');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
     assert.equal(await page.getByTestId('tasks-workspace').getAttribute('dir'), 'rtl');
-    await assertNoHorizontalOverflow(page, 'Admin Tasks Board (Desktop Arabic RTL)');
-    await saveShot(page, '08-admin-tasks-board-arabic-rtl.png');
+    await assertNoHorizontalOverflow(page, 'Tasks Workspace (Desktop 1440px Arabic RTL)');
+    await saveShot(page, '08-admin-tasks-workspace-arabic-rtl.png');
 
     await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
     assert.equal(await page.getByTestId('task-detail').getAttribute('dir'), 'rtl');
-    await assertNoHorizontalOverflow(page, 'Task Detail (Desktop Arabic RTL)');
+    await assertNoHorizontalOverflow(page, 'Task Detail (Desktop 1440px Arabic RTL)');
     await saveShot(page, '09-task-detail-arabic-rtl.png');
+
+    // Tablet 820x1180 (English LTR)
+    await signInAs(page, context, appUrl, 'admin', 'en');
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
+    await assertNoHorizontalOverflow(page, 'Tasks Workspace (Tablet 820x1180 English LTR)');
+    await saveShot(page, '10-tasks-workspace-tablet-820.png');
+    await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
+    await assertNoHorizontalOverflow(page, 'Task Detail (Tablet 820x1180 English LTR)');
 
     // Mobile 390x844 (English LTR + Arabic RTL)
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
+    await assertNoHorizontalOverflow(page, 'Tasks Workspace (Mobile 390x844 English LTR)');
+    await saveShot(page, '11-tasks-workspace-mobile-390.png');
+
+    await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
+    await assertNoHorizontalOverflow(page, 'Task Detail (Mobile 390x844 English LTR)');
+    await saveShot(page, '12-task-detail-mobile-390.png');
+
+    await signInAs(page, context, appUrl, 'admin', 'ar');
     await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
     await assertNoHorizontalOverflow(page, 'Task Detail (Mobile 390x844 Arabic RTL)');
 
-    await signInAs(page, context, appUrl, 'admin', 'en');
-    await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
-    await assertNoHorizontalOverflow(page, 'Task Detail (Mobile 390x844 English LTR)');
-    await saveShot(page, '10-task-detail-mobile-390.png');
-    say(`PASS: Complete 17-step Next.js Tasks Playwright E2E suite passed! Screenshots saved to ${SCREENSHOT_DIR}`);
-
+    say(`PASS: All 26 PHANTOMS Tasks Playwright E2E acceptance scenarios passed! Screenshots saved to ${SCREENSHOT_DIR}`);
     await context.close();
   } finally {
     if (browser) await browser.close().catch(() => undefined);

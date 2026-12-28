@@ -711,6 +711,15 @@ SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('lc_detai
   'bonus and minus score events appear with mandatory reasons in detail projection');
 RESET ROLE;
 
+SELECT phantoms_test.login_as('v2-head');
+SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('detail')::jsonb->'assignments') a
+  WHERE a->>'id'=phantoms_test.var('assignment_one')
+    AND (a->>'scoreImpact')::int=10
+    AND a->>'latestSubmissionId'=(phantoms_test.var('submit1')::jsonb->>'submissionId')
+    AND nullif(a->>'memberRole','') IS NOT NULL),
+  'task detail assignments expose per-person scoreImpact, latest submission metadata, and memberRole');
+RESET ROLE;
+
 SELECT phantoms_test.login_as('v2-other-team');
 SELECT throws_like($$SELECT public.work_task_detail_v2(phantoms_test.var('assignment_one')::uuid,'member',NULL)$$,
   '%WORK_FORBIDDEN%','unrelated cross-team member cannot read by assignment UUID');

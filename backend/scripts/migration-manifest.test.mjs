@@ -58,7 +58,7 @@ test('the repository preserves exactly 24 initialization migrations plus registe
 test('the forward manifest preserves provenance and records the applied Owner erasure migration', () => {
   const forward = JSON.parse(readFileSync(forwardManifestPath, 'utf8'));
   assert.equal(currentManifest.length, EXPECTED_MIGRATION_COUNT);
-  assert.equal(forward.length, 88);
+  assert.equal(forward.length, 89);
   const appUsage = forward[24];
   assert.equal(appUsage.version, '20261121090000');
   assert.equal(appUsage.name, 'member_app_usage');
@@ -199,7 +199,7 @@ test('the forward manifest preserves provenance and records the applied Owner er
   assert.equal(webProjects.canonical_repository_filename,
     'backend/supabase/migrations/20261120223000_web_projects_foundation.sql');
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, webProjects.canonical_repository_filename))).digest('hex'), webProjects.sha256);
-  const taskModelV2 = forward.at(-2);
+  const taskModelV2 = forward.at(-3);
   assert.equal(taskModelV2.version, '20261227190000');
   assert.equal(taskModelV2.name, 'work_task_model_v2');
   assert.equal(taskModelV2.production_status, 'applied');
@@ -209,7 +209,7 @@ test('the forward manifest preserves provenance and records the applied Owner er
   assert.equal(taskModelV2.original_source_version, taskModelV2.version);
   assert.equal(taskModelV2.original_source_filename, taskModelV2.canonical_repository_filename);
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, taskModelV2.canonical_repository_filename))).digest('hex'), taskModelV2.sha256);
-  const canonicalTaskProjection = forward.at(-1);
+  const canonicalTaskProjection = forward.at(-2);
   assert.equal(canonicalTaskProjection.version, '20261227230000');
   assert.equal(canonicalTaskProjection.name, 'work_canonical_task_projection');
   assert.equal(canonicalTaskProjection.production_status, 'not_applied');
@@ -219,6 +219,16 @@ test('the forward manifest preserves provenance and records the applied Owner er
   assert.equal(canonicalTaskProjection.original_source_version, canonicalTaskProjection.version);
   assert.equal(canonicalTaskProjection.original_source_filename, canonicalTaskProjection.canonical_repository_filename);
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, canonicalTaskProjection.canonical_repository_filename))).digest('hex'), canonicalTaskProjection.sha256);
+  const taskDetailVisibility = forward.at(-1);
+  assert.equal(taskDetailVisibility.version, '20261228200000');
+  assert.equal(taskDetailVisibility.name, 'work_task_detail_per_person_visibility');
+  assert.equal(taskDetailVisibility.production_status, 'not_applied');
+  assert.equal(taskDetailVisibility.remote_applied_timestamp, null);
+  assert.equal(taskDetailVisibility.canonical_repository_filename,
+    'backend/supabase/migrations/20261228200000_work_task_detail_per_person_visibility.sql');
+  assert.equal(taskDetailVisibility.original_source_version, taskDetailVisibility.version);
+  assert.equal(taskDetailVisibility.original_source_filename, taskDetailVisibility.canonical_repository_filename);
+  assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, taskDetailVisibility.canonical_repository_filename))).digest('hex'), taskDetailVisibility.sha256);
 });
 
 test('new manifest provenance is anchored to the historical 85a36fc manifest and canonical bytes', () => {

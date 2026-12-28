@@ -12,12 +12,12 @@ export default async function TeamTasksPage({
   searchParams,
 }: {
   params: Promise<{ teamId: string }>;
-  searchParams: Promise<{ filter?: string }>;
+  searchParams: Promise<{ filter?: string | string[]; member?: string | string[] }>;
 }) {
   const { teamId } = await params;
   const { workspace } = await requireWorkspace('team', teamId);
   assertNavAllowed(workspace, `/team/${teamId}/tasks`);
-  const { data, loadError, filter } = await loadTasksPage(workspace, `/team/${teamId}/tasks`, searchParams);
+  const { data, loadError, filter, memberId } = await loadTasksPage(workspace, `/team/${teamId}/tasks`, searchParams);
   return (
     <TasksWorkspaceView
       kind="team"
@@ -27,6 +27,7 @@ export default async function TeamTasksPage({
       counts={data?.counts ?? EMPTY_TASK_COUNTS}
       scope={data?.scope ?? { kind: 'team', teamId, teamName: workspace.label, memberId: null, roleLabel: workspace.roleLabel, label: workspace.label, basePath: `/team/${teamId}` }}
       initialFilter={filter}
+      initialMemberId={memberId}
       loadError={loadError}
       canCreate={true}
     />

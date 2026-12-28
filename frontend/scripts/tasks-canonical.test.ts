@@ -9,7 +9,7 @@ import {
   summarize,
 } from '../src/next/tasks/canonical';
 import { withCanonicalTaskStats } from '../src/features/dashboard/metrics';
-import { parseTaskFilter } from '../src/next/server/tasks-types';
+import { parseTaskFilter, parseTaskMemberFilter } from '../src/next/server/tasks-types';
 
 test('Cairo deadline: date-only means end of the Cairo day (EET +2 / EEST +3)', () => {
   assert.equal(cairoEndOfDay('2026-12-27'), '2026-12-27T21:59:59.999Z');
@@ -163,4 +163,13 @@ test('filter parsing is strict', () => {
   assert.equal(parseTaskFilter('unknown'), 'unknown');
   assert.equal(parseTaskFilter('nope'), 'all');
   assert.equal(parseTaskFilter(undefined), 'all');
+
+  assert.equal(parseTaskMemberFilter('41'), 41);
+  assert.equal(parseTaskMemberFilter(['42', '99']), 42);
+  assert.equal(parseTaskMemberFilter(7), 7);
+  assert.equal(parseTaskMemberFilter('0'), null);
+  assert.equal(parseTaskMemberFilter('-5'), null);
+  assert.equal(parseTaskMemberFilter('abc'), null);
+  assert.equal(parseTaskMemberFilter('41; DROP TABLE'), null);
+  assert.equal(parseTaskMemberFilter(undefined), null);
 });

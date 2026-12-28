@@ -322,7 +322,17 @@ export function TeamDirectoryView({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                         <MemberAvatar member={member} />
                         <div style={{ minWidth: 0 }}>
-                          <h3 className="ph-member-name">{member.fullName}</h3>
+                          {snapshot.canManageTasks ? (
+                            <Link
+                              href={`${tasksBaseHref}?member=${member.id}`}
+                              className="ph-member-name-link"
+                              data-testid={`directory-member-link-${member.id}`}
+                            >
+                              <h3 className="ph-member-name">{member.fullName}</h3>
+                            </Link>
+                          ) : (
+                            <h3 className="ph-member-name">{member.fullName}</h3>
+                          )}
                           <p className="ph-member-sub">
                             {member.track} • {member.role}
                           </p>
@@ -416,7 +426,11 @@ export function TeamDirectoryView({
                         </span>
                       )}
                       {snapshot.canManageTasks && (
-                        <Link href={tasksBaseHref} className="ph-member-action">
+                        <Link
+                          href={`${tasksBaseHref}?member=${member.id}`}
+                          className="ph-member-action"
+                          data-testid={`directory-member-tasks-${member.id}`}
+                        >
                           {t('المهام', 'Tasks')}
                         </Link>
                       )}
@@ -431,7 +445,17 @@ export function TeamDirectoryView({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                       <MemberAvatar member={member} />
                       <div style={{ minWidth: 0 }}>
-                        <strong style={{ display: 'block', fontSize: 14 }}>{member.fullName}</strong>
+                        {snapshot.canManageTasks ? (
+                          <Link
+                            href={`${tasksBaseHref}?member=${member.id}`}
+                            className="ph-member-name-link"
+                            data-testid={`directory-member-list-link-${member.id}`}
+                          >
+                            <strong style={{ display: 'block', fontSize: 14 }}>{member.fullName}</strong>
+                          </Link>
+                        ) : (
+                          <strong style={{ display: 'block', fontSize: 14 }}>{member.fullName}</strong>
+                        )}
                         <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                           {member.teamName} • {member.track}
                           {member.githubHandle ? ` • @${member.githubHandle}` : ''}
@@ -442,6 +466,12 @@ export function TeamDirectoryView({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       {snapshot.canManageTasks && (
                         <>
+                          <Link
+                            href={`${tasksBaseHref}?member=${member.id}`}
+                            className="ph-member-action"
+                          >
+                            {t('المهام', 'Tasks')}
+                          </Link>
                           <span className="ph-badge" data-tone="primary">{member.progressPct}%</span>
                           <span className="ph-badge" data-tone="success">
                             {member.completedCount}/{member.totalAssigned}

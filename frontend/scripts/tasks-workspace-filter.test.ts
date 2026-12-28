@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { buildCanonical } from '../src/next/tasks/canonical';
-import { countTaskFilters, filterTaskGroups } from '../src/next/components/TasksWorkspaceView';
+import { countTaskFilters, filterTaskGroups, summarizeMemberTasks } from '../src/next/components/TasksWorkspaceView';
 
 const NOW = new Date('2026-12-27T00:00:00.000Z');
 
@@ -155,4 +155,55 @@ test('urgent, cancelled, and unknown filters include only their intended active 
   assert.equal(countTaskFilters(groups, true).urgent, 1);
   assert.equal(countTaskFilters(groups).cancelled, 1);
   assert.equal(countTaskFilters(groups, true).unknown, 1);
+});
+
+test('member-focused filtering shows only tasks assigned to that member with exact per-member status and counts', () => {
+  const canonical = buildCanonical([
+    // Task 1: Amina approved, Rami rejected
+    { source: 'work', assignmentId: 'a1', taskId: 't1', title: 'Shared Spec', state: 'approved', memberId: 1, memberName: 'Amina' },
+    { source: 'work', assignmentId: 'a2', taskId: 't1', title: 'Shared Spec', state: 'rejected', memberId: 2, memberName: 'Rami' },
+    // Task 2: Amina submitted + overdue, Rami not assigned
+    { source: 'work', assignmentId: 'a3', taskId: 't2', title: 'API Contract', state: 'submitted', deadline: '2026-12-20T00:00:00.000Z', memberId: 1, memberName: 'Amina' },
+    // Task 3: Amina under_review, Nour assigned
+    { source: 'work', assignmentId: 'a4', taskId: 't3', title: 'UI Polish', state: 'under_review', memberId: 1, memberName: 'Amina' },
+    { source: 'work', assignmentId: 'a5', taskId: 't3', title: 'UI Polish', state: 'assigned', memberId: 3, memberName: 'Nour' },
+    // Task 4: Amina changes_requested
+    { source: 'work', assignmentId: 'a6', taskId: 't4', title: 'Auth Guard', state: 'changes_requested', memberId: 1, memberName: 'Amina' },
+    // Task 5: Only Rami (must NOT leak when filtering to Amina)
+    { source: 'work', assignmentId: 'a7', taskId: 't5', title: 'Backend Only', state: 'in_progress', memberId: 2, memberName: 'Rami' },
+    // Task 6: Amina rejected + cancelled assignment ignored
+    { source: 'work', assignmentId: 'a8', taskId: 't6', title: 'Legacy Check', state: 'rejected', memberId: 1, memberName: 'Amina' },
+    { source: 'work', assignmentId: 'a9', taskId: 't7', title: 'Cancelled Work', state: 'cancelled', memberId: 1, memberName: 'Amina' },
+  ], NOW);
+
+  const aminaAll = filterTaskGroups(canonical.groups, 'all', '', false, 1);
+  assert.deepEqual(aminaAll.map((g) => g.taskId).sort(), ['t1', 't2', 't3', 't4', 't6']);
+  assert.ok(!aminaAll.some((g) => g.taskId === 't5'), 'other team tasks must never leak into member-focused view');
+  assert.ok(!aminaAll.some((g) => g.taskId === 't7'), 'cancelled assignments must not appear');
+  // On shared task t1, aggregate state was rejected (because of Rami), but for Amina it must be approved!
+  assert.equal(aminaAll.find((g) => g.taskId === 't1')?.state, 'approved');
+
+  const aminaApproved = filterTaskGroups(canonical.groups, 'approved', '', false, 1);
+  assert.deepEqual(aminaApproved.map((g) => g.taskId), ['t1']);
+
+  const summary = summarizeMemberTasks(canonical.items, 1);
+  assert.deepEqual(summary, {
+    total: 5,
+    notStarted: 0,
+    inProgress: 0,
+    submitted: 1,
+    underReview: 1,
+    approved: 1,
+    changesRequested: 1,
+    rejected: 1,
+    overdue: 1,
+  });
+
+  const aminaTabCounts = countTaskFilters(canonical.groups, false, 1);
+  assert.equal(aminaTabCounts.all, 5);
+  assert.equal(aminaTabCounts.approved, 1);
+  assert.equal(aminaTabCounts.review, 2);
+  assert.equal(aminaTabCounts.revision, 1);
+  assert.equal(aminaTabCounts.rejected, 1);
+  assert.equal(aminaTabCounts.overdue, 1);
 });

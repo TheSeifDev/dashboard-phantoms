@@ -363,33 +363,64 @@ export async function taskDetail(
       ? detailRows(row.assignments)
       : sourceAssignment ? [sourceAssignment as unknown as JsonRecord] : [];
   const now = new Date();
-  const assignmentRows = visibleAssignmentRows.map((assignment) => normalizeAssignment({
-    source: 'work',
-    assignmentId: assignment.id,
-    taskId: taskRow.id,
-    title: taskRow.title,
-    description: taskRow.description,
-    teamId: taskRow.team_id,
-    teamName: row.teamName,
-    state: assignment.state,
-    deadline: taskRow.deadline,
-    points: taskRow.points,
-    bonus: taskRow.bonus,
-    minus: taskRow.minus,
-    memberId: assignment.member_id,
-    memberName: assignment.memberName,
-    memberAvatarUrl: assignment.memberAvatarUrl ?? assignment.member_avatar_url,
-    createdAt: taskRow.created_at,
-    updatedAt: taskRow.updated_at,
-    taskUpdatedAt: taskRow.updated_at,
-    priority: taskRow.priority,
-    category: taskRow.category,
-    scope: taskRow.scope,
-    reference: taskRow.reference,
-    creator,
-    collaborators: row.collaborators,
-    reviewers: row.reviewers,
-  }, now));
+  const submissions = detailRows(row.submissions);
+  const rawScoreEvents = collaboratorOnlyView ? [] : detailRows(row.scoreEvents);
+  const latestSubmissionByAssignment = new Map<string, JsonRecord>();
+  for (const submission of collaboratorOnlyView ? [] : submissions) {
+    const aid = String(submission.assignment_id ?? submission.assignmentId ?? '');
+    if (!aid) continue;
+    const prev = latestSubmissionByAssignment.get(aid);
+    const prevVer = prev ? (detailNumber(prev.version) ?? 0) : -1;
+    const nextVer = detailNumber(submission.version) ?? 0;
+    if (!prev || nextVer >= prevVer) latestSubmissionByAssignment.set(aid, submission);
+  }
+  const scoreImpactByAssignment = new Map<string, number>();
+  for (const event of rawScoreEvents) {
+    const aid = detailText(event.assignmentId ?? event.assignment_id);
+    if (!aid) continue;
+    scoreImpactByAssignment.set(aid, (scoreImpactByAssignment.get(aid) ?? 0) + (detailNumber(event.points) ?? 0));
+  }
+  const assignmentRows = visibleAssignmentRows.map((assignment) => {
+    const aid = String(assignment.id ?? '');
+    const latestSub = latestSubmissionByAssignment.get(aid);
+    const assignmentScoreImpact =
+      detailNumber(assignment.scoreImpact ?? assignment.score_impact) ??
+      scoreImpactByAssignment.get(aid) ??
+      0;
+    return normalizeAssignment({
+      source: 'work',
+      assignmentId: assignment.id,
+      taskId: taskRow.id,
+      title: taskRow.title,
+      description: taskRow.description,
+      teamId: taskRow.team_id,
+      teamName: row.teamName,
+      state: assignment.state,
+      deadline: taskRow.deadline,
+      points: taskRow.points,
+      bonus: taskRow.bonus,
+      minus: taskRow.minus,
+      scoreImpact: assignmentScoreImpact,
+      memberId: assignment.member_id,
+      memberName: assignment.memberName,
+      memberAvatarUrl: assignment.memberAvatarUrl ?? assignment.member_avatar_url,
+      memberRole: assignment.memberRole ?? assignment.member_role,
+      createdAt: taskRow.created_at,
+      updatedAt: assignment.submittedAt ?? assignment.submitted_at ?? latestSub?.submitted_at ?? taskRow.updated_at,
+      taskUpdatedAt: taskRow.updated_at,
+      version: assignment.version,
+      latestSubmissionId: assignment.latestSubmissionId ?? assignment.latest_submission_id ?? latestSub?.id ?? null,
+      submissionUrl: assignment.submissionUrl ?? assignment.submission_url ?? latestSub?.url ?? null,
+      note: assignment.note ?? latestSub?.note ?? null,
+      priority: taskRow.priority,
+      category: taskRow.category,
+      scope: taskRow.scope,
+      reference: taskRow.reference,
+      creator,
+      collaborators: row.collaborators,
+      reviewers: row.reviewers,
+    }, now);
+  });
   const safeCollaboratorRow = normalizeAssignment({
     source: 'work', assignmentId: decodedId, taskId: taskRow.id, title: taskRow.title,
     description: taskRow.description, teamId: taskRow.team_id, teamName: row.teamName,
@@ -409,7 +440,6 @@ export async function taskDetail(
   const reviewerNameById = new Map(reviewerRows.map((reviewer) => [
     String(reviewer.id ?? ''), detailText(reviewer.name),
   ]));
-  const submissions = detailRows(row.submissions);
   const latestSourceSubmission = (collaboratorOnlyView ? [] : submissions)
     .filter((submission) => String(submission.assignment_id ?? submission.assignmentId ?? '') === (sourceAssignment?.id ?? ''))
     .sort((a, b) => (detailNumber(a.version) ?? 0) - (detailNumber(b.version) ?? 0))
@@ -456,7 +486,6 @@ export async function taskDetail(
       detail: detailText(event.detail) ?? detailText(details.note) ?? detailText(details.feedback) ?? detailText(details.reason),
     };
   });
-  const rawScoreEvents = collaboratorOnlyView ? [] : detailRows(row.scoreEvents);
   return {
     task: {
       ...taskGroup,

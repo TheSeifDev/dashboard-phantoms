@@ -18,6 +18,7 @@ type RecordFields = {
   date?: string;
   url?: string;
   href?: string;
+  linkHref?: string;
 };
 export type ProductRecord = {
   title: string;
@@ -26,6 +27,7 @@ export type ProductRecord = {
   date?: string;
   url?: string;
   href?: string;
+  linkHref?: string;
 };
 export type ProductPanel = {
   id: string;
@@ -77,6 +79,7 @@ function panel(
     records: rows(data).map((row) => {
       const url = fields.url ? str(row[fields.url]) : '';
       const href = fields.href ? str(row[fields.href]) : '';
+      const linkHref = fields.linkHref ? str(row[fields.linkHref]) : '';
       return {
         title: pick(row, fields.title) || 'Record',
         detail: pick(row, fields.detail),
@@ -84,6 +87,7 @@ function panel(
         date: fields.date ? str(row[fields.date]) : '',
         url: /^https?:\/\//i.test(url) ? url : undefined,
         href: uuid.test(href) ? href : undefined,
+        linkHref: /^\/(admin|team|member)\//.test(linkHref) ? linkHref : undefined,
       };
     }),
   };
@@ -416,7 +420,12 @@ function addCanonicalTaskPerformanceKpis(
   );
 }
 
-function canonicalPerformanceHistory(result: unknown) {
+function memberTasksLink(base: string, memberId: unknown): string {
+  const id = str(memberId);
+  return /^[1-9][0-9]*$/.test(id) ? `${base}/tasks?member=${id}` : '';
+}
+
+function canonicalPerformanceHistory(result: unknown, tasksBase?: string) {
   const data = obj(result);
   const ranking = rows(data.ranking).map((row) => {
     const numericScore = Number(row.score ?? 0) || 0;
@@ -424,6 +433,7 @@ function canonicalPerformanceHistory(result: unknown) {
     return {
       ...row,
       scoreSummary: `#${str(row.rank)} · ${sign}${numericScore} pts`,
+      memberTasksHref: tasksBase ? memberTasksLink(tasksBase, row.memberId) : '',
     };
   });
   const scoreHistory = rows(data.scoreHistory).map((event) => ({
@@ -431,6 +441,7 @@ function canonicalPerformanceHistory(result: unknown) {
     historyTitle: str(event.taskTitle) || `${str(event.type).replaceAll('_', ' ')} score event`,
     historyDetail: [str(event.memberName), str(event.reason)].filter(Boolean).join(' · '),
     scoreLabel: `${Number(event.points) > 0 ? '+' : ''}${str(event.points)} pts · ${str(event.type).replaceAll('_', ' ')}`,
+    memberTasksHref: tasksBase ? memberTasksLink(tasksBase, event.memberId) : '',
   }));
   const streaks = rows(data.streaks).map((streak) => ({
     ...streak,
@@ -438,6 +449,7 @@ function canonicalPerformanceHistory(result: unknown) {
     bestStreak: Number(streak.bestStreak ?? 0) || 0,
     lastApprovalDate: str(streak.lastApprovalDate),
     streakSummary: `${str(streak.currentStreak)} current · ${str(streak.bestStreak)} best`,
+    memberTasksHref: tasksBase ? memberTasksLink(tasksBase, streak.memberId) : '',
   }));
   return { ranking, scoreHistory, streaks };
 }
@@ -528,7 +540,18 @@ export async function productPage(
           { label: 'Approved', labelAr: 'المعتمدة', value: String(approved), tone: 'success' },
         );
       }
-      if (roster.length) add('Team Roster', roster, defaultFields, 'أعضاء الفريق');
+      if (roster.length) {
+        const canOpenMemberTasks = workspace.permissions.includes('tasks');
+        add(
+          'Team Roster',
+          roster.map((member) => ({
+            ...member,
+            memberTasksHref: canOpenMemberTasks ? memberTasksLink(workspaceBase(workspace), member.member_id ?? member.id) : '',
+          })),
+          { ...defaultFields, linkHref: canOpenMemberTasks ? 'memberTasksHref' : undefined },
+          'أعضاء الفريق',
+        );
+      }
       if (tasks.length) {
         add(
           'Recent Team Tasks',
@@ -607,7 +630,16 @@ export async function productPage(
       call('owner_list_team_members', teamArgs).then(rows),
       call('team_list_custom_fields', teamArgs).then(rows),
     ]);
-    add('Roster', roster, { title: ['full_name'], meta: ['membership_status'] }, 'قائمة الأعضاء');
+    const canOpenMemberTasks = workspace.permissions.includes('tasks');
+    add(
+      'Roster',
+      roster.map((member) => ({
+        ...member,
+        memberTasksHref: canOpenMemberTasks ? memberTasksLink(workspaceBase(workspace), member.member_id ?? member.id) : '',
+      })),
+      { title: ['full_name'], meta: ['membership_status'], linkHref: canOpenMemberTasks ? 'memberTasksHref' : undefined },
+      'قائمة الأعضاء',
+    );
     add('Team Fields', fields, { title: ['label'], meta: ['field_type'] }, 'حقول الفريق المخصصة');
     choices.member = roster
       .filter((m) => m.membership_status === 'pending')
@@ -624,9 +656,18 @@ export async function productPage(
         ? loadCanonicalTasks(workspace, { route: `/team/${teamId}/performance` })
         : Promise.resolve(null),
     ]);
-    const { ranking: teamRanking, scoreHistory, streaks } = canonicalPerformanceHistory(ranking);
+    const canOpenTeamTasks = workspace.permissions.includes('tasks');
+    const { ranking: teamRanking, scoreHistory, streaks } = canonicalPerformanceHistory(
+      ranking,
+      canOpenTeamTasks ? workspaceBase(workspace) : undefined,
+    );
     if (canonical) addCanonicalTaskPerformanceKpis(canonical, kpis);
-    add('Canonical Team Task Score Ranking', teamRanking, { title: ['name'], meta: ['scoreSummary'] }, 'ترتيب نقاط مهام الفريق الرسمي');
+    add(
+      'Canonical Team Task Score Ranking',
+      teamRanking,
+      { title: ['name'], meta: ['scoreSummary'], linkHref: canOpenTeamTasks ? 'memberTasksHref' : undefined },
+      'ترتيب نقاط مهام الفريق الرسمي',
+    );
     if (workspace.permissions.includes('tasks')) {
       kpis.push({
         label: 'Members on an active approval streak',
@@ -634,8 +675,8 @@ export async function productPage(
         value: String(streaks.filter((streak) => Number(streak.currentStreak) > 0).length),
         tone: 'primary',
       });
-      add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلاسل اعتماد المهام');
-      if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
+      add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'], linkHref: 'memberTasksHref' }, 'سلاسل اعتماد المهام');
+      if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt', linkHref: 'memberTasksHref' }, 'سجل نقاط المهام الأخير');
     }
     add('Historical Evaluations (Separate Legacy Scale)', evaluations, defaultFields, 'التقييمات التاريخية (مقياس منفصل)');
   } else if (kind === 'team' && section === 'notes') {
@@ -1040,7 +1081,11 @@ export async function productPage(
         ? loadCanonicalTasks(workspace, { route: '/admin/performance' })
         : Promise.resolve(null),
     ]);
-    const { ranking: taskRanking, scoreHistory, streaks } = canonicalPerformanceHistory(rankingResult);
+    const canOpenAdminTasks = workspace.permissions.includes('tasks');
+    const { ranking: taskRanking, scoreHistory, streaks } = canonicalPerformanceHistory(
+      rankingResult,
+      canOpenAdminTasks ? '/admin' : undefined,
+    );
     if (canonical) addCanonicalTaskPerformanceKpis(canonical, kpis);
     if (workspace.permissions.includes('tasks')) {
       kpis.push({
@@ -1058,12 +1103,12 @@ export async function productPage(
     add(
       'Canonical Task Score Ranking',
       taskRanking,
-      { title: ['name'], meta: ['scoreSummary'] },
+      { title: ['name'], meta: ['scoreSummary'], linkHref: canOpenAdminTasks ? 'memberTasksHref' : undefined },
       'ترتيب نقاط المهام الرسمي',
     );
     if (workspace.permissions.includes('tasks')) {
-      add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلاسل اعتماد المهام');
-      if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
+      add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'], linkHref: 'memberTasksHref' }, 'سلاسل اعتماد المهام');
+      if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt', linkHref: 'memberTasksHref' }, 'سجل نقاط المهام الأخير');
     }
     add('Historical Evaluations (Separate Legacy Scale)', evaluations, defaultFields, 'التقييمات التاريخية (مقياس منفصل)');
     if (workspace.permissions.includes('notes')) {

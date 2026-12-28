@@ -151,6 +151,7 @@ export function normalizeAssignment(row: Record<string, unknown>, now: Date): Ca
     memberId: toNumber(row.memberId),
     memberName: str(row.memberName),
     memberAvatarUrl: safeAvatar(row.memberAvatarUrl ?? row.memberAvatar ?? row.member_avatar_url),
+    memberRole: str(row.memberRole ?? row.member_role),
     createdAt: str(row.createdAt),
     updatedAt: str(row.updatedAt),
     taskUpdatedAt: str(row.taskUpdatedAt ?? row.task_updated_at),
@@ -178,7 +179,7 @@ function personFromAssignment(item: CanonicalTaskAssignment): TaskPerson | null 
     userId: null,
     name: item.memberName ?? `Member #${item.memberId ?? item.assignmentId.slice(0, 6)}`,
     avatarUrl: item.memberAvatarUrl,
-    role: 'Assigned to',
+    role: item.memberRole ?? 'Assigned to',
   };
 }
 function dedupePeople(list: Array<TaskPerson | null>): TaskPerson[] {

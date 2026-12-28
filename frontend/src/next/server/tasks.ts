@@ -5,9 +5,9 @@ import { GatewayError, isAuthError, logServerLoaderError, rpc, sessionToken } fr
 import { workspaceBase, type ShellWorkspace } from './navigation';
 import { buildCanonical } from '../tasks/canonical';
 import type { CanonicalTaskAssignment, DashboardTaskStats, CanonicalTaskCounts, CanonicalTaskGroup, TaskFilter, TaskScope } from './tasks-types';
-import { parseTaskFilter } from './tasks-types';
+import { parseTaskFilter, parseTaskMemberFilter } from './tasks-types';
 
-export { TASK_FILTERS, parseTaskFilter } from './tasks-types';
+export { TASK_FILTERS, parseTaskFilter, parseTaskMemberFilter } from './tasks-types';
 export { buildCanonical, cairoEndOfDay, isOverdue, resolveDeadline, summarize } from '../tasks/canonical';
 export type { CanonicalTaskAssignment, CanonicalTaskCounts, DashboardTaskStats, CanonicalTaskGroup, TaskFilter, TaskScope, TaskState } from './tasks-types';
 
@@ -105,12 +105,15 @@ export const EMPTY_TASK_COUNTS: CanonicalTaskCounts = {
 export async function loadTasksPage(
   workspace: ShellWorkspace,
   route: string,
-  searchParams: Promise<{ filter?: string | string[] }>,
-): Promise<{ data: CanonicalTasks | null; loadError: string | null; filter: TaskFilter }> {
-  const raw = (await searchParams).filter;
+  searchParams: Promise<{ filter?: string | string[]; member?: string | string[] }>,
+): Promise<{ data: CanonicalTasks | null; loadError: string | null; filter: TaskFilter; memberId: number | null }> {
+  const params = await searchParams;
+  const raw = params.filter;
   const filter = parseTaskFilter(Array.isArray(raw) ? raw[0] : raw);
+  // Member portal is strictly self-scoped; never allow cross-member filtering via query string.
+  const memberId = workspace.kind === 'member' ? null : parseTaskMemberFilter(params.member);
   try {
-    return { data: await loadCanonicalTasks(workspace, { route }), loadError: null, filter };
+    return { data: await loadCanonicalTasks(workspace, { route }), loadError: null, filter, memberId };
   } catch (error) {
     if (error instanceof GatewayError && error.status === 401) redirect('/login');
     return {
@@ -119,6 +122,7 @@ export async function loadTasksPage(
         ? 'You do not have access to this task workspace.'
         : 'Task data could not be loaded',
       filter,
+      memberId,
     };
   }
 }

@@ -441,14 +441,18 @@ export function ProductSectionView({
               ) : (
                 <ul className="ph-list">
                   {p.records.map((rec, i) => {
-                    const rowHref =
-                      rec.href && detailLinkPrefix ? `${detailLinkPrefix}/${rec.href}` : null;
+                    const rowHref = rec.linkHref
+                      ? rec.linkHref
+                      : rec.href && detailLinkPrefix
+                        ? `${detailLinkPrefix}/${rec.href}`
+                        : null;
                     return (
                       <li key={`${p.id}-${i}`} className="ph-list-row">
                         <div style={{ minWidth: 0, flex: 1 }}>
                           {rowHref ? (
                             <Link
                               href={rowHref}
+                              data-testid={rec.linkHref?.includes('?member=') ? 'product-member-tasks-link' : undefined}
                               style={{
                                 fontWeight: 700,
                                 color: 'var(--primary)',
