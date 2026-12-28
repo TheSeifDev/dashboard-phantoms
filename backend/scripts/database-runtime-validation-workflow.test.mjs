@@ -66,38 +66,44 @@ test('runtime workflow uses local migration history and retains every SQL suite'
   }
 });
 
-test('disposable job installs locked frontend dependencies before runtime and always-on evidence validation', () => {
+test('disposable job installs locked frontend dependencies before always-on sanitization and success-only evidence validation', () => {
   const install = position('- name: Install locked frontend dependencies for runtime and evidence validation');
   const stackStart = position('- name: Start fresh disposable local Supabase stack');
-  const finalValidator = position('- name: Validate sanitized evidence and remove forbidden runtime files');
+  const sanitizer = position('- name: Remove forbidden runtime files before evidence validation');
+  const finalValidator = position('- name: Validate sanitized evidence after all evidence producers succeed');
   const browserInstall = position('- name: Install locked browser dependencies');
   const authLifecycle = position('- name: Test Auth fixture lifecycle and native process ownership');
-  assert.ok(install < stackStart && install < finalValidator);
+  assert.ok(install < stackStart && install < sanitizer && install < finalValidator);
   assert.match(workflow.slice(install, stackStart), /working-directory: frontend/);
   assert.match(workflow.slice(install, stackStart), /run: npm ci --no-audit --no-fund/);
   assert.doesNotMatch(workflow.slice(browserInstall, authLifecycle), /npm ci/);
   assert.match(workflow, /cache-dependency-path: frontend\/package-lock\.json/);
+  assert.match(workflow.slice(sanitizer, finalValidator), /if: always\(\)/);
+  assert.match(workflow.slice(finalValidator), /if: success\(\)/);
 });
 
 test('bounded inventory integration runs after pgTAP, before browser fixtures, and retains only exact evidence', () => {
   const pgTap = position('supabase test db --workdir backend');
   const inventory = position('node --test backend/scripts/member-password-inventory.integration.test.mjs');
   const dashboard = position('run-disposable-dashboard-e2e.mjs');
-  const sanitizer = position('- name: Validate sanitized evidence and remove forbidden runtime files');
+  const sanitizer = position('- name: Remove forbidden runtime files before evidence validation');
+  const validator = position('- name: Validate sanitized evidence after all evidence producers succeed');
   const upload = position('- name: Upload only fixed sanitized JSON evidence after owned stack cleanup');
-  assert.ok(inventory > pgTap && inventory < dashboard && inventory < sanitizer && upload > sanitizer);
+  assert.ok(inventory > pgTap && inventory < dashboard && dashboard < sanitizer && sanitizer < validator && upload > validator);
   assert.match(workflow, /apt-get install -y -qq postgresql-client/);
   assert.match(workflow, /isCompleteInventoryPaginationEvidence\(inventory\)/);
   assert.match(workflow, /member-password-inventory-pagination-evidence\.json/);
   assert.match(workflow, /CI=true PHANTOMS_DISPOSABLE_E2E=1 node --test backend\/scripts\/member-password-inventory\.integration\.test\.mjs/);
+  assert.match(workflow, /if-no-files-found: warn/);
 });
 
-test('SQL evidence runs after browser/dashboard work and before sanitization', () => {
+test('SQL evidence runs after browser/dashboard work, before sanitization, then success-only validation', () => {
   const dashboard = position('run-disposable-dashboard-e2e.mjs');
   const sql = position('- name: Run PG17 SQL-only concurrency and validate sanitized evidence');
-  const sanitizer = position('- name: Validate sanitized evidence and remove forbidden runtime files');
+  const sanitizer = position('- name: Remove forbidden runtime files before evidence validation');
+  const validator = position('- name: Validate sanitized evidence after all evidence producers succeed');
   assert.ok(sql > dashboard, 'SQL artifact must not be produced before dashboard cleanup');
-  assert.ok(sql < sanitizer, 'SQL evidence must be validated by the final sanitizer');
+  assert.ok(sql < sanitizer && sanitizer < validator, 'SQL evidence must be sanitized before success-only strict validation');
   assert.match(workflow, /assert set\(evidence\) == \{'schema', 'mode', 'boundary', 'pg17', 'passed', 'checks', 'cleanupStatus'\}/);
   assert.match(workflow, /'reviewRejected': 7/);
   assert.match(workflow, /'blockedWrites': 1/);

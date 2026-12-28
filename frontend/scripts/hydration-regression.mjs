@@ -196,6 +196,46 @@ const CANON_LEGACY_TASKS = [
 const CANON_WORK = [
   { id: '22222222-2222-4222-8222-222222222222', taskId: '33333333-3333-4333-8333-333333333333', title: 'Design login page', description: 'Ship the approved sign-in flow and verify the task handoff.', team_id: TEAM_UUID, state: 'submitted', deadline: '2026-12-15T17:00:00.000Z', points: 20, bonus: 4, minus: 2, priority: 'high', category: 'design', scope: 'team', reference: { type: 'figma', value: 'https://www.figma.com/file/example/login', label: 'Login mockup' }, latestSubmissionId: '55555555-6666-4777-8888-999999999999', scoreImpact: 22, member_id: 1, created_at: '2026-12-22T10:00:00.000Z', updated_at: '2026-12-26T14:00:00.000Z', creator: { id: 'u-admin', name: 'Seif Admin' }, collaborators: [{ id: '2', member_id: 2, name: 'Head Two', role: 'Collaborator' }, { id: '3', member_id: 3, name: 'Monitor Three', role: 'Collaborator' }], reviewers: [{ id: 'u-admin', user_id: 'u-admin', name: 'Seif Admin', role: 'head' }, { id: 'u-head', user_id: 'u-head', name: 'Head Two', role: 'team head' }] },
 ];
+const TASK_BASE = structuredClone(CANON_WORK[0]);
+const taskE2e = {
+  assignmentVersion: 2,
+  editVersion: 1,
+  submissions: [{ id: TASK_BASE.latestSubmissionId, assignment_id: TASK_BASE.id, submitted_at: '2026-12-26T14:00:00.000Z', note: 'The sign-in flow is implemented and checked against the approved mockup.', url: 'https://github.com/TheSeifDev/dashboard-phantoms/pull/105' }],
+  reviews: [],
+  events: [{ id: 'evt-created', type: 'task_created', task_id: TASK_BASE.taskId, assignment_id: TASK_BASE.id, actor_id: 'u-admin', actorName: 'Seif Admin', occurred_at: TASK_BASE.created_at, detail: 'Created with team assignee and review roles.' }],
+  audit: [],
+  edits: [],
+  scoreEvents: [{ id: 'score-1', assignmentId: TASK_BASE.id, memberId: TASK_BASE.member_id, points: 22, type: 'approval', reason: 'Task approval', actorName: 'Seif Admin', occurredAt: '2026-12-26T14:00:00.000Z' }],
+  actionCalls: [],
+  receipts: new Map(),
+  mutationCount: 0,
+  failAfterCommitAction: null,
+};
+function resetTaskFixture({ restore = false, failAfterCommitAction = null } = {}) {
+  Object.assign(CANON_WORK[0], structuredClone(TASK_BASE));
+  taskE2e.assignmentVersion = 2;
+  taskE2e.editVersion = 1;
+  taskE2e.submissions = [{ id: TASK_BASE.latestSubmissionId, assignment_id: TASK_BASE.id, submitted_at: '2026-12-26T14:00:00.000Z', note: 'The sign-in flow is implemented and checked against the approved mockup.', url: 'https://github.com/TheSeifDev/dashboard-phantoms/pull/105' }];
+  taskE2e.reviews = [];
+  taskE2e.events = [{ id: 'evt-created', type: 'task_created', task_id: TASK_BASE.taskId, assignment_id: TASK_BASE.id, actor_id: 'u-admin', actorName: 'Seif Admin', occurred_at: TASK_BASE.created_at, detail: 'Created with team assignee and review roles.' }];
+  taskE2e.audit = [];
+  taskE2e.edits = [];
+  taskE2e.scoreEvents = [{ id: 'score-1', assignmentId: TASK_BASE.id, memberId: TASK_BASE.member_id, points: 22, type: 'approval', reason: 'Task approval', actorName: 'Seif Admin', occurredAt: '2026-12-26T14:00:00.000Z' }];
+  taskE2e.actionCalls = [];
+  taskE2e.receipts = new Map();
+  taskE2e.mutationCount = 0;
+  taskE2e.failAfterCommitAction = null;
+  if (restore) {
+    CANON_MEMBERSHIPS.splice(0, CANON_MEMBERSHIPS.length, ...CANON_MEMBERSHIPS.filter((membership) => membership.member_id !== 4));
+    return;
+  }
+  Object.assign(CANON_WORK[0], { state: 'assigned', member_id: 4, latestSubmissionId: null, scoreImpact: 0 });
+  taskE2e.assignmentVersion = 0;
+  taskE2e.submissions = [];
+  taskE2e.scoreEvents = [];
+  taskE2e.failAfterCommitAction = failAfterCommitAction;
+  if (!canonInTeam(TEAM_UUID, 4)) CANON_MEMBERSHIPS.push({ team_id: TEAM_UUID, member_id: 4, status: 'active' });
+}
 const CANON_STATE_MAP = { approved: 'approved', under_review: 'submitted', in_progress: 'in_progress', started: 'started', revision_requested: 'revision_requested', rejected: 'rejected' };
 let canonicalMode = 'ok'; // 'ok' | 'fail' | 'empty' | 'malformed'
 const canonicalCalls = [];
@@ -415,6 +455,19 @@ function createMockSupabase(schemaViolations) {
       return res.end(JSON.stringify({ mode: canonicalMode }));
     }
 
+    if (url.pathname === '/__mock/task-reset' && req.method === 'POST') {
+      let input = {};
+      try { input = JSON.parse(req.rawBody || '{}'); } catch {}
+      resetTaskFixture(input);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: true }));
+    }
+
+    if (url.pathname === '/__mock/task-state' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ task: CANON_WORK[0], assignmentVersion: taskE2e.assignmentVersion, editVersion: taskE2e.editVersion, submissions: taskE2e.submissions, reviews: taskE2e.reviews, events: taskE2e.events, edits: taskE2e.edits, scoreEvents: taskE2e.scoreEvents, actionCalls: taskE2e.actionCalls, mutationCount: taskE2e.mutationCount }));
+    }
+
     if (url.pathname === '/__mock/state' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({
@@ -482,7 +535,81 @@ function createMockSupabase(schemaViolations) {
           ].filter((entry) => (!team || canonInTeam(team, entry.memberId)) && (workspace !== 'member' || entry.memberId === roleCfg.memberId));
           return send({ source: 'work_performance_events_v2', workspace, scope: team ? 'team' : 'global', teamId: team, totalRanked: ranking.length, ranking });
         }
-        if (rpcName === 'work_task_action_v2') return send({ ok: true });
+        if (rpcName === 'work_task_action_v2') {
+          const payload = body.p_payload ?? {};
+          const action = String(payload.action ?? '');
+          const taskAssignment = CANON_WORK.find((entry) => entry.id === payload.assignmentId || entry.taskId === payload.taskId);
+          if (!taskAssignment) return rpcError(res, 'P0002', 'WORK_NOT_FOUND');
+          const isAssignee = roleCfg.memberId === taskAssignment.member_id;
+          const isReviewer = taskAssignment.reviewers.some((reviewer) => reviewer.user_id === `u-${roleCfg.memberId}` || reviewer.id === `u-${roleCfg.memberId}`);
+          if (['start', 'submit'].includes(action) && (workspace !== 'member' || !isAssignee)) return rpcError(res, '42501', 'WORK_FORBIDDEN');
+          if (action === 'review' && !isAdmin && !isTeamManager && !isReviewer) return rpcError(res, '42501', 'WORK_FORBIDDEN');
+          if (action === 'edit' && !isAdmin && !isTeamManager) return rpcError(res, '42501', 'WORK_FORBIDDEN');
+          const requestId = String(body.p_request_id ?? '');
+          const signature = JSON.stringify({ workspace, team, payload });
+          taskE2e.actionCalls.push({ requestId, action, actor: roleCfg.email, signature });
+          const saved = taskE2e.receipts.get(requestId);
+          if (saved) {
+            if (saved.signature !== signature) return rpcError(res, '22023', 'WORK_IDEMPOTENCY_CONFLICT');
+            return send(saved.response);
+          }
+          const expectedVersion = Number(payload.expectedVersion ?? -1);
+          if (action === 'start' || action === 'submit' || action === 'review') {
+            if (expectedVersion !== taskE2e.assignmentVersion) return rpcError(res, 'P0001', 'WORK_VERSION_CONFLICT');
+          }
+          const now = '2026-12-28T00:00:00.000Z';
+          let response;
+          if (action === 'start') {
+            if (taskAssignment.state !== 'assigned') return rpcError(res, 'P0001', 'WORK_INVALID_STATE');
+            taskAssignment.state = 'in_progress';
+            taskE2e.assignmentVersion += 1;
+            taskE2e.events.push({ id: `evt-${taskE2e.events.length + 1}`, type: 'task_started', task_id: taskAssignment.taskId, assignment_id: taskAssignment.id, member_id: taskAssignment.member_id, memberName: 'Mona Member', actor_id: `u-${roleCfg.memberId}`, actorName: 'Mona Member', occurred_at: now, detail: 'Work started.' });
+          } else if (action === 'submit') {
+            if (!['assigned', 'in_progress', 'revision_requested'].includes(taskAssignment.state)) return rpcError(res, 'P0001', 'WORK_INVALID_STATE');
+            const submissionId = '55555555-6666-4777-8888-000000000601';
+            taskAssignment.state = 'under_review';
+            taskAssignment.latestSubmissionId = submissionId;
+            taskE2e.assignmentVersion += 1;
+            taskE2e.submissions.push({ id: submissionId, assignment_id: taskAssignment.id, submitted_at: now, note: String(payload.note ?? ''), url: payload.url ?? null });
+            taskE2e.events.push({ id: `evt-${taskE2e.events.length + 1}`, type: 'task_submitted', task_id: taskAssignment.taskId, assignment_id: taskAssignment.id, member_id: taskAssignment.member_id, memberName: 'Mona Member', actor_id: `u-${roleCfg.memberId}`, actorName: 'Mona Member', occurred_at: now, detail: 'Work submitted for review.' });
+          } else if (action === 'review' || action === 'reject') {
+            const decision = action === 'reject' ? 'rejected' : String(payload.decision ?? 'approved');
+            taskAssignment.state = decision;
+            taskE2e.assignmentVersion += 1;
+            taskE2e.reviews.push({ id: `review-${taskE2e.reviews.length + 1}`, submission_id: String(payload.submissionId ?? taskAssignment.latestSubmissionId), reviewer_id: `u-${roleCfg.memberId}`, decision, feedback: String(payload.feedback ?? ''), reviewed_at: now });
+            taskE2e.events.push({ id: `evt-${taskE2e.events.length + 1}`, type: decision === 'approved' ? 'task_approved' : decision === 'rejected' ? 'rejected' : 'task_revision_requested', task_id: taskAssignment.taskId, assignment_id: taskAssignment.id, member_id: taskAssignment.member_id, memberName: 'Mona Member', actor_id: `u-${roleCfg.memberId}`, actorName: roleCfg.memberId === 1 ? 'Seif Admin' : 'Head Two', occurred_at: now, detail: decision === 'approved' ? 'Approved and score impact recorded.' : String(payload.feedback ?? '') });
+            if (decision === 'approved') {
+              const points = taskAssignment.points + taskAssignment.bonus;
+              taskAssignment.scoreImpact = points;
+              taskE2e.scoreEvents.push({ id: `score-${taskE2e.scoreEvents.length + 1}`, assignmentId: taskAssignment.id, memberId: taskAssignment.member_id, points, type: 'approval', reason: 'Task approval', actorName: roleCfg.memberId === 1 ? 'Seif Admin' : 'Head Two', memberName: 'Mona Member', occurredAt: now });
+            } else if (decision === 'rejected') {
+              taskAssignment.scoreImpact = -taskAssignment.minus;
+              taskE2e.scoreEvents.push({ id: `score-${taskE2e.scoreEvents.length + 1}`, assignmentId: taskAssignment.id, memberId: taskAssignment.member_id, points: -taskAssignment.minus, type: 'rejection', reason: 'Task rejection', actorName: roleCfg.memberId === 1 ? 'Seif Admin' : 'Head Two', memberName: 'Mona Member', occurredAt: now });
+            }
+          } else if (action === 'edit') {
+            const previousValues = { title: taskAssignment.title, description: taskAssignment.description, points: taskAssignment.points, category: taskAssignment.category, bonus: taskAssignment.bonus, reference: taskAssignment.reference, collaboratorIds: taskAssignment.collaborators.map((person) => person.member_id), reviewerIds: taskAssignment.reviewers.map((reviewer) => reviewer.user_id) };
+            for (const key of ['title', 'description', 'points', 'priority', 'category', 'bonus', 'minus', 'deadline']) if (Object.hasOwn(payload, key)) taskAssignment[key] = payload[key];
+            taskAssignment.reference = payload.reference ? { type: payload.reference.kind, value: payload.reference.url ?? payload.reference.text ?? '', label: payload.reference.label ?? null } : null;
+            if (Array.isArray(payload.collaboratorIds)) taskAssignment.collaborators = payload.collaboratorIds.map((id) => ({ id: String(id), member_id: id, name: CANON_MEMBERS.find((member) => member.id === id)?.full_name ?? `Member ${id}`, role: 'Collaborator' }));
+            if (Array.isArray(payload.reviewerIds)) taskAssignment.reviewers = payload.reviewerIds.map((id) => ({ id, user_id: id, name: id === 'u-admin' ? 'Seif Admin' : 'Head Two', role: id === 'u-admin' ? 'owner' : 'head' }));
+            if (Array.isArray(payload.memberIds) && payload.memberIds.length) taskAssignment.member_id = payload.memberIds[0];
+            taskAssignment.updated_at = now;
+            taskE2e.editVersion += 1;
+            const newValues = { title: taskAssignment.title, description: taskAssignment.description, points: taskAssignment.points, category: taskAssignment.category, bonus: taskAssignment.bonus, reference: taskAssignment.reference, collaboratorIds: taskAssignment.collaborators.map((person) => person.member_id), reviewerIds: taskAssignment.reviewers.map((reviewer) => reviewer.user_id) };
+            taskE2e.edits.push({ id: `edit-${taskE2e.edits.length + 1}`, version: taskE2e.editVersion, actor_id: `u-${roleCfg.memberId}`, actorName: roleCfg.memberId === 1 ? 'Seif Admin' : 'Head Two', previous_values: previousValues, new_values: newValues, edited_at: now });
+            taskE2e.events.push({ id: `evt-${taskE2e.events.length + 1}`, type: 'task_updated', task_id: taskAssignment.taskId, actor_id: `u-${roleCfg.memberId}`, actorName: roleCfg.memberId === 1 ? 'Seif Admin' : 'Head Two', occurred_at: now, detail: 'Task fields updated.' });
+          } else {
+            return rpcError(res, '22023', 'WORK_INVALID_ACTION');
+          }
+          taskE2e.mutationCount += 1;
+          response = { ok: true, taskId: taskAssignment.taskId, assignmentId: taskAssignment.id, state: taskAssignment.state, version: taskE2e.assignmentVersion };
+          taskE2e.receipts.set(requestId, { signature, response });
+          if (taskE2e.failAfterCommitAction === action) {
+            taskE2e.failAfterCommitAction = null;
+            return rpcError(res, 'XX000', 'simulated lost response after task action commit');
+          }
+          return send(response);
+        }
 
         const taskAssignment = CANON_WORK.find((entry) => entry.id === body.p_assignment);
         if (!taskAssignment) return send({ code: 'P0002', message: 'WORK_NOT_FOUND' }, 404);
@@ -491,20 +618,13 @@ function createMockSupabase(schemaViolations) {
         const collaboratorOnlyView = workspace === 'member' && memberIsCollaborator && !memberIsAssignee;
         const visible = isAdmin || isTeamManager || memberIsAssignee || (workspace === 'member' && memberIsCollaborator);
         if (!visible) return rpcError(res, '42501', 'WORK_FORBIDDEN');
-        const submission = {
-          id: taskAssignment.latestSubmissionId,
-          assignment_id: taskAssignment.id,
-          submitted_at: '2026-12-26T14:00:00.000Z',
-          note: 'The sign-in flow is implemented and checked against the approved mockup.',
-          url: 'https://github.com/TheSeifDev/dashboard-phantoms/pull/105',
-        };
         const assignment = {
           id: taskAssignment.id,
           task_id: taskAssignment.taskId,
           member_id: taskAssignment.member_id,
           memberName: CANON_MEMBERS.find((member) => member.id === taskAssignment.member_id)?.full_name ?? null,
           state: taskAssignment.state,
-          version: 2,
+          version: taskE2e.assignmentVersion,
           latestSubmissionId: taskAssignment.latestSubmissionId,
         };
         return send({
@@ -513,7 +633,7 @@ function createMockSupabase(schemaViolations) {
             team_id: taskAssignment.team_id, created_at: taskAssignment.created_at, updated_at: taskAssignment.updated_at,
             deadline: taskAssignment.deadline, points: taskAssignment.points, bonus: taskAssignment.bonus, minus: taskAssignment.minus,
             priority: taskAssignment.priority, category: taskAssignment.category, scope: taskAssignment.scope,
-            reference: taskAssignment.reference, edit_version: 1,
+            reference: taskAssignment.reference, edit_version: taskE2e.editVersion,
           },
           assignment: collaboratorOnlyView ? null : assignment,
           assignments: collaboratorOnlyView ? [] : [assignment],
@@ -528,10 +648,10 @@ function createMockSupabase(schemaViolations) {
           },
           collaborators: taskAssignment.collaborators,
           reviewers: taskAssignment.reviewers,
-          submissions: collaboratorOnlyView ? [] : [submission], reviews: [],
-          events: collaboratorOnlyView ? [] : [{ id: 'evt-created', type: 'task_created', task_id: taskAssignment.taskId, assignment_id: taskAssignment.id, actor_id: 'u-admin', actorName: 'Seif Admin', occurred_at: taskAssignment.created_at, detail: 'Created with team assignee and review roles.' }],
-          audit: [], edits: [],
-          scoreEvents: collaboratorOnlyView ? [] : [{ id: 'score-1', assignmentId: taskAssignment.id, memberId: taskAssignment.member_id, points: 22, type: 'approval', reason: 'Task approval', actorName: 'Seif Admin', occurredAt: '2026-12-26T14:00:00.000Z' }],
+          submissions: collaboratorOnlyView ? [] : taskE2e.submissions, reviews: collaboratorOnlyView ? [] : taskE2e.reviews,
+          events: collaboratorOnlyView ? [] : taskE2e.events,
+          audit: collaboratorOnlyView ? [] : taskE2e.audit, edits: collaboratorOnlyView ? [] : taskE2e.edits,
+          scoreEvents: collaboratorOnlyView ? [] : taskE2e.scoreEvents,
           scoreImpact: collaboratorOnlyView ? 0 : taskAssignment.scoreImpact,
         });
       }
@@ -840,34 +960,30 @@ const githubAvatarFixture = Buffer.from(
 
 async function captureScreenshots(browser) {
   fs.mkdirSync(shotsDir, { recursive: true });
-  const matrix = [
-    { name: 'task-board', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'task-folder', role: 'admin', route: '/admin/tasks', viewMode: 'folders', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'task-list', role: 'admin', route: '/admin/tasks', viewMode: 'list', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'task-detail', role: 'admin', route: `/admin/tasks/${CANON_WORK[0].id}`, viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'team-directory', role: 'admin', route: '/admin/members', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'performance', role: 'admin', route: '/admin/performance', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'desktop-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'desktop-admin-dashboard-en', role: 'admin', route: '/admin/dashboard', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', waitDashboard: true },
-    { name: 'desktop-admin-dashboard-widgets-en', role: 'admin', route: '/admin/dashboard', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', waitDashboard: true, scrollTo: '[data-testid="dashboard-status-total"]' },
-    { name: 'desktop-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'ar' },
-    { name: 'desktop-admin-dark', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'dark', locale: 'en' },
-    { name: 'desktop-admin-overdue-en', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'desktop-member-en', role: 'member', route: '/member', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en' },
-    { name: 'desktop-member-ar', role: 'member', route: '/member', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'ar' },
-    { name: 'tablet-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 768, height: 1024 }, theme: 'light', locale: 'en' },
-    { name: 'mobile-admin-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
-    { name: 'mobile-admin-drawer-en', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en', drawer: true },
-    { name: 'mobile-admin-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
-    { name: 'mobile-admin-drawer-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', drawer: true },
-    { name: 'mobile-admin-overdue-ar', role: 'admin', route: '/admin/tasks?filter=overdue', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
-    { name: 'mobile-member-en', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'en' },
-    { name: 'mobile-member-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar' },
-    { name: 'desktop-admin-account-menu-en', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', openAccount: true },
-    { name: 'desktop-admin-workspace-menu-en', role: 'admin', route: '/admin/tasks', viewport: { width: 1440, height: 900 }, theme: 'light', locale: 'en', openWorkspace: true },
-    { name: 'mobile-admin-workspace-menu-ar', role: 'admin', route: '/admin/tasks', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', drawer: true, openWorkspace: true },
-    { name: 'mobile-member-account-menu-ar', role: 'member', route: '/member', viewport: { width: 390, height: 844 }, theme: 'light', locale: 'ar', drawer: true, openAccount: true },
+  const viewports = [
+    { name: 'desktop', viewport: { width: 1440, height: 900 } },
+    { name: 'tablet', viewport: { width: 768, height: 1024 } },
+    { name: 'mobile', viewport: { width: 390, height: 844 } },
   ];
+  const surfaces = [
+    { name: 'dashboard', surface: 'dashboard', route: '/admin/dashboard', waitDashboard: true },
+    { name: 'task-board', surface: 'tasks', route: '/admin/tasks' },
+    { name: 'task-folder', surface: 'tasks', route: '/admin/tasks', viewMode: 'folders' },
+    { name: 'task-list', surface: 'tasks', route: '/admin/tasks', viewMode: 'list' },
+    { name: 'task-detail', surface: 'task-detail', route: `/admin/tasks/${CANON_WORK[0].id}` },
+    { name: 'team', surface: 'team', route: '/admin/members' },
+    { name: 'performance', surface: 'performance', route: '/admin/performance' },
+  ];
+  const matrix = viewports.flatMap(({ name: viewportName, viewport }) =>
+    ['en', 'ar'].flatMap((locale) => surfaces.map((surface) => ({
+      ...surface,
+      name: `${surface.name}-${viewportName}-${locale}`,
+      role: 'admin',
+      viewport,
+      theme: 'light',
+      locale,
+    }))),
+  );
   for (const shot of matrix) {
     const context = await browser.newContext({ viewport: shot.viewport, deviceScaleFactor: 1 });
     await context.addCookies([
@@ -889,12 +1005,13 @@ async function captureScreenshots(browser) {
       return route.continue();
     });
     await page.goto(`http://127.0.0.1:${port}${shot.route}`, { waitUntil: 'load', timeout: 60_000 });
-    if (shot.name.startsWith('task-')) {
-      await page.locator(shot.name === 'task-detail' ? '[data-testid="task-detail"]' : '[data-testid="tasks-workspace"]').waitFor({ timeout: 20_000 });
-    } else if (shot.name === 'team-directory') {
+    if (shot.surface === 'tasks' || shot.surface === 'task-detail') {
+      await page.locator(shot.surface === 'task-detail' ? '[data-testid="task-detail"]' : '[data-testid="tasks-workspace"]').waitFor({ timeout: 20_000 });
+    } else if (shot.surface === 'team') {
       await page.locator('[data-testid="team-directory"]').waitFor({ timeout: 20_000 });
-    } else if (shot.name === 'performance') {
-      await page.getByText('Task Score Ranking', { exact: true }).waitFor({ timeout: 20_000 });
+    } else if (shot.surface === 'performance') {
+      const rankingTitle = shot.locale === 'ar' ? 'ترتيب نقاط المهام' : 'Task Score Ranking';
+      await page.getByText(rankingTitle, { exact: true }).waitFor({ timeout: 20_000 });
     }
     if (shot.waitDashboard) {
       await page.locator('[data-testid="dashboard-widgets"]').waitFor({ timeout: 20_000 });
@@ -906,8 +1023,10 @@ async function captureScreenshots(browser) {
       await page.waitForTimeout(600);
     }
     if (shot.viewMode) {
-      const label = shot.viewMode === 'folders' ? 'Folders' : 'List';
-      await page.getByRole('button', { name: label }).click();
+      const label = shot.viewMode === 'folders'
+        ? (shot.locale === 'ar' ? 'مجلدات' : 'Folders')
+        : (shot.locale === 'ar' ? 'قائمة' : 'List');
+      await page.locator('[data-testid="tasks-workspace"]').getByRole('button', { name: label }).click();
       await page.waitForTimeout(200);
     }
     if (shot.drawer) {
@@ -2047,6 +2166,115 @@ try {
     await setCanonicalMode('ok');
     console.log(`PASS [${mode}] [tasks] empty workspace shows truthful empty state`);
     await context.close();
+  }
+
+  // Actual Next.js task UI/API workflow: authorization, uncertain-response replay,
+  // assignment lifecycle, relationships/reference editing, score projection, and audit.
+  {
+    const deniedContext = await roleContext('head', { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
+    await deniedContext.page.goto(`${baseUrl}/member/tasks/${CANON_WORK[0].id}`, { waitUntil: 'load', timeout: 60_000 });
+    await deniedContext.page.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
+    const denied = await deniedContext.page.evaluate(async ({ taskId }) => {
+      const response = await fetch('/api/work/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': '00000000-0000-4000-8000-000000000601' },
+        body: JSON.stringify({ workspace: { kind: 'member' }, payload: { action: 'start', assignmentId: taskId, expectedVersion: 2 } }),
+      });
+      return response.status;
+    }, { taskId: CANON_WORK[0].id });
+    assert.equal(denied, 403, 'collaborator cannot invoke member start action through the Next API');
+    assertClean(deniedContext.errors, 'task-action-authorization');
+    await deniedContext.context.close();
+
+    const reset = await fetch(`http://127.0.0.1:${mockPort}/__mock/task-reset`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ failAfterCommitAction: 'start' }),
+    });
+    assert.equal(reset.status, 200, 'task action fixture resets before workflow test');
+
+    const memberContext = await roleContext('member', { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
+    const memberPage = memberContext.page;
+    await memberPage.goto(`${baseUrl}/member/tasks/${CANON_WORK[0].id}`, { waitUntil: 'load', timeout: 60_000 });
+    await memberPage.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
+    assert.equal(await memberPage.locator('[data-testid="task-reference"] a').getAttribute('href'), TASK_BASE.reference.value, 'authorized assignee sees the saved external reference');
+    await memberPage.getByRole('button', { name: 'Start task' }).click();
+    await memberPage.getByRole('status').filter({ hasText: /Request could not be completed|Action failed/ }).waitFor({ timeout: 20_000 });
+    const failedAttempt = await fetch(`http://127.0.0.1:${mockPort}/__mock/task-state`).then((response) => response.json());
+    assert.equal(failedAttempt.mutationCount, 1, 'the simulated lost response occurs after exactly one committed transition');
+    await memberPage.getByRole('button', { name: 'Start task' }).click();
+    await memberPage.getByRole('status').filter({ hasText: 'Work started.' }).waitFor({ timeout: 20_000 });
+    await memberPage.getByRole('heading', { name: 'Submit work' }).waitFor({ timeout: 20_000 });
+    const replayedStart = await fetch(`http://127.0.0.1:${mockPort}/__mock/task-state`).then((response) => response.json());
+    const startCalls = replayedStart.actionCalls.filter((call) => call.action === 'start');
+    assert.equal(startCalls.length, 2, 'retry reaches the same action endpoint twice');
+    assert.equal(startCalls[0].requestId, startCalls[1].requestId, 'uncertain retry reuses the same idempotency key');
+    assert.equal(replayedStart.mutationCount, 1, 'idempotent replay does not duplicate the start event or state transition');
+    assert.equal(replayedStart.task.state, 'in_progress', 'start action advances the canonical assignment state');
+
+    await memberPage.getByLabel('Submission notes (optional when providing a URL)').fill('Implementation and responsive checks are complete.');
+    await memberPage.getByLabel('Deliverable URL (optional when providing notes)').fill('https://github.com/TheSeifDev/dashboard-phantoms/pull/106');
+    await memberPage.getByRole('button', { name: 'Submit for review' }).click();
+    await memberPage.getByRole('status').filter({ hasText: 'Submitted for review.' }).waitFor({ timeout: 20_000 });
+    await memberPage.getByText('Under review', { exact: true }).first().waitFor({ timeout: 20_000 });
+    await memberPage.getByText('Implementation and responsive checks are complete.', { exact: true }).waitFor({ timeout: 20_000 });
+    await memberContext.context.close();
+
+    const adminContext = await roleContext('admin', { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
+    const adminPage = adminContext.page;
+    await adminPage.goto(`${baseUrl}/admin/tasks/${CANON_WORK[0].id}`, { waitUntil: 'load', timeout: 60_000 });
+    await adminPage.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Review submission' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByLabel('Reviewer feedback').fill('Approved after verifying the deliverable.');
+    await adminPage.getByRole('button', { name: 'Confirm decision' }).click();
+    await adminPage.getByRole('status').filter({ hasText: 'Approved and score impact recorded.' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByText('+24 score impact', { exact: true }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Task timeline' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByText('Task approved', { exact: true }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Score impact history' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByText('+24 pts', { exact: true }).waitFor({ timeout: 20_000 });
+
+    await adminPage.getByRole('button', { name: 'Edit task' }).click();
+    const editForm = adminPage.locator('[data-testid="task-edit-form"]');
+    await editForm.waitFor({ timeout: 10_000 });
+    const targetProbe = await adminPage.evaluate(async (teamId) => {
+      const response = await fetch(`/api/work/task-targets?kind=admin&team=${encodeURIComponent(teamId)}`);
+      return { status: response.status, body: await response.text() };
+    }, TEAM_UUID);
+    assert.equal(targetProbe.status, 200, 'task editor target options load through the Next API');
+    const targetOptions = JSON.parse(targetProbe.body);
+    assert.ok(targetOptions.members.some((member) => member.id === 2 && member.name === 'Head Two'), 'team assignee/collaborator targets are available');
+    assert.ok(targetOptions.reviewers.some((reviewer) => reviewer.id === 'u-head'), 'authorized reviewer targets are available');
+    await editForm.getByLabel('Title').fill('Design login page — audited e2e');
+    await editForm.getByLabel('Reference type').selectOption('github');
+    await editForm.getByLabel('Reference URL or text').fill('https://github.com/TheSeifDev/dashboard-phantoms');
+    await editForm.getByLabel('Reference label').fill('PHANTOMS repository');
+    const collaboratorGroup = editForm.locator('fieldset').filter({ hasText: 'Collaborators' });
+    const headTwoCheckbox = collaboratorGroup.locator('label').filter({ hasText: 'Head Two' }).locator('input[type="checkbox"]');
+    await headTwoCheckbox.waitFor({ state: 'visible', timeout: 15_000 });
+    const collaboratorLabels = await collaboratorGroup.locator('label').allInnerTexts();
+    assert.equal(await headTwoCheckbox.count(), 1, `collaborator picker includes Head Two; options=${JSON.stringify(collaboratorLabels)}`);
+    await headTwoCheckbox.uncheck();
+    await editForm.getByRole('button', { name: 'Save changes' }).click();
+    await adminPage.getByRole('status').filter({ hasText: 'Changes saved and audited.' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Design login page — audited e2e' }).waitFor({ timeout: 20_000 });
+    assert.equal(await adminPage.locator('[data-testid="task-reference"] a').getAttribute('href'), 'https://github.com/TheSeifDev/dashboard-phantoms', 'edited reference link is rendered safely');
+    await adminPage.locator('[data-testid="task-reference"]').getByText('PHANTOMS repository', { exact: true }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Edit audit' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByText('Version 2', { exact: true }).waitFor({ timeout: 20_000 });
+    const collaboratorRow = adminPage.locator('[data-testid="task-detail-people"] .ph-task-people-row').filter({ hasText: 'Collaborators' });
+    const collaboratorText = await collaboratorRow.innerText();
+    assert.match(collaboratorText, /Monitor Three/, 'saved collaborator relationship is shown after refresh');
+    assert.doesNotMatch(collaboratorText, /Head Two/, 'removed collaborator relationship is not retained');
+    const finalTaskState = await fetch(`http://127.0.0.1:${mockPort}/__mock/task-state`).then((response) => response.json());
+    assert.equal(finalTaskState.task.state, 'approved', 'review lifecycle ends in approved state');
+    assert.equal(finalTaskState.mutationCount, 4, 'one start, one submit, one review, and one edit transition are committed');
+    assert.equal(finalTaskState.reviews.length, 1, 'review history is retained exactly once');
+    assert.equal(finalTaskState.scoreEvents.length, 1, 'approval creates one canonical score event');
+    assert.equal(finalTaskState.edits.length, 1, 'metadata edit creates one audit history entry');
+    assert.equal(finalTaskState.task.reference.value, 'https://github.com/TheSeifDev/dashboard-phantoms', 'reference edit persists in the canonical task fixture');
+    assert.deepEqual(finalTaskState.task.collaborators.map((person) => person.member_id), [3], 'relationship edit persists the intended collaborator set');
+    assertClean(adminContext.errors, 'task-lifecycle-edit-score-audit');
+    console.log(`PASS [${mode}] [tasks] Next.js authorization, duplicate-safe retry, lifecycle, reference/relationship edit, scoring, and audit history`);
+    await adminContext.context.close();
   }
 
   // 4) Strictly assert zero PostgREST schema/RPC violations occurred during the entire run!

@@ -1,6 +1,6 @@
 import type { Member, Task, Note } from '../../types/db';
 import { isOverdue } from '../../lib/dateUtils';
-import type { DashboardTaskStats } from '../../next/server/tasks-types';
+import type { CanonicalTaskGroup, DashboardTaskStats } from '../../next/server/tasks-types';
 import { compareMemberBonusRank } from '../ranking/rankingUtils';
 import { readBonusPoints } from '../notes/noteBonus';
 
@@ -232,6 +232,7 @@ export function withCanonicalTaskStats(
   metrics: DashboardMetrics,
   members: Member[],
   stats: DashboardTaskStats,
+  taskGroups: readonly CanonicalTaskGroup[],
 ): DashboardMetrics {
   const byId = new Map(members.map((member) => [member.id, member]));
   const lateMembers: DashboardMetrics['lateMembers'] = [];
@@ -257,6 +258,19 @@ export function withCanonicalTaskStats(
     };
     lateMembers.push({ member, taskTitle: late.taskTitle });
   }
+  const taskActivity: ActivityItem[] = taskGroups.flatMap((task) => {
+    const date = task.createdAt ? new Date(task.createdAt) : new Date(Number.NaN);
+    if (!Number.isFinite(date.getTime())) return [];
+    return [{
+      id: `t-${task.source}-${task.taskId}`,
+      type: 'task',
+      title: `اتعمل تكليف جديد: ${task.title}`,
+      subject: task.title,
+      description: task.description ?? '',
+      date,
+      meta: 'المهام',
+    }];
+  });
   return {
     ...metrics,
     approvedTasks: stats.approved,
@@ -265,5 +279,8 @@ export function withCanonicalTaskStats(
     overdue: stats.overdue,
     notStarted: stats.assigned,
     lateMembers,
+    recentActivity: [...metrics.recentActivity, ...taskActivity]
+      .sort((a, b) => b.date.getTime() - a.date.getTime())
+      .slice(0, 8),
   };
 }

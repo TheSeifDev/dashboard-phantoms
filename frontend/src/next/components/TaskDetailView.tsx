@@ -2,12 +2,32 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Award, CheckCircle2, Clock3, ExternalLink, History, Pencil, Send, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  Clock3,
+  ExternalLink,
+  History,
+  MessageSquarePlus,
+  MinusCircle,
+  Pencil,
+  Play,
+  PlusCircle,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
 import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input.ts';
 import { formatCairoDateTime } from '../../../../packages/domain/src/date-time.ts';
 import { useLocale } from '../../i18n/useLocale';
 import { safeExternalUrl } from '../lib/safe-url';
+import { clearTaskIdempotencyKey, taskIdempotencyKey } from '../tasks/idempotency';
 import { taskEditScopeForTask } from '../tasks/task-edit-scope';
 import type { CanonicalTaskDetail, TaskPerson, TaskPriority, TaskReferenceType, TaskState } from '../server/tasks-types';
 
@@ -17,18 +37,20 @@ type PickerTargets = {
   reviewers: Array<{ id: string; name: string; role: string }>;
 };
 
+type ReviewerComposer = null | 'approve' | 'changes_requested' | 'reject' | 'review_note' | 'bonus' | 'minus';
+
 function readTargetRows(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
     ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
     : [];
 }
 
-function stateLabel(state: TaskState, t: (ar: string, en: string) => string): string {
+function stateLabel(state: string, t: (ar: string, en: string) => string): string {
   const labels: Record<string, [string, string]> = {
     assigned: ['مُكلَّفة', 'Assigned'],
     started: ['قيد التنفيذ', 'In progress'],
     in_progress: ['قيد التنفيذ', 'In progress'],
-    submitted: ['تحت المراجعة', 'Under review'],
+    submitted: ['مُسلَّمة للمراجعة', 'Submitted'],
     under_review: ['تحت المراجعة', 'Under review'],
     reviewed: ['تمت المراجعة', 'Reviewed'],
     revision_requested: ['مطلوب تعديل', 'Changes requested'],
@@ -40,6 +62,88 @@ function stateLabel(state: TaskState, t: (ar: string, en: string) => string): st
   };
   const [ar, en] = labels[state] ?? [state, state.replaceAll('_', ' ')];
   return t(ar, en);
+}
+
+function roleLabel(role: string | null | undefined, t: (ar: string, en: string) => string): string | null {
+  if (!role) return null;
+  const labels: Record<string, [string, string]> = {
+    owner: ['المالك', 'Owner'],
+    admin: ['مدير', 'Admin'],
+    head: ['رئيس فريق', 'Head'],
+    monitor: ['مراقب', 'Monitor'],
+    member: ['عضو', 'Member'],
+  };
+  const match = labels[role];
+  return match ? t(match[0], match[1]) : role;
+}
+
+function deadlineStateLabel(state: string | null | undefined, t: (ar: string, en: string) => string): string | null {
+  if (!state) return null;
+  const labels: Record<string, [string, string]> = {
+    on_time: ['في الوقت', 'On time'],
+    overdue: ['متأخرة', 'Overdue'],
+    completed: ['مكتملة', 'Completed'],
+    no_deadline: ['بدون موعد نهائي', 'No deadline'],
+  };
+  const match = labels[state];
+  return match ? t(match[0], match[1]) : state;
+}
+
+function timelineEventLabel(type: string, t: (ar: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    created: ['تم إنشاء المهمة', 'Task created'],
+    task_created: ['تم إنشاء المهمة', 'Task created'],
+    edited: ['تم تعديل المهمة', 'Task edited'],
+    updated: ['تم تحديث المهمة', 'Task updated'],
+    task_updated: ['تم تحديث المهمة', 'Task updated'],
+    assigned: ['تم إسناد المهمة', 'Task assigned'],
+    task_assigned: ['تم إسناد المهمة', 'Task assigned'],
+    task_reassigned: ['تحديث قائمة المكلفين', 'Assignment updated'],
+    started: ['بدأ العمل', 'Work started'],
+    task_started: ['بدأ العمل', 'Work started'],
+    submitted: ['تم التسليم للمراجعة', 'Submitted for review'],
+    task_submitted: ['تم التسليم للمراجعة', 'Submitted for review'],
+    review_started: ['بدأت المراجعة', 'Review started'],
+    task_review_started: ['بدأت المراجعة', 'Review started'],
+    review_note_added: ['أُضيفت ملاحظة مراجعة', 'Review note added'],
+    task_review_note: ['أُضيفت ملاحظة مراجعة', 'Review note added'],
+    score_adjusted: ['تعديل نقاط (مكافأة / خصم)', 'Score adjusted (bonus / minus)'],
+    task_score_adjusted: ['تعديل نقاط (مكافأة / خصم)', 'Score adjusted (bonus / minus)'],
+    assignment_reviewed: ['قرار مراجعة', 'Review decision'],
+    reviewed: ['تمت مراجعة التسليم', 'Submission reviewed'],
+    approved: ['تم اعتماد المهمة', 'Task approved'],
+    task_approved: ['تم اعتماد المهمة', 'Task approved'],
+    rejected: ['تم رفض التسليم', 'Submission rejected'],
+    task_rejected: ['تم رفض التسليم', 'Submission rejected'],
+    revision_requested: ['طُلب تعديل التسليم', 'Changes requested'],
+    task_revision_requested: ['طُلب تعديل التسليم', 'Changes requested'],
+    changes_requested: ['طُلب تعديل التسليم', 'Changes requested'],
+    cancelled: ['تم إلغاء المهمة', 'Task cancelled'],
+  };
+  const label = labels[type];
+  return label ? t(label[0], label[1]) : t('حدث في سجل المهمة', type.replaceAll('_', ' '));
+}
+
+function auditFieldLabel(key: string, t: (ar: string, en: string) => string): string {
+  const labels: Record<string, [string, string]> = {
+    title: ['العنوان', 'Title'], description: ['الوصف', 'Description'], points: ['النقاط الأساسية', 'Base points'],
+    priority: ['الأولوية', 'Priority'], category: ['التصنيف', 'Category'], bonus: ['المكافأة', 'Bonus'],
+    minus: ['الخصم', 'Rejection deduction'], deadline: ['الموعد النهائي', 'Deadline'],
+    assignmentScope: ['نطاق الإسناد', 'Assignment scope'], assignment_scope: ['نطاق الإسناد', 'Assignment scope'],
+    teamId: ['الفريق', 'Team'], team_id: ['الفريق', 'Team'], memberIds: ['الأعضاء المكلّفون', 'Assignees'],
+    member_ids: ['الأعضاء المكلّفون', 'Assignees'], collaboratorIds: ['المتعاونون', 'Collaborators'],
+    collaborator_ids: ['المتعاونون', 'Collaborators'], reviewerIds: ['المراجعون', 'Reviewers'],
+    reviewer_ids: ['المراجعون', 'Reviewers'], reference: ['المرجع', 'Reference'],
+  };
+  const label = labels[key];
+  return label ? t(label[0], label[1]) : key.replaceAll('_', ' ');
+}
+
+function auditValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (Array.isArray(value)) return value.map(auditValue).join(', ') || '—';
+  try { return JSON.stringify(value) ?? String(value); } catch { return String(value); }
 }
 
 function TaskPeopleDetail({ detail }: { detail: CanonicalTaskDetail }) {
@@ -63,7 +167,15 @@ function TaskPeopleDetail({ detail }: { detail: CanonicalTaskDetail }) {
                   {person.name}{person.role ? ` · ${person.role}` : ''}
                 </span>
               ))}
-              {group.people.length > 6 && <span className="ph-badge">+{group.people.length - 6}</span>}
+              {group.people.length > 6 && (
+                <span
+                  className="ph-badge"
+                  aria-label={t(`${group.people.length - 6} أعضاء إضافيون غير معروضين`, `${group.people.length - 6} additional people not shown`)}
+                  title={group.people.slice(6).map((person) => person.name).join(', ')}
+                >
+                  +{group.people.length - 6}
+                </span>
+              )}
             </span>
           </div>
         ))}
@@ -94,11 +206,21 @@ export function TaskDetailView({
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const [discardAction, setDiscardAction] = useState<'close' | 'navigate' | null>(null);
+  const allowNavigationRef = useRef(false);
+
+  // Member submission state
   const [note, setNote] = useState('');
   const [url, setUrl] = useState('');
-  const [decision, setDecision] = useState<'approved' | 'revision_requested' | 'rejected'>('approved');
-  const [reviewText, setReviewText] = useState('');
 
+  // Reviewer inline action composer state
+  const [composer, setComposer] = useState<ReviewerComposer>(null);
+  const [reviewText, setReviewText] = useState('');
+  const [reviewNoteText, setReviewNoteText] = useState('');
+  const [scorePoints, setScorePoints] = useState('5');
+  const [scoreReason, setScoreReason] = useState('');
+
+  // Edit task draft state
   const [editTitle, setEditTitle] = useState(detail.task.title);
   const [editDesc, setEditDesc] = useState(detail.task.description ?? '');
   const [editPoints, setEditPoints] = useState(String(detail.task.points));
@@ -117,13 +239,19 @@ export function TaskDetailView({
   const [editReviewerIds, setEditReviewerIds] = useState<string[]>(detail.task.reviewers.map((person) => person.id));
   const [targets, setTargets] = useState<PickerTargets>({ members: [], teams: [], reviewers: [] });
 
-  const canEdit = kind !== 'member' && detail.permissions.isManager;
+  const state: TaskState = detail.assignment.state;
   const collaboratorOnlyView = kind === 'member' && detail.permissions.isCollaborator && !detail.permissions.isAssignee;
-  const state = detail.assignment.state;
-  const canStart = kind === 'member' && detail.permissions.isAssignee && state === 'assigned';
-  const canSubmit = kind === 'member' && detail.permissions.isAssignee && ['assigned', 'in_progress', 'changes_requested'].includes(state);
-  const canReview = kind !== 'member' && (detail.permissions.isManager || detail.permissions.isReviewer) && state === 'under_review' && Boolean(detail.latestSubmissionId);
-  const canReject = canReview;
+  const canEdit = detail.task.actionable && kind !== 'member' && detail.permissions.isManager;
+  const isAuthorizedReviewer = detail.task.actionable && kind !== 'member' && (detail.permissions.isManager || detail.permissions.isReviewer);
+  const canStartReview = isAuthorizedReviewer && state === 'submitted';
+  const canDecideReview = isAuthorizedReviewer && (state === 'submitted' || state === 'under_review') && Boolean(detail.latestSubmissionId);
+  const canAddReviewNote = isAuthorizedReviewer && state !== 'cancelled';
+  const canAdjustScore = isAuthorizedReviewer && state !== 'cancelled';
+
+  const canStartOrResume = detail.task.actionable && kind === 'member' && detail.permissions.isAssignee && ['assigned', 'changes_requested', 'revision_requested'].includes(state);
+  const canSubmit = detail.task.actionable && kind === 'member' && detail.permissions.isAssignee && ['assigned', 'in_progress', 'changes_requested', 'revision_requested'].includes(state);
+
+  const latestReview = detail.reviews.length > 0 ? detail.reviews[detail.reviews.length - 1] : null;
 
   useEffect(() => {
     if (!editing || !canEdit) return;
@@ -158,10 +286,10 @@ export function TaskDetailView({
       })
       .catch((cause: unknown) => {
         if (cause instanceof Error && cause.name === 'AbortError') return;
-        setFeedback({ tone: 'danger', text: t('تعذر تحميل أعضاء الفريق وخيارات المراجعة.', 'Could not load team members and reviewer options.') });
+        setFeedback({ tone: 'danger', text: locale === 'ar' ? 'تعذر تحميل أعضاء الفريق وخيارات المراجعة.' : 'Could not load team members and reviewer options.' });
       });
     return () => controller.abort();
-  }, [editing, canEdit, kind, teamId, editTeamId, t]);
+  }, [editing, canEdit, kind, teamId, editTeamId, locale]);
 
   const unsaved = useMemo(() => (
     editTitle.trim() !== detail.task.title ||
@@ -181,27 +309,61 @@ export function TaskDetailView({
     editReviewerIds.slice().sort().join(',') !== detail.task.reviewers.map((p) => p.id).sort().join(',')
   ), [editTitle, editDesc, editPoints, editPriority, editCategory, editBonus, editMinus, editDeadline, clearDeadline, editReferenceType, editReferenceValue, editReferenceLabel, editTeamId, editMemberIds, editCollaboratorIds, editReviewerIds, detail.task]);
 
+  useEffect(() => {
+    if (!editing || !unsaved) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (allowNavigationRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    const handlePopState = () => {
+      if (allowNavigationRef.current) return;
+      window.history.pushState({ ...window.history.state, taskEditGuard: true }, '', window.location.href);
+      setDiscardAction('navigate');
+    };
+    window.history.pushState({ ...window.history.state, taskEditGuard: true }, '', window.location.href);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [editing, unsaved]);
+
   async function sendTaskCommand(payload: Record<string, unknown>, successText: string) {
     setBusy(true);
     setFeedback(null);
+    const requestBody = { workspace: { kind, ...(teamId ? { teamId } : {}) }, payload };
+    const action = typeof payload.action === 'string' ? payload.action : 'unknown';
+    const assignmentId = typeof payload.assignmentId === 'string' ? payload.assignmentId : 'none';
+    const intent = `task-command:${detail.task.id}:${assignmentId}:${action}:${detail.assignment.version}`;
     try {
       const response = await fetch('/api/work/tasks', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ workspace: { kind, ...(teamId ? { teamId } : {}) }, payload }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': taskIdempotencyKey(intent, requestBody) },
+        body: JSON.stringify(requestBody),
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) {
-        setFeedback({ tone: 'danger', text: response.status === 409
-          ? t('تم تحديث المهمة من جلسة أخرى. حدّث الصفحة وأعد المحاولة.', 'This task changed elsewhere. Refresh and retry.')
-          : body.error || t('تعذر تنفيذ الإجراء.', 'Action failed.') });
+        setFeedback({
+          tone: 'danger',
+          text: response.status === 409
+            ? t('تم تحديث المهمة من جلسة أخرى. حدّث الصفحة وأعد المحاولة.', 'This task changed elsewhere. Refresh and retry.')
+            : body.error || t('تعذر تنفيذ الإجراء.', 'Action failed.'),
+        });
         return;
       }
+      clearTaskIdempotencyKey(intent, requestBody);
       setFeedback({ tone: 'success', text: successText });
       setNote('');
       setUrl('');
       setReviewText('');
+      setReviewNoteText('');
+      setScoreReason('');
+      setComposer(null);
       router.refresh();
+    } catch {
+      setFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. لم يُؤكّد الإرسال؛ أعد المحاولة بأمان.', 'Network error. The action was not confirmed; retry safely.') });
     } finally {
       setBusy(false);
     }
@@ -209,111 +371,630 @@ export function TaskDetailView({
 
   async function handleEditTask(event: React.FormEvent) {
     event.preventDefault();
-    if (!editTitle.trim() || !editMemberIds.length || Number(editPoints) < 0 || Number(editPoints) > 50 || Number(editBonus) < 0 || Number(editBonus) > 50 || Number(editMinus) < 0 || Number(editMinus) > 50) {
-      setFeedback({ tone: 'danger', text: t('تحقق من العنوان والمعينين والنقاط والمكافأة والخصم.', 'Check title, assignees, points, bonus, and minus values.') });
+    const titleValue = editTitle.trim();
+    const categoryValue = editCategory.trim() || 'general';
+    const pointsValue = Number(editPoints);
+    const bonusValue = Number(editBonus);
+    const minusValue = Number(editMinus);
+    const refValue = editReferenceValue.trim();
+    const refUrl = safeExternalUrl(refValue);
+    const referenceMaxLength = ['url', 'github', 'figma'].includes(editReferenceType) ||
+      (['document', 'file'].includes(editReferenceType) && Boolean(refUrl)) ? 2048 : 1000;
+    if (!titleValue || titleValue.length > 200 || editDesc.length > 10000 || !editMemberIds.length ||
+      !Number.isInteger(pointsValue) || pointsValue < 0 || pointsValue > 50 ||
+      !Number.isInteger(bonusValue) || bonusValue < 0 || bonusValue > 50 ||
+      !Number.isInteger(minusValue) || minusValue < 0 || minusValue > 50 ||
+      !categoryValue || categoryValue.length > 80 || editReferenceLabel.trim().length > 120 ||
+      refValue.length > referenceMaxLength ||
+      (editReferenceType && refValue && ['url', 'github', 'figma'].includes(editReferenceType) && !refUrl) ||
+      (editReferenceType === 'file' && refValue && !refUrl && refValue !== detail.task.reference?.value)) {
+      setFeedback({ tone: 'danger', text: t('تحقق من العنوان والوصف والأعضاء والنقاط والمكافأة والخصم والتصنيف والمرجع.', 'Check title, description, assignees, points, bonus/minus, category, and reference values.') });
       return;
     }
-    const refValue = editReferenceValue.trim();
     const reference = !editReferenceType || !refValue ? null : {
       kind: editReferenceType,
       label: editReferenceLabel.trim() || null,
-      ...(['url', 'github', 'figma'].includes(editReferenceType) || (['document', 'file'].includes(editReferenceType) && safeExternalUrl(refValue))
-        ? { url: refValue }
+      ...(['url', 'github', 'figma'].includes(editReferenceType) || (['document', 'file'].includes(editReferenceType) && refUrl)
+        ? { url: refUrl ?? refValue }
         : { text: refValue }),
     };
     const deadline = clearDeadline ? null : editDeadline ? cairoInputToInstant(editDeadline) : detail.task.deadline;
     const taskScope = taskEditScopeForTask(detail.task.assignmentScope, editTeamId);
+    const requestBody = {
+      workspace: { kind, ...(teamId ? { teamId } : {}) },
+      taskId: detail.task.id,
+      version: detail.task.editVersion,
+      title: titleValue,
+      description: editDesc,
+      points: pointsValue,
+      priority: editPriority,
+      category: categoryValue,
+      bonus: bonusValue,
+      minus: minusValue,
+      deadline,
+      ...taskScope,
+      memberIds: editMemberIds,
+      reference,
+      collaboratorIds: editCollaboratorIds,
+      reviewerIds: editReviewerIds,
+    };
+    const intent = `task-edit:${detail.task.id}`;
     setBusy(true);
     setFeedback(null);
     try {
       const response = await fetch('/api/work/task-edit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({
-          workspace: { kind, ...(teamId ? { teamId } : {}) },
-          taskId: detail.task.id,
-          version: detail.task.editVersion,
-          title: editTitle.trim(),
-          description: editDesc,
-          points: Number(editPoints),
-          priority: editPriority,
-          category: editCategory.trim() || 'general',
-          bonus: Number(editBonus),
-          minus: Number(editMinus),
-          deadline,
-          ...taskScope,
-          memberIds: editMemberIds,
-          reference,
-          collaboratorIds: editCollaboratorIds,
-          reviewerIds: editReviewerIds,
-        }),
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': taskIdempotencyKey(intent, requestBody) },
+        body: JSON.stringify(requestBody),
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) {
-        setFeedback({ tone: 'danger', text: response.status === 409
-          ? t('تعارض إصدار — حُدّثت المهمة للتو. حدّث الصفحة.', 'Version conflict — refresh and try again.')
-          : body.error || t('تعذر حفظ تعديلات المهمة.', 'Could not save task changes.') });
+        setFeedback({
+          tone: 'danger',
+          text: response.status === 409
+            ? t('تعارض إصدار — حُدّثت المهمة للتو. حدّث الصفحة.', 'Version conflict — refresh and try again.')
+            : body.error || t('تعذر حفظ تعديلات المهمة.', 'Could not save task changes.'),
+        });
         return;
       }
+      clearTaskIdempotencyKey(intent, requestBody);
       setEditing(false);
       setFeedback({ tone: 'success', text: t('تم حفظ التعديلات وسجلها.', 'Changes saved and audited.') });
       router.refresh();
+    } catch {
+      setFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. لم يُؤكّد حفظ التعديلات؛ أعد المحاولة بأمان.', 'Network error. The edit was not confirmed; retry safely.') });
     } finally {
       setBusy(false);
     }
   }
 
-  const statusTone = state === 'approved' ? 'success' : state === 'rejected' ? 'danger' : state === 'under_review' ? 'warning' : 'primary';
+  function resetEditDraft() {
+    setEditTitle(detail.task.title);
+    setEditDesc(detail.task.description ?? '');
+    setEditPoints(String(detail.task.points));
+    setEditPriority(detail.task.priority);
+    setEditCategory(detail.task.category ?? 'general');
+    setEditBonus(String(detail.task.bonus));
+    setEditMinus(String(detail.task.minus));
+    setEditDeadline('');
+    setClearDeadline(false);
+    setEditReferenceType(detail.task.reference?.type ?? '');
+    setEditReferenceValue(detail.task.reference?.value ?? '');
+    setEditReferenceLabel(detail.task.reference?.label ?? '');
+    setEditTeamId(detail.task.teamId ?? '');
+    setEditMemberIds(detail.task.assignedMembers.flatMap((person) => person.memberId === null ? [] : [person.memberId]));
+    setEditCollaboratorIds(detail.task.collaborators.flatMap((person) => person.memberId === null ? [] : [person.memberId]));
+    setEditReviewerIds(detail.task.reviewers.map((person) => person.id));
+  }
+
+  function closeEditor() {
+    if (unsaved) {
+      setDiscardAction('close');
+      return;
+    }
+    setEditing(false);
+  }
+
+  function handleBackNavigation(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (!editing || !unsaved) return;
+    event.preventDefault();
+    setDiscardAction('navigate');
+  }
+
+  function confirmDiscardAction() {
+    const action = discardAction;
+    setDiscardAction(null);
+    if (action === 'close') {
+      resetEditDraft();
+      setEditing(false);
+    } else if (action === 'navigate') {
+      allowNavigationRef.current = true;
+      router.push(backHref);
+    }
+  }
+
+  const statusTone = state === 'approved'
+    ? 'success'
+    : state === 'rejected' || state === 'changes_requested' || state === 'revision_requested'
+      ? 'danger'
+      : state === 'under_review' || state === 'submitted'
+        ? 'warning'
+        : 'primary';
   const safeReferenceUrl = detail.task.reference ? safeExternalUrl(detail.task.reference.value) : null;
   const currentAssignment = detail.task.assignments.find((assignment) => assignment.assignmentId === detail.assignment.id);
+  const taskBaseHref = backHref.replace(/\/$/, '');
 
   return (
     <div className="ph-page" data-testid="task-detail" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <section className="ph-page-header">
         <div>
-          <Link href={backHref} className="ph-page-kicker" style={{ textDecoration: 'none', marginBottom: 8 }}>
-            <ArrowLeft size={14} aria-hidden="true" /><span>{t('العودة إلى قائمة المهام', 'Back to tasks')}</span>
+          <Link href={backHref} onClick={handleBackNavigation} className="ph-page-kicker" style={{ textDecoration: 'none', marginBottom: 8 }}>
+            {locale === 'ar' ? <ArrowRight size={14} aria-hidden="true" /> : <ArrowLeft size={14} aria-hidden="true" />}
+            <span>{t('العودة إلى قائمة المهام', 'Back to tasks')}</span>
           </Link>
           <h1 className="ph-page-title">{detail.task.title}</h1>
           {detail.task.description && <p className="ph-page-desc">{detail.task.description}</p>}
           <div className="ph-task-detail-badges">
             {collaboratorOnlyView
               ? <span className="ph-badge" data-tone="primary" data-testid="task-collaborator-view">{t('متعاون · عرض فقط', 'Collaborator · view only')}</span>
-              : <span className="ph-badge" data-tone={statusTone}>{stateLabel(state, t)}</span>}
-            <span className="ph-badge" data-tone="primary">+{detail.task.points} {t('نقطة أساسية', 'base pts')}</span>
-            {detail.task.bonus > 0 && <span className="ph-badge" data-tone="success">+{detail.task.bonus} {t('مكافأة', 'bonus')}</span>}
-            {detail.task.minus > 0 && <span className="ph-badge" data-tone="danger">−{detail.task.minus} {t('خصم', 'minus')}</span>}
-            <span className="ph-badge" data-tone={detail.task.scoreImpact < 0 ? 'danger' : 'success'}><Award size={13} aria-hidden="true" />{detail.task.scoreImpact > 0 ? '+' : ''}{detail.task.scoreImpact} {t('أثر النقاط', 'score impact')}</span>
-            {detail.task.deadline && <span className="ph-badge"><Clock3 size={13} aria-hidden="true" />{formatCairoDateTime(detail.task.deadline, locale)}</span>}
+              : <span className="ph-badge" data-tone={statusTone} data-testid="task-detail-status">{stateLabel(state, t)}</span>}
+            {detail.task.source === 'legacy' && (
+              <span className="ph-badge" data-tone="info" data-testid="task-detail-source-legacy">
+                {t('سجل سابق', 'Legacy')} · {detail.task.taskId}
+              </span>
+            )}
+            <span className="ph-badge" data-tone="primary" dir="ltr">+{detail.task.points} {t('نقطة أساسية', 'base pts')}</span>
+            {detail.task.bonus > 0 && <span className="ph-badge" data-tone="success" dir="ltr">+{detail.task.bonus} {t('مكافأة', 'bonus')}</span>}
+            {detail.task.minus > 0 && <span className="ph-badge" data-tone="danger" dir="ltr">−{detail.task.minus} {t('خصم', 'minus')}</span>}
+            <span className="ph-badge" data-tone={detail.task.scoreImpact < 0 ? 'danger' : 'success'} data-testid="task-detail-score-impact">
+              <Award size={13} aria-hidden="true" />
+              <span dir="ltr">{detail.task.scoreImpact > 0 ? '+' : ''}{detail.task.scoreImpact}</span> {t('أثر النقاط', 'score impact')}
+            </span>
+            {detail.task.deadline && (
+              <span className="ph-badge" data-tone={detail.task.overdue ? 'danger' : undefined}>
+                <Clock3 size={13} aria-hidden="true" />
+                {formatCairoDateTime(detail.task.deadline, locale)}
+              </span>
+            )}
+            {detail.task.taskUpdatedAt && (
+              <span className="ph-badge">{t('آخر تحديث', 'Updated')}: {formatCairoDateTime(detail.task.taskUpdatedAt, locale)}</span>
+            )}
             <span className="ph-badge">{detail.task.priority}</span>
             {detail.task.category && <span className="ph-badge">{detail.task.category}</span>}
           </div>
         </div>
-        {canEdit && <button type="button" className="ph-btn-secondary" onClick={() => setEditing((value) => !value)}>
-          <Pencil size={14} aria-hidden="true" />{editing ? t('إغلاق التحرير', 'Close editor') : t('تعديل المهمة', 'Edit task')}
-        </button>}
+        {canEdit && (
+          <button
+            type="button"
+            className="ph-btn-secondary"
+            data-testid="action-edit-task"
+            onClick={() => (editing ? closeEditor() : setEditing(true))}
+          >
+            <Pencil size={14} aria-hidden="true" />
+            {editing ? t('إغلاق التحرير', 'Close editor') : t('تعديل المهمة', 'Edit task')}
+          </button>
+        )}
       </section>
 
-      {feedback && <div className="ph-alert" data-tone={feedback.tone} role="status">{feedback.text}</div>}
+      {feedback && (
+        <div className="ph-alert" data-tone={feedback.tone} role="status" data-testid="task-action-feedback">
+          {feedback.text}
+        </div>
+      )}
+
+      {!detail.task.actionable && detail.task.source === 'legacy' && (
+        <div className="ph-alert" data-tone="info" data-testid="legacy-task-readonly">
+          <AlertCircle size={16} aria-hidden="true" />
+          <span>
+            {t(
+              'هذه مهمة محفوظة من السجل السابق (public.tasks) للعرض والفحص فقط؛ تم الحفاظ على معرفها الأصلي وتاريخها دون تعديل النقاط التاريخية.',
+              'This preserved historical task from public.tasks is read-only. Its original task ID, assignees, deadline, and tracking history remain intact without altering historical scores.',
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* Multi-assignee switcher when manager inspects a shared task */}
+      {detail.task.assignments.length > 1 && kind !== 'member' && (
+        <section className="ph-card" data-testid="task-assignee-switcher" style={{ padding: '12px 16px' }}>
+          <div className="ph-assignment-pills">
+            <strong style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
+              {t('التكليفات على هذه المهمة:', 'Assignments on this task:')}
+            </strong>
+            {detail.task.assignments.map((item) => {
+              const active = item.assignmentId === detail.assignment.id;
+              return (
+                <Link
+                  key={item.key}
+                  href={`${taskBaseHref}/${encodeURIComponent(item.assignmentId)}`}
+                  className="ph-tab"
+                  data-active={active ? 'true' : 'false'}
+                  style={{ minHeight: 32, padding: '4px 10px', fontSize: 12.5 }}
+                >
+                  <span>{item.memberName ?? `#${item.memberId ?? ''}`}</span>
+                  <span className="ph-tab-count">{stateLabel(item.state, t)}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Prominent Role-Aware Reviewer / Manager Action Panel */}
+      {isAuthorizedReviewer && (
+        <section className="ph-card ph-action-bar" data-testid="task-review-controls">
+          <div className="ph-card-head">
+            <div>
+              <h2 className="ph-card-title">{t('إجراءات المراجعة والنقاط', 'Review & Scoring Controls')}</h2>
+              <p className="ph-task-history-meta" style={{ marginTop: 2 }}>
+                {currentAssignment?.memberName
+                  ? t(`التكليف المحدد: ${currentAssignment.memberName} · الحالة: ${stateLabel(state, t)}`, `Active assignment: ${currentAssignment.memberName} · Status: ${stateLabel(state, t)}`)
+                  : t(`الحالة الحالية: ${stateLabel(state, t)}`, `Current status: ${stateLabel(state, t)}`)}
+              </p>
+            </div>
+            <span className="ph-badge" data-tone={statusTone}>{stateLabel(state, t)}</span>
+          </div>
+
+          <div className="ph-action-buttons">
+            {canStartReview && (
+              <button
+                type="button"
+                className="ph-btn-primary"
+                data-testid="action-start-review"
+                disabled={busy}
+                onClick={() =>
+                  sendTaskCommand(
+                    {
+                      action: 'start_review',
+                      assignmentId: detail.assignment.id,
+                      expectedVersion: detail.assignment.version,
+                    },
+                    t('تم بدء المراجعة وتحديث الحالة إلى تحت المراجعة.', 'Review started — status is now Under review.'),
+                  )
+                }
+              >
+                <Play size={14} aria-hidden="true" />
+                {t('بدء المراجعة', 'Start review')}
+              </button>
+            )}
+
+            {canDecideReview && (
+              <>
+                <button
+                  type="button"
+                  className="ph-btn-success"
+                  data-testid="action-approve"
+                  disabled={busy}
+                  onClick={() => {
+                    setComposer(composer === 'approve' ? null : 'approve');
+                    setReviewText('');
+                  }}
+                >
+                  <CheckCircle2 size={15} aria-hidden="true" />
+                  {t('اعتماد', 'Approve')}
+                </button>
+                <button
+                  type="button"
+                  className="ph-btn-warning"
+                  data-testid="action-request-changes"
+                  disabled={busy}
+                  onClick={() => {
+                    setComposer(composer === 'changes_requested' ? null : 'changes_requested');
+                    setReviewText('');
+                  }}
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  {t('طلب تعديل', 'Request changes')}
+                </button>
+                <button
+                  type="button"
+                  className="ph-btn-danger"
+                  data-testid="action-reject"
+                  disabled={busy}
+                  onClick={() => {
+                    setComposer(composer === 'reject' ? null : 'reject');
+                    setReviewText('');
+                  }}
+                >
+                  <XCircle size={15} aria-hidden="true" />
+                  {t('رفض', 'Reject')}
+                </button>
+              </>
+            )}
+
+            {canAddReviewNote && (
+              <button
+                type="button"
+                className="ph-btn-secondary"
+                data-testid="action-review-note"
+                disabled={busy}
+                onClick={() => setComposer(composer === 'review_note' ? null : 'review_note')}
+              >
+                <MessageSquarePlus size={14} aria-hidden="true" />
+                {t('إضافة ملاحظة مراجعة', 'Add review note')}
+              </button>
+            )}
+
+            {canAdjustScore && (
+              <>
+                <button
+                  type="button"
+                  className="ph-btn-secondary"
+                  data-testid="action-add-bonus"
+                  disabled={busy}
+                  onClick={() => {
+                    setComposer(composer === 'bonus' ? null : 'bonus');
+                    setScorePoints('5');
+                    setScoreReason('');
+                  }}
+                >
+                  <PlusCircle size={14} aria-hidden="true" />
+                  {t('إضافة مكافأة (+)', 'Add bonus')}
+                </button>
+                <button
+                  type="button"
+                  className="ph-btn-secondary"
+                  data-testid="action-add-minus"
+                  disabled={busy}
+                  onClick={() => {
+                    setComposer(composer === 'minus' ? null : 'minus');
+                    setScorePoints('2');
+                    setScoreReason('');
+                  }}
+                >
+                  <MinusCircle size={14} aria-hidden="true" />
+                  {t('إضافة خصم (−)', 'Add minus')}
+                </button>
+              </>
+            )}
+          </div>
+
+          {!canDecideReview && state !== 'approved' && state !== 'rejected' && state !== 'cancelled' && (
+            <p className="ph-task-history-meta" style={{ margin: 0 }}>
+              {t(
+                'أزرار الاعتماد وطلب التعديل والرفض تتفعل فور إرسال العضو للتسليم. يمكنك إضافة ملاحظة مراجعة أو تعديل نقاط أو تحرير المهمة الآن.',
+                'Approve, Request changes, and Reject activate once the member submits work. You can add a review note, record bonus/minus, or edit the task anytime.',
+              )}
+            </p>
+          )}
+
+          {/* Inline Approve / Request changes / Reject Composer */}
+          {(composer === 'approve' || composer === 'changes_requested' || composer === 'reject') && canDecideReview && (
+            <form
+              className="ph-action-composer"
+              data-testid={`composer-${composer}`}
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (composer !== 'approve' && !reviewText.trim()) {
+                  setFeedback({ tone: 'danger', text: t('السبب والملاحظات مطلوبة لهذا القرار.', 'A clear reason/feedback is required for this decision.') });
+                  return;
+                }
+                if (composer === 'reject') {
+                  sendTaskCommand(
+                    {
+                      action: 'reject',
+                      assignmentId: detail.assignment.id,
+                      submissionId: detail.latestSubmissionId,
+                      expectedVersion: detail.assignment.version,
+                      feedback: reviewText.trim(),
+                    },
+                    t('تم رفض التسليم وتسجيل السبب وأثر النقاط.', 'Submission rejected with reason and recorded score impact.'),
+                  );
+                } else {
+                  sendTaskCommand(
+                    {
+                      action: 'review',
+                      assignmentId: detail.assignment.id,
+                      submissionId: detail.latestSubmissionId,
+                      expectedVersion: detail.assignment.version,
+                      decision: composer === 'approve' ? 'approved' : 'changes_requested',
+                      feedback: reviewText.trim(),
+                    },
+                    composer === 'approve'
+                      ? t('تم الاعتماد وتسجيل أثر النقاط.', 'Approved and score impact recorded.')
+                      : t('تم طلب تعديلات وإشعار العضو.', 'Changes requested and member notified.'),
+                  );
+                }
+              }}
+            >
+              <label className="ph-label">
+                <span>
+                  {composer === 'approve'
+                    ? t('ملاحظات الاعتماد (اختياري)', 'Approval note (optional)')
+                    : composer === 'changes_requested'
+                      ? t('التعديلات المطلوبة من العضو (مطلوب)', 'Requested changes for the member (required)')
+                      : t('سبب الرفض (مطلوب)', 'Rejection reason (required)')}
+                </span>
+                <textarea
+                  className="ph-textarea"
+                  data-testid="review-feedback-input"
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                  maxLength={1000}
+                  required={composer !== 'approve'}
+                  placeholder={
+                    composer === 'approve'
+                      ? t('أضف ملاحظة تشجيعية أو ملخص المراجعة…', 'Optional review summary…')
+                      : t('اشرح التعديلات أو السبب بوضوح…', 'Explain the requested changes or reason clearly…')
+                  }
+                />
+              </label>
+              <div className="ph-action-buttons">
+                <button
+                  type="submit"
+                  className={composer === 'approve' ? 'ph-btn-success' : composer === 'reject' ? 'ph-btn-danger' : 'ph-btn-warning'}
+                  data-testid="confirm-review-submit"
+                  disabled={busy || (composer !== 'approve' && !reviewText.trim())}
+                >
+                  {busy
+                    ? t('جارٍ الحفظ…', 'Saving…')
+                    : composer === 'approve'
+                      ? t('تأكيد الاعتماد', 'Confirm approval')
+                      : composer === 'changes_requested'
+                        ? t('إرسال طلب التعديل', 'Send requested changes')
+                        : t('تأكيد الرفض', 'Confirm rejection')}
+                </button>
+                <button type="button" className="ph-btn-secondary" onClick={() => setComposer(null)}>
+                  {t('إلغاء', 'Cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Inline Review Note Composer */}
+          {composer === 'review_note' && canAddReviewNote && (
+            <form
+              className="ph-action-composer"
+              data-testid="composer-review-note"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!reviewNoteText.trim()) return;
+                sendTaskCommand(
+                  {
+                    action: 'review_note',
+                    assignmentId: detail.assignment.id,
+                    expectedVersion: detail.assignment.version,
+                    note: reviewNoteText.trim(),
+                  },
+                  t('تمت إضافة ملاحظة المراجعة إلى السجل.', 'Review note added to audit timeline.'),
+                );
+              }}
+            >
+              <label className="ph-label">
+                <span>{t('ملاحظة المراجعة (تُسجَّل في سجل المهمة)', 'Review note (recorded in audit timeline)')}</span>
+                <textarea
+                  className="ph-textarea"
+                  data-testid="review-note-input"
+                  value={reviewNoteText}
+                  onChange={(e) => setReviewNoteText(e.target.value)}
+                  maxLength={1000}
+                  required
+                  placeholder={t('اكتب ملاحظة واضحة للمراجعة…', 'Write an auditable review note…')}
+                />
+              </label>
+              <div className="ph-action-buttons">
+                <button type="submit" className="ph-btn-primary" data-testid="confirm-review-note" disabled={busy || !reviewNoteText.trim()}>
+                  {busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ الملاحظة', 'Save review note')}
+                </button>
+                <button type="button" className="ph-btn-secondary" onClick={() => setComposer(null)}>
+                  {t('إلغاء', 'Cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Inline Bonus / Minus Scoring Event Composer */}
+          {(composer === 'bonus' || composer === 'minus') && canAdjustScore && (
+            <form
+              className="ph-action-composer"
+              data-testid={`composer-score-${composer}`}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const pts = Number(scorePoints);
+                if (!Number.isInteger(pts) || pts < 1 || pts > 50 || !scoreReason.trim()) {
+                  setFeedback({ tone: 'danger', text: t('أدخل نقاطًا بين 1 و50 مع سبب واضح.', 'Enter 1–50 points and a clear reason.') });
+                  return;
+                }
+                sendTaskCommand(
+                  {
+                    action: 'adjust_score',
+                    assignmentId: detail.assignment.id,
+                    expectedVersion: detail.assignment.version,
+                    kind: composer,
+                    points: pts,
+                    reason: scoreReason.trim(),
+                  },
+                  composer === 'bonus'
+                    ? t(`تم تسجيل مكافأة +${pts} نقطة في سجل النقاط الرسمي.`, `Recorded +${pts} bonus points in the canonical score ledger.`)
+                    : t(`تم تسجيل خصم −${pts} نقطة في سجل النقاط الرسمي.`, `Recorded −${pts} minus points in the canonical score ledger.`),
+                );
+              }}
+            >
+              <div className="ph-grid-2">
+                <label className="ph-label">
+                  <span>{composer === 'bonus' ? t('نقاط المكافأة (+1 إلى +50)', 'Bonus points (+1 to +50)') : t('نقاط الخصم (−1 إلى −50)', 'Minus points (−1 to −50)')}</span>
+                  <input
+                    type="number"
+                    className="ph-input"
+                    data-testid="score-points-input"
+                    min={1}
+                    max={50}
+                    step={1}
+                    value={scorePoints}
+                    onChange={(e) => setScorePoints(e.target.value)}
+                    required
+                  />
+                </label>
+                <label className="ph-label">
+                  <span>{t('السبب (إلزامي ويُحفظ نهائيًا)', 'Reason (mandatory & immutable)')}</span>
+                  <input
+                    type="text"
+                    className="ph-input"
+                    data-testid="score-reason-input"
+                    maxLength={1000}
+                    value={scoreReason}
+                    onChange={(e) => setScoreReason(e.target.value)}
+                    placeholder={composer === 'bonus' ? t('مثال: جودة تنفيذ استثنائية', 'e.g. Exceptional delivery quality') : t('مثال: تأخر غير مبرر عن التسليم', 'e.g. Unexcused late handoff')}
+                    required
+                  />
+                </label>
+              </div>
+              <div className="ph-action-buttons">
+                <button
+                  type="submit"
+                  className={composer === 'bonus' ? 'ph-btn-success' : 'ph-btn-danger'}
+                  data-testid="confirm-score-adjust"
+                  disabled={busy || !scoreReason.trim()}
+                >
+                  {busy
+                    ? t('جارٍ التسجيل…', 'Recording…')
+                    : composer === 'bonus'
+                      ? t(`تسجيل مكافأة (+${scorePoints})`, `Record bonus (+${scorePoints})`)
+                      : t(`تسجيل خصم (−${scorePoints})`, `Record minus (−${scorePoints})`)}
+                </button>
+                <button type="button" className="ph-btn-secondary" onClick={() => setComposer(null)}>
+                  {t('إلغاء', 'Cancel')}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
+
+      {/* Prominent Member Review Result / Requested Changes Banner */}
+      {latestReview && (state === 'changes_requested' || state === 'revision_requested' || state === 'rejected' || state === 'approved') && (
+        <div
+          className="ph-alert"
+          data-tone={state === 'approved' ? 'success' : state === 'rejected' ? 'danger' : 'warning'}
+          data-testid="task-review-result-banner"
+        >
+          <ShieldCheck size={16} aria-hidden="true" />
+          <div style={{ flex: 1 }}>
+            <strong>
+              {state === 'approved'
+                ? t('نتيجة المراجعة: معتمدة', 'Review result: Approved')
+                : state === 'rejected'
+                  ? t('نتيجة المراجعة: مرفوضة', 'Review result: Rejected')
+                  : t('تعديلات مطلوبة قبل الاعتماد', 'Changes requested before approval')}
+            </strong>
+            {latestReview.feedback && <p style={{ margin: '4px 0 0', fontSize: 13 }}>{latestReview.feedback}</p>}
+            <small style={{ display: 'block', marginTop: 4, opacity: 0.85 }}>
+              {latestReview.reviewerName ?? t('مراجع', 'Reviewer')}
+              {latestReview.reviewerRole ? ` (${roleLabel(latestReview.reviewerRole, t)})` : ''} · {formatCairoDateTime(latestReview.reviewedAt, locale)}
+            </small>
+          </div>
+        </div>
+      )}
 
       {editing && canEdit && (
         <form onSubmit={handleEditTask} className="ph-card" data-testid="task-edit-form">
-          <div className="ph-card-head"><h2 className="ph-card-title">{t('تحرير المهمة', 'Edit task')}</h2>{unsaved && <span className="ph-badge" data-tone="warning">{t('تغييرات غير محفوظة', 'Unsaved changes')}</span>}</div>
+          <div className="ph-card-head">
+            <h2 className="ph-card-title">{t('تحرير المهمة', 'Edit task')}</h2>
+            {unsaved && <span className="ph-badge" data-tone="warning">{t('تغييرات غير محفوظة', 'Unsaved changes')}</span>}
+          </div>
           <div className="ph-grid-2">
             <label className="ph-label"><span>{t('العنوان', 'Title')}</span><input className="ph-input" value={editTitle} maxLength={200} onChange={(e) => setEditTitle(e.target.value)} required /></label>
             <label className="ph-label"><span>{t('النقاط الأساسية', 'Base points')}</span><input className="ph-input" type="number" min={0} max={50} value={editPoints} onChange={(e) => setEditPoints(e.target.value)} required /></label>
             <label className="ph-label"><span>{t('الأولوية', 'Priority')}</span><select className="ph-select" value={editPriority} onChange={(e) => setEditPriority(e.target.value as TaskPriority)}><option value="low">{t('منخفضة', 'Low')}</option><option value="normal">{t('عادية', 'Normal')}</option><option value="high">{t('عالية', 'High')}</option><option value="urgent">{t('عاجلة', 'Urgent')}</option></select></label>
             <label className="ph-label"><span>{t('التصنيف', 'Category')}</span><input className="ph-input" value={editCategory} maxLength={80} onChange={(e) => setEditCategory(e.target.value)} required /></label>
-            <label className="ph-label"><span>{t('المكافأة', 'Bonus')}</span><input className="ph-input" type="number" min={0} max={50} value={editBonus} onChange={(e) => setEditBonus(e.target.value)} /></label>
+            <label className="ph-label"><span>{t('المكافأة الأساسية', 'Default bonus')}</span><input className="ph-input" type="number" min={0} max={50} value={editBonus} onChange={(e) => setEditBonus(e.target.value)} /></label>
             <label className="ph-label"><span>{t('الخصم عند الرفض', 'Minus on rejection')}</span><input className="ph-input" type="number" min={0} max={50} value={editMinus} onChange={(e) => setEditMinus(e.target.value)} /></label>
             <label className="ph-label"><span>{t('موعد نهائي جديد بتوقيت القاهرة', 'New Cairo deadline')}</span><input className="ph-input" type="datetime-local" value={editDeadline} onChange={(e) => { setEditDeadline(e.target.value); setClearDeadline(false); }} /></label>
             <label className="ph-label" style={{ alignSelf: 'end' }}><span>{t('الموعد الحالي', 'Current deadline')}</span><span className="ph-inline-choice"><input type="checkbox" checked={clearDeadline} onChange={(e) => { setClearDeadline(e.target.checked); setEditDeadline(''); }} />{t('إزالة الموعد النهائي', 'Clear deadline')}</span></label>
-            {kind === 'admin' && targets.teams.length > 0 && <label className="ph-label"><span>{t('الفريق', 'Team')}</span><select className="ph-select" value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)}><option value="">{t('عام / بدون فريق', 'General / no team')}</option>{targets.teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>}
+            {kind === 'admin' && targets.teams.length > 0 && (
+              <label className="ph-label">
+                <span>{t('الفريق', 'Team')}</span>
+                <select className="ph-select" value={editTeamId} onChange={(e) => setEditTeamId(e.target.value)}>
+                  <option value="">{t('عام / بدون فريق', 'General / no team')}</option>
+                  {targets.teams.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+                </select>
+              </label>
+            )}
           </div>
           <label className="ph-label"><span>{t('الوصف', 'Description')}</span><textarea className="ph-textarea" value={editDesc} maxLength={10000} onChange={(e) => setEditDesc(e.target.value)} /></label>
           <div className="ph-grid-2">
-            <label className="ph-label"><span>{t('نوع المرجع', 'Reference type')}</span><select className="ph-select" value={editReferenceType} onChange={(e) => setEditReferenceType(e.target.value as TaskReferenceType | '')}><option value="">{t('بدون مرجع', 'No reference')}</option><option value="url">URL</option><option value="document">{t('مستند', 'Document')}</option><option value="file">{t('ملف / صورة', 'File / image')}</option><option value="text">{t('ملاحظة نصية', 'Text note')}</option><option value="github">GitHub</option><option value="figma">Figma</option></select></label>
-            <label className="ph-label"><span>{t('الرابط أو النص', 'Reference URL or text')}</span><input className="ph-input" value={editReferenceValue} maxLength={2048} disabled={!editReferenceType} onChange={(e) => setEditReferenceValue(e.target.value)} /></label>
+            <label className="ph-label"><span>{t('نوع المرجع', 'Reference type')}</span><select className="ph-select" value={editReferenceType} onChange={(e) => setEditReferenceType(e.target.value as TaskReferenceType | '')}><option value="">{t('بدون مرجع', 'No reference')}</option><option value="url">URL</option><option value="document">{t('مستند', 'Document')}</option><option value="file">{t('رابط ملف / صورة خارجي (لا يوجد رفع)', 'External file/image link (no upload)')}</option><option value="text">{t('ملاحظة نصية', 'Text note')}</option><option value="github">GitHub</option><option value="figma">Figma</option></select></label>
+            <label className="ph-label"><span>{t('الرابط أو النص', 'Reference URL or text')}</span><input className="ph-input" value={editReferenceValue} maxLength={['url', 'github', 'figma'].includes(editReferenceType) || (['document', 'file'].includes(editReferenceType) && Boolean(safeExternalUrl(editReferenceValue))) ? 2048 : 1000} disabled={!editReferenceType} onChange={(e) => setEditReferenceValue(e.target.value)} /></label>
             <label className="ph-label"><span>{t('اسم المرجع', 'Reference label')}</span><input className="ph-input" value={editReferenceLabel} maxLength={120} disabled={!editReferenceType} onChange={(e) => setEditReferenceLabel(e.target.value)} /></label>
           </div>
           <div className="ph-grid-2">
@@ -321,7 +1002,10 @@ export function TaskDetailView({
             <fieldset className="ph-task-picker-fieldset"><legend>{t('المتعاونون', 'Collaborators')}</legend>{targets.members.map((member) => <label key={member.id}><input type="checkbox" checked={editCollaboratorIds.includes(member.id)} onChange={(e) => setEditCollaboratorIds((prev) => e.target.checked ? [...prev, member.id] : prev.filter((id) => id !== member.id))} />{member.name}</label>)}</fieldset>
             <fieldset className="ph-task-picker-fieldset"><legend>{t('المراجعون', 'Reviewers')}</legend>{targets.reviewers.map((reviewer) => <label key={reviewer.id}><input type="checkbox" checked={editReviewerIds.includes(reviewer.id)} onChange={(e) => setEditReviewerIds((prev) => e.target.checked ? [...prev, reviewer.id] : prev.filter((id) => id !== reviewer.id))} />{reviewer.name} <small>{reviewer.role}</small></label>)}</fieldset>
           </div>
-          <div className="ph-task-edit-footer"><span>{t(`الإصدار ${detail.task.editVersion} · يسجل الخادم التغييرات السابقة والجديدة.`, `Version ${detail.task.editVersion} · server history records before and after values.`)}</span><button type="submit" className="ph-btn-primary" disabled={busy || !unsaved}>{busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ التغييرات', 'Save changes')}</button></div>
+          <div className="ph-task-edit-footer">
+            <span>{t(`الإصدار ${detail.task.editVersion} · يسجل الخادم التغييرات السابقة والجديدة.`, `Version ${detail.task.editVersion} · server history records before and after values.`)}</span>
+            <button type="submit" className="ph-btn-primary" disabled={busy || !unsaved}>{busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ التغييرات', 'Save changes')}</button>
+          </div>
         </form>
       )}
 
@@ -332,44 +1016,303 @@ export function TaskDetailView({
           <h2 className="ph-card-title">{t('مرجع المهمة', 'Task reference')}</h2>
           <div className="ph-task-reference-detail">
             <span className="ph-badge">{detail.task.reference.label || detail.task.reference.type}</span>
-            {safeReferenceUrl ? <a href={safeReferenceUrl} target="_blank" rel="noopener noreferrer"><span dir="ltr">{detail.task.reference.value}</span><ExternalLink size={14} aria-hidden="true" /></a> : <p>{detail.task.reference.value}</p>}
+            {safeReferenceUrl ? (
+              <a href={safeReferenceUrl} target="_blank" rel="noopener noreferrer">
+                <span dir="ltr">{detail.task.reference.value}</span>
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            ) : (
+              <p>{detail.task.reference.value}</p>
+            )}
           </div>
         </section>
       )}
 
       <div className="ph-grid-main-aside">
         <div className="ph-task-detail-main">
-          <section className="ph-card">
-            <div className="ph-card-head"><h2 className="ph-card-title">{t('سجل التسليمات', 'Submission history')}</h2><span className="ph-badge">{detail.submissions.length}</span></div>
-            {detail.submissions.length === 0 ? <p className="ph-task-empty-label">{t('لم يتم إرسال أي تسليم بعد.', 'No submissions recorded yet.')}</p> : <ul className="ph-list">{detail.submissions.map((submission, index) => <li key={submission.id} className="ph-list-row"><div style={{ flex: 1 }}><strong>{t(`تسليم #${index + 1}`, `Submission #${index + 1}`)}</strong>{submission.note && <p className="ph-task-history-text">{submission.note}</p>}<span className="ph-task-history-meta">{formatCairoDateTime(submission.submittedAt, locale)}</span></div>{safeExternalUrl(submission.url) && <a href={safeExternalUrl(submission.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="ph-btn-secondary"><ExternalLink size={14} aria-hidden="true" />{t('رابط التسليم', 'Open submission')}</a>}</li>)}</ul>}
+          <section className="ph-card" data-testid="task-submissions-section">
+            <div className="ph-card-head">
+              <h2 className="ph-card-title">{t('سجل التسليمات', 'Submission history')}</h2>
+              <span className="ph-badge">{detail.submissions.length}</span>
+            </div>
+            {detail.submissions.length === 0 ? (
+              <p className="ph-task-empty-label">{t('لم يتم إرسال أي تسليم بعد.', 'No submissions recorded yet.')}</p>
+            ) : (
+              <ul className="ph-list">
+                {detail.submissions.map((submission, index) => (
+                  <li key={submission.id} className="ph-list-row">
+                    <div style={{ flex: 1 }}>
+                      <strong>{t(`تسليم #${index + 1}`, `Submission #${index + 1}`)}</strong>
+                      {submission.note && <p className="ph-task-history-text">{submission.note}</p>}
+                      <span className="ph-task-history-meta">{formatCairoDateTime(submission.submittedAt, locale)}</span>
+                    </div>
+                    {safeExternalUrl(submission.url) && (
+                      <a href={safeExternalUrl(submission.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="ph-btn-secondary">
+                        <ExternalLink size={14} aria-hidden="true" />
+                        {t('رابط التسليم', 'Open submission')}
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
-          <section className="ph-card">
-            <div className="ph-card-head"><h2 className="ph-card-title">{t('قرارات المراجعة', 'Review history')}</h2><span className="ph-badge">{detail.reviews.length}</span></div>
-            {detail.reviews.length === 0 ? <p className="ph-task-empty-label">{t('لا توجد مراجعات بعد.', 'No reviews yet.')}</p> : <ul className="ph-list">{detail.reviews.map((review) => <li key={review.id} className="ph-list-row"><div style={{ flex: 1 }}><span className="ph-badge" data-tone={review.decision === 'approved' ? 'success' : review.decision === 'rejected' ? 'danger' : 'warning'}>{stateLabel(review.decision, t)}</span>{review.feedback && <p className="ph-task-history-text">{review.feedback}</p>}<span className="ph-task-history-meta">{review.reviewerName ?? t('مراجع', 'Reviewer')} · {formatCairoDateTime(review.reviewedAt, locale)}</span></div></li>)}</ul>}
+          <section className="ph-card" data-testid="task-reviews-section">
+            <div className="ph-card-head">
+              <h2 className="ph-card-title">{t('قرارات المراجعة', 'Review history')}</h2>
+              <span className="ph-badge">{detail.reviews.length}</span>
+            </div>
+            {detail.reviews.length === 0 ? (
+              <p className="ph-task-empty-label">{t('لا توجد مراجعات بعد.', 'No reviews yet.')}</p>
+            ) : (
+              <ul className="ph-list">
+                {detail.reviews.map((review) => (
+                  <li key={review.id} className="ph-list-row">
+                    <div style={{ flex: 1 }}>
+                      <span className="ph-badge" data-tone={review.decision === 'approved' ? 'success' : review.decision === 'rejected' ? 'danger' : 'warning'}>
+                        {stateLabel(review.decision, t)}
+                      </span>
+                      {review.feedback && <p className="ph-task-history-text">{review.feedback}</p>}
+                      <span className="ph-task-history-meta">
+                        {review.reviewerName ?? t('مراجع', 'Reviewer')}
+                        {review.reviewerRole ? ` · ${roleLabel(review.reviewerRole, t)}` : ''} · {formatCairoDateTime(review.reviewedAt, locale)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
-          <section className="ph-card">
-            <div className="ph-card-head"><h2 className="ph-card-title">{t('سجل المهمة الكامل', 'Task timeline')}</h2><History size={15} aria-hidden="true" /></div>
-            {detail.events.length === 0 ? <p className="ph-task-empty-label">{t('لا توجد أحداث بعد.', 'No events recorded yet.')}</p> : <ol className="ph-task-timeline">{detail.events.map((event) => <li key={`${event.id}:${event.type}`}><span className="ph-task-timeline-dot" /><div><strong>{event.type.replaceAll('_', ' ')}</strong>{event.detail && <p>{event.detail}</p>}<small>{event.actorName ?? event.memberName ?? t('النظام', 'System')} · {formatCairoDateTime(event.at, locale)}</small></div></li>)}</ol>}
+          <section className="ph-card" data-testid="task-timeline-section">
+            <div className="ph-card-head">
+              <h2 className="ph-card-title">{t('سجل المهمة الكامل (بتوقيت القاهرة)', 'Task timeline (Africa/Cairo)')}</h2>
+              <History size={15} aria-hidden="true" />
+            </div>
+            {detail.events.length === 0 ? (
+              <p className="ph-task-empty-label">{t('لا توجد أحداث بعد.', 'No events recorded yet.')}</p>
+            ) : (
+              <ol className="ph-task-timeline">
+                {detail.events.map((event) => {
+                  const actorRoleText = roleLabel(event.actorRole, t);
+                  const deadlineText = deadlineStateLabel(event.deadlineState, t);
+                  return (
+                    <li key={`${event.id}:${event.type}`}>
+                      <span className="ph-task-timeline-dot" />
+                      <div>
+                        <div className="ph-timeline-meta-row">
+                          <strong>{timelineEventLabel(event.type, t)}</strong>
+                          {event.previousStatus && event.nextStatus && event.previousStatus !== event.nextStatus && (
+                            <span className="ph-badge" style={{ fontSize: 11 }}>
+                              {stateLabel(event.previousStatus, t)} → {stateLabel(event.nextStatus, t)}
+                            </span>
+                          )}
+                          {actorRoleText && <span className="ph-badge" data-tone="primary" style={{ fontSize: 11 }}>{actorRoleText}</span>}
+                          {(event.bonus ?? 0) > 0 && <span className="ph-badge" data-tone="success" style={{ fontSize: 11 }} dir="ltr">+{event.bonus}</span>}
+                          {(event.minus ?? 0) > 0 && <span className="ph-badge" data-tone="danger" style={{ fontSize: 11 }} dir="ltr">−{event.minus}</span>}
+                          {deadlineText && <span className="ph-badge" style={{ fontSize: 11 }}>{deadlineText}</span>}
+                        </div>
+                        {event.detail && <p>{event.detail}</p>}
+                        <small>
+                          {event.actorName ?? t('الفاعل التاريخي غير مسجل', 'Historical actor not recorded')}
+                          {event.memberName ? ` · ${t(`العضو: ${event.memberName}`, `Member: ${event.memberName}`)}` : ''}
+                          {' · '}
+                          {formatCairoDateTime(event.at, locale)}
+                        </small>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
           </section>
 
-          {detail.edits.length > 0 && <section className="ph-card"><h2 className="ph-card-title">{t('سجل التعديلات', 'Edit audit')}</h2><ul className="ph-list">{detail.edits.map((edit) => <li key={edit.id} className="ph-list-row"><div><strong>{t(`الإصدار ${edit.version}`, `Version ${edit.version}`)}</strong><p className="ph-task-history-meta">{edit.actorName ?? edit.actorId} · {formatCairoDateTime(edit.editedAt, locale)}</p><p className="ph-task-history-text">{Object.keys(edit.newValues).filter((key) => JSON.stringify(edit.previousValues[key]) !== JSON.stringify(edit.newValues[key])).join(', ') || t('تغييرات المهمة', 'Task changes')}</p></div></li>)}</ul></section>}
+          {detail.edits.length > 0 && (
+            <section className="ph-card">
+              <h2 className="ph-card-title">{t('سجل التعديلات', 'Edit audit')}</h2>
+              <ul className="ph-list">
+                {detail.edits.map((edit) => {
+                  const changedFields = Object.keys(edit.newValues).filter((key) => JSON.stringify(edit.previousValues[key]) !== JSON.stringify(edit.newValues[key]));
+                  return (
+                    <li key={edit.id} className="ph-list-row">
+                      <div>
+                        <strong>{t(`الإصدار ${edit.version}`, `Version ${edit.version}`)}</strong>
+                        <p className="ph-task-history-meta">{edit.actorName ?? t('الفاعل التاريخي غير مسجل', 'Historical actor not recorded')} · {formatCairoDateTime(edit.editedAt, locale)}</p>
+                        {changedFields.length ? (
+                          <dl className="ph-task-history-text">
+                            {changedFields.map((key) => (
+                              <div key={key}>
+                                <dt>{auditFieldLabel(key, t)}</dt>
+                                <dd><span>{auditValue(edit.previousValues[key])}</span> → <span>{auditValue(edit.newValues[key])}</span></dd>
+                              </div>
+                            ))}
+                          </dl>
+                        ) : (
+                          <p className="ph-task-history-text">{t('تغييرات المهمة', 'Task changes')}</p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
 
-          {detail.scoreEvents.length > 0 && <section className="ph-card"><h2 className="ph-card-title">{t('أثر النقاط', 'Score impact history')}</h2><ul className="ph-list">{detail.scoreEvents.map((event) => <li key={event.id} className="ph-list-row"><div><strong>{event.kind.replaceAll('_', ' ')}</strong><p className="ph-task-history-meta">{event.reason ?? t('أثر مرتبط بالمهمة', 'Task-related score event')} · {formatCairoDateTime(event.occurredAt, locale)}</p></div><span className="ph-badge" data-tone={event.points < 0 ? 'danger' : 'success'}>{event.points > 0 ? '+' : ''}{event.points} pts</span></li>)}</ul></section>}
+          {detail.scoreEvents.length > 0 && (
+            <section className="ph-card" data-testid="task-score-events-section">
+              <h2 className="ph-card-title">{t('سجل النقاط والمكافآت والخصومات', 'Score, Bonus & Minus Ledger')}</h2>
+              <ul className="ph-list">
+                {detail.scoreEvents.map((event) => (
+                  <li key={event.id} className="ph-list-row">
+                    <div>
+                      <strong>
+                        {event.kind === 'bonus'
+                          ? t('مكافأة (+)', 'Bonus')
+                          : event.kind === 'minus'
+                            ? t('خصم (−)', 'Minus')
+                            : event.kind === 'task_approved'
+                              ? t('اعتماد المهمة', 'Task approved')
+                              : event.kind === 'task_rejected'
+                                ? t('رفض المهمة', 'Task rejected')
+                                : event.kind.replaceAll('_', ' ')}
+                      </strong>
+                      <p className="ph-task-history-meta">
+                        {event.reason ?? t('أثر مرتبط بالمهمة', 'Task-related score event')} · {event.memberName ?? `#${event.memberId}`} · {event.actorName ?? t('الفاعل التاريخي غير مسجل', 'Historical actor not recorded')}
+                        {event.actorRole ? ` (${roleLabel(event.actorRole, t)})` : ''} · {formatCairoDateTime(event.occurredAt, locale)}
+                      </p>
+                    </div>
+                    <span className="ph-badge" data-tone={event.points < 0 ? 'danger' : 'success'} dir="ltr">
+                      {event.points > 0 ? '+' : ''}{event.points} pts
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
 
         <aside className="ph-task-detail-aside">
-          {canStart && <section className="ph-card"><h2 className="ph-card-title">{t('بدء التنفيذ', 'Start work')}</h2><p className="ph-task-empty-label">{t('أعلن بدءك للعمل على المهمة لإظهار التقدم للمراجعين.', 'Mark this assignment as in progress.')}</p><button type="button" className="ph-btn-primary" disabled={busy} onClick={() => sendTaskCommand({ action: 'start', assignmentId: detail.assignment.id, expectedVersion: detail.assignment.version }, t('تم بدء العمل.', 'Work started.'))}>{t('بدء المهمة', 'Start task')}</button></section>}
+          {canStartOrResume && (
+            <section className="ph-card" data-testid="member-start-card">
+              <h2 className="ph-card-title">
+                {state === 'assigned' ? t('بدء التنفيذ', 'Start work') : t('استئناف التنفيذ بعد طلب التعديل', 'Resume work after changes requested')}
+              </h2>
+              <p className="ph-task-empty-label">
+                {state === 'assigned'
+                  ? t('أعلن بدءك للعمل على المهمة لإظهار التقدم للمراجعين.', 'Mark this assignment as in progress.')
+                  : t('عد إلى حالة قيد التنفيذ أثناء تجهيز التعديلات المطلوبة.', 'Move back to In progress while applying the requested changes.')}
+              </p>
+              <button
+                type="button"
+                className="ph-btn-primary"
+                data-testid="action-start-task"
+                disabled={busy}
+                onClick={() =>
+                  sendTaskCommand(
+                    { action: 'start', assignmentId: detail.assignment.id, expectedVersion: detail.assignment.version },
+                    t('تم تحديث الحالة إلى قيد التنفيذ.', 'Status updated to In progress.'),
+                  )
+                }
+              >
+                <Play size={14} aria-hidden="true" />
+                {state === 'assigned' ? t('بدء المهمة', 'Start task') : t('استئناف المهمة', 'Resume task')}
+              </button>
+            </section>
+          )}
 
-          {canSubmit && <form className="ph-card" onSubmit={(event) => { event.preventDefault(); sendTaskCommand({ action: 'submit', assignmentId: detail.assignment.id, expectedVersion: detail.assignment.version, note: note.trim(), url: url.trim() || null }, t('تم إرسال التسليم للمراجعة.', 'Submitted for review.')); }}><h2 className="ph-card-title">{state === 'changes_requested' ? t('إعادة التسليم بعد التعديل', 'Resubmit after changes') : t('تسليم المهمة', 'Submit work')}</h2><label className="ph-label"><span>{t('ملخص ما أنجزته', 'Submission notes')}</span><textarea className="ph-textarea" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} required placeholder={t('اشرح العمل الذي أنجزته…', 'Summarize what you delivered…')} /></label><label className="ph-label"><span>{t('رابط التسليم (اختياري)', 'Deliverable URL (optional)')}</span><input className="ph-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2048} placeholder="https://github.com/..." /></label><button type="submit" className="ph-btn-primary" disabled={busy || (!note.trim() && !url.trim())}><Send size={15} aria-hidden="true" />{busy ? t('جارٍ الإرسال…', 'Submitting…') : t('إرسال للمراجعة', 'Submit for review')}</button></form>}
+          {canSubmit && (
+            <form
+              className="ph-card"
+              data-testid="member-submit-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!note.trim() && !url.trim()) {
+                  setFeedback({ tone: 'danger', text: t('أضف ملخصًا أو رابطًا للتسليم.', 'Add submission notes or a deliverable URL.') });
+                  return;
+                }
+                sendTaskCommand(
+                  {
+                    action: 'submit',
+                    assignmentId: detail.assignment.id,
+                    expectedVersion: detail.assignment.version,
+                    note: note.trim(),
+                    url: url.trim() || null,
+                  },
+                  t('تم إرسال التسليم للمراجعة.', 'Submitted for review.'),
+                );
+              }}
+            >
+              <h2 className="ph-card-title">
+                {state === 'changes_requested' || state === 'revision_requested'
+                  ? t('إعادة التسليم بعد التعديل', 'Resubmit after changes')
+                  : t('تسليم المهمة للمراجعة', 'Submit for review')}
+              </h2>
+              <label className="ph-label">
+                <span>{t('ملخص ما أنجزته', 'Submission note')}</span>
+                <textarea
+                  className="ph-textarea"
+                  data-testid="member-submit-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={2000}
+                  placeholder={t('اشرح العمل الذي أنجزته…', 'Summarize what you delivered…')}
+                />
+              </label>
+              <label className="ph-label">
+                <span>{t('رابط التسليم (GitHub / Figma / URL)', 'Submission link (GitHub / Figma / URL)')}</span>
+                <input
+                  className="ph-input"
+                  data-testid="member-submit-url"
+                  type="url"
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  maxLength={2048}
+                  placeholder="https://github.com/..."
+                />
+              </label>
+              <button
+                type="submit"
+                className="ph-btn-primary"
+                data-testid="action-submit-task"
+                disabled={busy || (!note.trim() && !url.trim())}
+              >
+                <Send size={15} aria-hidden="true" />
+                {busy ? t('جارٍ الإرسال…', 'Submitting…') : t('إرسال للمراجعة', 'Submit for review')}
+              </button>
+            </form>
+          )}
 
-          {canReview && <form className="ph-card" onSubmit={(event) => { event.preventDefault(); const action = decision === 'rejected' ? 'reject' : 'review'; sendTaskCommand({ action, assignmentId: detail.assignment.id, submissionId: detail.latestSubmissionId, expectedVersion: detail.assignment.version, ...(decision === 'rejected' ? {} : { decision }), feedback: reviewText.trim() }, decision === 'approved' ? t('تم الاعتماد وتسجيل أثر النقاط.', 'Approved and score impact recorded.') : decision === 'rejected' ? t('تم رفض التسليم وتسجيل الخصم.', 'Rejected with the configured score impact.') : t('أُرسل طلب التعديل للعضو.', 'Changes requested.')); }}><h2 className="ph-card-title">{t('مراجعة التسليم', 'Review submission')}</h2><label className="ph-label"><span>{t('القرار', 'Decision')}</span><select className="ph-select" value={decision} onChange={(e) => setDecision(e.target.value as typeof decision)}><option value="approved">{t('اعتماد', 'Approve')}</option><option value="revision_requested">{t('طلب تعديل', 'Request changes')}</option>{canReject && <option value="rejected">{t('رفض', 'Reject')}</option>}</select></label><label className="ph-label"><span>{t('ملاحظات المراجع', 'Reviewer feedback')}</span><textarea className="ph-textarea" value={reviewText} onChange={(e) => setReviewText(e.target.value)} maxLength={1000} required={decision !== 'approved'} /></label><button type="submit" className="ph-btn-primary" disabled={busy || (decision !== 'approved' && !reviewText.trim())}><CheckCircle2 size={15} aria-hidden="true" />{busy ? t('جارٍ الحفظ…', 'Saving…') : t('تأكيد القرار', 'Confirm decision')}</button></form>}
+          {state === 'approved' && (
+            <section className="ph-card">
+              <div className="ph-alert" data-tone="success">
+                <ShieldCheck size={15} aria-hidden="true" />
+                {t('تم اعتماد التكليف. يظهر أثره في سجل النقاط والأداء.', 'Assignment approved; its impact is visible in the canonical score ledger.')}
+              </div>
+            </section>
+          )}
 
-          {state === 'approved' && <section className="ph-card"><div className="ph-alert" data-tone="success"><ShieldCheck size={15} aria-hidden="true" />{t('تم اعتماد التكليف. يظهر أثره في سجل النقاط والأداء.', 'Assignment approved; its impact is visible in the canonical score ledger.')}</div></section>}
-          {currentAssignment && <section className="ph-card"><h2 className="ph-card-title">{t('حالة التكليف الحالي', 'Current assignment')}</h2><div className="ph-task-assignment-status"><span>{currentAssignment.memberName ?? `#${currentAssignment.memberId ?? ''}`}</span><span className="ph-badge" data-tone={currentAssignment.state === 'approved' ? 'success' : currentAssignment.state === 'rejected' ? 'danger' : 'primary'}>{stateLabel(currentAssignment.state, t)}</span></div><small className="ph-task-history-meta">{t(`إصدار التكليف ${detail.assignment.version}`, `Assignment version ${detail.assignment.version}`)}</small></section>}
+          {currentAssignment && (
+            <section className="ph-card">
+              <h2 className="ph-card-title">{t('حالة التكليف الحالي', 'Current assignment')}</h2>
+              <div className="ph-task-assignment-status">
+                <span>{currentAssignment.memberName ?? `#${currentAssignment.memberId ?? ''}`}</span>
+                <span className="ph-badge" data-tone={statusTone}>{stateLabel(currentAssignment.state, t)}</span>
+              </div>
+              <small className="ph-task-history-meta">{t(`إصدار التكليف ${detail.assignment.version}`, `Assignment version ${detail.assignment.version}`)}</small>
+            </section>
+          )}
         </aside>
       </div>
+
+      <ConfirmDialog
+        isOpen={discardAction !== null}
+        onClose={() => setDiscardAction(null)}
+        onConfirm={confirmDiscardAction}
+        title={t('تجاهل التغييرات غير المحفوظة؟', 'Discard unsaved changes?')}
+        description={t('ستفقد التغييرات التي لم تحفظها.', 'Your unsaved edits will be discarded.')}
+        confirmLabel={t('تجاهل التغييرات', 'Discard changes')}
+      />
     </div>
   );
 }

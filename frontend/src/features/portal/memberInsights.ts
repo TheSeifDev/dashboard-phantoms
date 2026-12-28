@@ -284,7 +284,7 @@ export function buildMemberTeamActivity(insights: MemberTeamInsights, github?: M
 
   const rosterActive = new Set<number>();
   for (const [memberId, memberStat] of stats) {
-    if (memberStat.approved > 0 || memberStat.github > 0) rosterActive.add(memberId);
+    if ((memberStat.approved ?? 0) > 0 || memberStat.github > 0) rosterActive.add(memberId);
   }
   const hot = crewHotThreshold(Math.max(rosterSize, rosterActive.size));
 
@@ -313,7 +313,7 @@ export function buildMemberTeamActivity(insights: MemberTeamInsights, github?: M
   }
 
   for (const memberStat of stats.values()) {
-    memberStat.score = memberStat.approved * 5 + memberStat.submitted * 2 + memberStat.github;
+    memberStat.score = (memberStat.approved ?? 0) * 5 + memberStat.submitted * 2 + memberStat.github;
   }
 
   const mergedDays = [...byDate.values()]

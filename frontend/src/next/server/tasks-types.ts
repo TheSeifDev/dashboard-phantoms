@@ -57,6 +57,7 @@ export type CanonicalTaskAssignment = {
   memberAvatarUrl: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  taskUpdatedAt: string | null;
   submissionUrl: string | null;
   latestSubmissionId: string | null;
   note: string | null;
@@ -84,6 +85,7 @@ export type CanonicalTaskGroup = {
   teamName: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  taskUpdatedAt: string | null;
   createdById: string | null;
   createdByName: string | null;
   state: TaskState;
@@ -119,7 +121,7 @@ export type TaskReview = {
   reviewerId: string;
   reviewerName: string | null;
   reviewerRole: string | null;
-  decision: 'approved' | 'revision_requested' | 'rejected';
+  decision: 'approved' | 'revision_requested' | 'changes_requested' | 'rejected';
   feedback: string;
   reviewedAt: string;
 };
@@ -133,6 +135,13 @@ export type TaskTimelineEvent = {
   memberName: string | null;
   actorId: string | null;
   actorName: string | null;
+  actorRole?: string | null;
+  previousStatus?: string | null;
+  nextStatus?: string | null;
+  bonus?: number;
+  minus?: number;
+  deadlineState?: string | null;
+  occurredAtCairo?: string | null;
   at: string;
   detail: string | null;
 };
@@ -151,10 +160,12 @@ export type TaskScoreEvent = {
   id: string;
   assignmentId: string | null;
   memberId: number;
+  memberName: string | null;
   points: number;
   kind: string;
   reason: string | null;
   actorName: string | null;
+  actorRole?: string | null;
   occurredAt: string;
 };
 
@@ -190,6 +201,8 @@ export type CanonicalTaskCounts = {
   approved: number;
   revisionRequested: number;
   rejected: number;
+  cancelled: number;
+  unknown: number;
   overdue: number;
 };
 
@@ -204,11 +217,12 @@ export type TaskScope = {
   basePath: string;
 };
 
-export const TASK_FILTERS = ['all', 'overdue', 'review', 'approved', 'progress', 'revision', 'assigned', 'rejected'] as const;
+export const TASK_FILTERS = ['all', 'overdue', 'urgent', 'review', 'approved', 'progress', 'revision', 'assigned', 'rejected', 'cancelled', 'unknown'] as const;
 export type TaskFilter = (typeof TASK_FILTERS)[number];
 
 /** Task statistics for the Main Dashboard widgets — derived from the same canonical dataset. */
 export type DashboardTaskStats = CanonicalTaskCounts & {
+  urgentCount: number;
   lateAssignments: Array<{ memberId: number; memberName: string | null; taskTitle: string; taskId: string }>;
 };
 

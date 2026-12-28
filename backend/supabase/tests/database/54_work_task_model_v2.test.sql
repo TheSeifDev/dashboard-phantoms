@@ -23,9 +23,15 @@ INSERT INTO public.tasks(title,team_id,assigned_to,tracking)
 VALUES ('V2 legacy rejected fixture',phantoms_test.var('red')::uuid,
   jsonb_build_array(phantoms_test.mid('v2-member-one')),
   jsonb_build_object(phantoms_test.mid('v2-member-one')::text,jsonb_build_object('status','rejected')));
+INSERT INTO public.tasks(title,team_id,assigned_to,tracking)
+VALUES ('V2 legacy unknown fixture',phantoms_test.var('red')::uuid,
+  jsonb_build_array(phantoms_test.mid('v2-member-one')),
+  jsonb_build_object(phantoms_test.mid('v2-member-one')::text,jsonb_build_object('status','future_tracking_state')));
 ALTER TABLE public.tasks ENABLE TRIGGER tasks_guard_team_task_mutation;
 INSERT INTO phantoms_test.vars SELECT 'legacy_rejected_task',id::text FROM public.tasks
   WHERE title='V2 legacy rejected fixture';
+INSERT INTO phantoms_test.vars SELECT 'legacy_unknown_task',id::text FROM public.tasks
+  WHERE title='V2 legacy unknown fixture';
 INSERT INTO public.team_admin_assignments(team_id,user_id,role,permissions)
 VALUES (phantoms_test.var('red')::uuid,phantoms_test.uid('v2-head'),'head',phantoms_test.perms('tasks')),
        (phantoms_test.var('red')::uuid,phantoms_test.uid('v2-monitor'),'monitor',phantoms_test.perms('ranking'));
@@ -59,6 +65,8 @@ SELECT ok((SELECT count(*)::int FROM pg_trigger WHERE tgrelid='public.work_perfo
   AND NOT tgisinternal)>=2 AND (SELECT count(*)::int FROM pg_trigger
   WHERE tgrelid='public.work_command_receipts'::regclass AND NOT tgisinternal)>=2,
   'command receipts, performance and task audit histories are append-only');
+SELECT has_column('public','work_domain_events','actor_id',
+  'new domain events have an actor attribution column while historic rows remain nullable');
 
 -- A monitor without the tasks capability is not a task manager.
 SELECT phantoms_test.login_as('v2-monitor');
@@ -128,7 +136,14 @@ INSERT INTO phantoms_test.vars SELECT 'assignment_one',id::text FROM public.work
   WHERE task_id=phantoms_test.var('task')::uuid AND member_id=phantoms_test.mid('v2-member-one');
 INSERT INTO phantoms_test.vars SELECT 'assignment_two',id::text FROM public.work_assignments
   WHERE task_id=phantoms_test.var('task')::uuid AND member_id=phantoms_test.mid('v2-member-two');
+SELECT ok((SELECT updated_at IS NOT NULL AND updated_at=created_at FROM public.work_tasks
+  WHERE id=phantoms_test.var('task')::uuid),
+  'new canonical tasks receive a server-managed task timestamp');
 SELECT phantoms_test.login_as('v2-head');
+SELECT ok(EXISTS (SELECT 1 FROM public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid) c
+  WHERE c->>'taskId'=phantoms_test.var('task')
+    AND (c->>'taskUpdatedAt')::timestamptz=(c->>'createdAt')::timestamptz),
+  'canonical taskUpdatedAt reports task-level creation time rather than submission activity');
 INSERT INTO phantoms_test.vars VALUES ('reassign_task',public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
   jsonb_build_object('action','create','scope','members','title','Reassignment fixture','points',1,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'),phantoms_test.mid('v2-member-two'))))::text);
@@ -137,6 +152,18 @@ SELECT ok(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var(
   jsonb_build_object('action','edit','taskId',phantoms_test.var('reassign_task_id'),'expectedVersion',0,
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one')))) IS NOT NULL,
   'task edit removes an assignee by preserving a cancelled assignment row');
+RESET ROLE;
+SELECT ok((SELECT updated_at>created_at FROM public.work_tasks WHERE id=phantoms_test.var('reassign_task_id')::uuid),
+  'task edits advance the server-managed task timestamp');
+SELECT phantoms_test.login_as('v2-head');
+SELECT ok(EXISTS (SELECT 1 FROM public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid) c
+  WHERE c->>'taskId'=phantoms_test.var('reassign_task_id')
+    AND (c->>'taskUpdatedAt')::timestamptz>(c->>'createdAt')::timestamptz),
+  'authorized canonical projection exposes the edited task timestamp');
+SELECT ok(EXISTS (SELECT 1 FROM public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid) c
+  WHERE c->>'taskId'=phantoms_test.var('reassign_task_id') AND c->>'state'='cancelled'
+    AND (c->>'memberId')::bigint=phantoms_test.mid('v2-member-two')),
+  'authorized canonical projection retains cancelled assignments');
 RESET ROLE;
 SELECT is((SELECT state FROM public.work_assignments WHERE task_id=phantoms_test.var('reassign_task_id')::uuid
   AND member_id=phantoms_test.mid('v2-member-two')),'cancelled','removed assignment remains in the history as cancelled');
@@ -155,6 +182,9 @@ SELECT is((SELECT count(*)::int FROM public.work_assignments WHERE task_id=phant
 SELECT is((SELECT count(*)::int FROM public.work_domain_events e JOIN public.work_assignments a ON a.id=e.assignment_id
   WHERE a.task_id=phantoms_test.var('reassign_task_id')::uuid AND a.member_id=phantoms_test.mid('v2-member-two')
     AND e.type IN ('task_assigned','task_reassigned')),3,'remove/reactivate transitions are retained as append-only assignment events');
+SELECT ok(EXISTS (SELECT 1 FROM public.work_domain_events e JOIN public.work_assignments a ON a.id=e.assignment_id
+  WHERE a.task_id=phantoms_test.var('reassign_task_id')::uuid AND e.actor_id=phantoms_test.uid('v2-head')),
+  'new immutable domain events record the authenticated actor without fabricating old attribution');
 SELECT phantoms_test.login_as('v2-head');
 INSERT INTO phantoms_test.vars VALUES ('started_task',public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
   jsonb_build_object('action','create','scope','team','title','Started assignment fixture','points',1,
@@ -203,6 +233,11 @@ SELECT phantoms_test.login_as('v2-member-one');
 SELECT is((SELECT c->>'state' FROM public.work_canonical_task_assignments_v2('member',NULL) c
   WHERE c->>'taskId'='legacy:'||phantoms_test.var('legacy_rejected_task')),'rejected',
   'legacy rejected tracking status remains terminal rejected in canonical assignments');
+SELECT is((SELECT c->>'state' FROM public.work_canonical_task_assignments_v2('member',NULL) c
+  WHERE c->>'taskId'='legacy:'||phantoms_test.var('legacy_unknown_task')),'unknown',
+  'unknown legacy tracking states remain visible as unknown rather than being rewritten as assigned');
+SELECT throws_like($$SELECT public.work_canonical_task_assignments_v2('team',phantoms_test.var('red')::uuid)$$,
+  '%WORK_FORBIDDEN%','unrelated member cannot enumerate another team canonical task projection');
 RESET ROLE;
 
 -- Team-head edit is versioned and audited; stale edit and unsafe reference fail.
@@ -399,6 +434,13 @@ SELECT phantoms_test.login_as('v2-head');
 INSERT INTO phantoms_test.vars VALUES ('detail',public.work_task_detail_v2(
   phantoms_test.var('assignment_one')::uuid,'team',phantoms_test.var('red')::uuid)::text);
 SELECT is((phantoms_test.var('detail')::jsonb->>'scoreImpact')::int,13,'team task detail reads the signed task-wide performance projection including backfill');
+SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('detail')::jsonb->'events') e
+  WHERE e->>'actor_id'=phantoms_test.uid('v2-head')::text AND nullif(e->>'actorName','') IS NOT NULL
+    AND e->>'memberName'='Test v2-member-one' AND e->>'actorName' NOT ILIKE '%@%'),
+  'authorized timeline identifies the authenticated actor and affected member using names, not emails');
+SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('detail')::jsonb->'audit') e
+  WHERE e->>'action'='edited' AND e->>'detail'='Task fields updated'),
+  'authorized audit history returns human-readable edit detail');
 SELECT ok(jsonb_array_length(phantoms_test.var('detail')::jsonb->'people')=2
   AND phantoms_test.var('detail')::jsonb->'people' @> jsonb_build_array(
     jsonb_build_object('memberId',phantoms_test.mid('v2-member-one'),'name','Test v2-member-one'),
@@ -419,7 +461,25 @@ SELECT ok((phantoms_test.var('work_ranking')::jsonb->'ranking'->0->>'memberId'):
 SELECT ok((phantoms_test.var('work_ranking')::jsonb->'ranking'->1->>'memberId')::bigint=phantoms_test.mid('v2-member-two')
   AND (phantoms_test.var('work_ranking')::jsonb->'ranking'->1->>'score')::int=3,
   'historical work:backfill: approvals join the same ranking without double-counting legacy metrics');
+SELECT is(jsonb_array_length(phantoms_test.var('work_ranking')::jsonb->'scoreHistory'),0,
+  'ranking-only team access does not expose task titles, score reasons, or member history');
+SELECT is(jsonb_array_length(phantoms_test.var('work_ranking')::jsonb->'streaks'),0,
+  'ranking-only team access does not expose approval activity streaks');
 RESET ROLE;
+UPDATE public.team_admin_assignments SET permissions=phantoms_test.perms('tasks','ranking')
+  WHERE user_id=phantoms_test.uid('v2-monitor');
+SELECT phantoms_test.login_as('v2-monitor');
+INSERT INTO phantoms_test.vars VALUES ('authorized_work_ranking',public.work_performance_ranking_v2('team',phantoms_test.var('red')::uuid)::text);
+SELECT ok(jsonb_array_length(phantoms_test.var('authorized_work_ranking')::jsonb->'scoreHistory')>0
+  AND phantoms_test.var('authorized_work_ranking')::jsonb->'scoreHistory' @> jsonb_build_array(
+    jsonb_build_object('memberId',phantoms_test.mid('v2-member-one'),'memberName','Test v2-member-one')),
+  'task-authorized team Performance receives member-named score history');
+SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('authorized_work_ranking')::jsonb->'streaks') s
+  WHERE (s->>'memberId')::bigint=phantoms_test.mid('v2-member-one') AND (s->>'bestStreak')::int>=1),
+  'task-authorized team Performance receives approval streak projections');
+RESET ROLE;
+UPDATE public.team_admin_assignments SET permissions=phantoms_test.perms('ranking')
+  WHERE user_id=phantoms_test.uid('v2-monitor');
 SELECT phantoms_test.login_as('v2-collaborator');
 INSERT INTO phantoms_test.vars VALUES ('collaborator_detail',public.work_task_detail_v2(
   phantoms_test.var('assignment_one')::uuid,'member',NULL)::text);
@@ -439,6 +499,9 @@ SELECT is(jsonb_array_length(phantoms_test.var('collaborator_detail')::jsonb->'s
 SELECT is((phantoms_test.var('collaborator_detail')::jsonb->>'scoreImpact')::int,0,
   'collaborator detail redacts another member’s score impact');
 RESET ROLE;
+INSERT INTO phantoms_test.vars VALUES ('red_roster_count',
+  (SELECT count(*)::text FROM public.team_memberships tm JOIN public.members m ON m.id=tm.member_id
+   WHERE tm.team_id=phantoms_test.var('red')::uuid AND tm.status='active' AND m.work_status='active'));
 SELECT phantoms_test.login_as('v2-member-one');
 INSERT INTO phantoms_test.vars VALUES ('member_ranking',public.work_performance_ranking_v2('member',phantoms_test.var('red')::uuid)::text);
 SELECT is(jsonb_array_length(phantoms_test.var('member_ranking')::jsonb->'ranking'),1,
@@ -446,6 +509,9 @@ SELECT is(jsonb_array_length(phantoms_test.var('member_ranking')::jsonb->'rankin
 SELECT ok((phantoms_test.var('member_ranking')::jsonb->'ranking'->0->>'memberId')::bigint=phantoms_test.mid('v2-member-one')
   AND (phantoms_test.var('member_ranking')::jsonb->'ranking'->0->>'score')::int=10,
   'member ranking exposes only the current member’s own signed total');
+SELECT is((phantoms_test.var('member_ranking')::jsonb->>'totalRanked')::int,
+  phantoms_test.var('red_roster_count')::int,
+  'member ranking preserves the original full team roster count while returning only the member row');
 RESET ROLE;
 SELECT phantoms_test.login_as('v2-admin');
 SELECT ok((public.work_performance_ranking_v2('admin',NULL)->'ranking' @> jsonb_build_array(
@@ -547,6 +613,104 @@ SELECT throws_like($$SELECT public.work_task_action_v2(gen_random_uuid(),'member
     'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'))))$$,
   '%WORK_FORBIDDEN%','member workspace cannot create tasks');
 RESET ROLE;
+
+-- Full canonical lifecycle with explicit start_review, changes_requested -> in_progress -> submitted -> under_review -> approved,
+-- review notes, immutable bonus/minus scoring events with mandatory reason, and Africa/Cairo transition audit metadata.
+SELECT phantoms_test.login_as('v2-head');
+INSERT INTO phantoms_test.vars VALUES ('lifecycle_task',public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','create','scope','team','title','Full Lifecycle Verification','description','Lifecycle audit test',
+    'points',6,'priority','urgent','category','review','deadline','2027-06-01T15:00:00Z',
+    'memberIds',jsonb_build_array(phantoms_test.mid('v2-member-one'))))::text);
+INSERT INTO phantoms_test.vars SELECT 'lifecycle_task_id',phantoms_test.var('lifecycle_task')::jsonb->>'taskId';
+RESET ROLE;
+INSERT INTO phantoms_test.vars SELECT 'lifecycle_assignment_id',id::text FROM public.work_assignments
+  WHERE task_id=phantoms_test.var('lifecycle_task_id')::uuid AND member_id=phantoms_test.mid('v2-member-one');
+SELECT phantoms_test.login_as('v2-member-one');
+SELECT is(public.work_task_action_v2(gen_random_uuid(),'member',NULL,
+  jsonb_build_object('action','start','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',0))->>'state',
+  'in_progress','member moves task from assigned to in_progress');
+INSERT INTO phantoms_test.vars VALUES ('lc_sub1',public.work_task_action_v2(gen_random_uuid(),'member',NULL,
+  jsonb_build_object('action','submit','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',1,
+    'note','Initial delivery','url','https://github.com/example/pr/1'))::text);
+SELECT is(phantoms_test.var('lc_sub1')::jsonb->>'state','submitted','member submission transitions to distinct submitted state');
+SELECT throws_like($$SELECT public.work_task_action_v2(gen_random_uuid(),'member',NULL,
+  jsonb_build_object('action','adjust_score','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',2,
+    'kind','bonus','points',5,'reason','self bonus'))$$,
+  '%WORK_FORBIDDEN%','member cannot add bonus or minus score events');
+RESET ROLE;
+SELECT phantoms_test.login_as('v2-monitor');
+SELECT throws_like($$SELECT public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','start_review','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',2))$$,
+  '%WORK_FORBIDDEN%','unauthorized monitor cannot start review');
+SELECT throws_like($$SELECT public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','adjust_score','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',2,
+    'kind','bonus','points',3,'reason','unauthorized bonus'))$$,
+  '%WORK_FORBIDDEN%','unauthorized monitor cannot adjust task score');
+RESET ROLE;
+SELECT phantoms_test.login_as('v2-head');
+SELECT is(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','start_review','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',2,
+    'note','Checking implementation details'))->>'state',
+  'under_review','authorized reviewer starts review transitioning submitted to under_review');
+SELECT is(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','review_note','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',3,
+    'note','Verified edge case handling'))->>'state',
+  'under_review','reviewer can append an auditable review note without altering status');
+SELECT is(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','review','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',4,
+    'submissionId',phantoms_test.var('lc_sub1')::jsonb->>'submissionId','decision','changes_requested',
+    'feedback','Please add mobile layout screenshot'))->>'state',
+  'changes_requested','reviewer can request changes transitioning under_review to changes_requested');
+RESET ROLE;
+SELECT phantoms_test.login_as('v2-member-one');
+SELECT is(public.work_task_action_v2(gen_random_uuid(),'member',NULL,
+  jsonb_build_object('action','start','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',5))->>'state',
+  'in_progress','member can resume in_progress after changes_requested');
+INSERT INTO phantoms_test.vars VALUES ('lc_sub2',public.work_task_action_v2(gen_random_uuid(),'member',NULL,
+  jsonb_build_object('action','submit','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',6,
+    'note','Added mobile screenshot','url','https://github.com/example/pr/2'))::text);
+SELECT is(phantoms_test.var('lc_sub2')::jsonb->>'state','submitted','member resubmission transitions back to submitted');
+RESET ROLE;
+SELECT phantoms_test.login_as('v2-head');
+SELECT is(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','start_review','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',7))->>'state',
+  'under_review','reviewer starts second review pass');
+SELECT throws_like($$SELECT public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','adjust_score','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',8,
+    'kind','bonus','points',4,'reason','   '))$$,
+  '%WORK_INVALID_SCORE_ADJUSTMENT%','bonus score adjustment requires a non-empty reason');
+SELECT is((public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','adjust_score','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',8,
+    'kind','bonus','points',4,'reason','Clean responsive implementation'))->>'scoreDelta')::int,
+  4,'authorized reviewer records an immutable positive bonus score event');
+SELECT is((public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','adjust_score','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',9,
+    'kind','minus','points',1,'reason','Late commit formatting fix'))->>'scoreDelta')::int,
+  -1,'authorized reviewer records an immutable negative minus score event');
+SELECT is(public.work_task_action_v2(gen_random_uuid(),'team',phantoms_test.var('red')::uuid,
+  jsonb_build_object('action','review','assignmentId',phantoms_test.var('lifecycle_assignment_id'),'expectedVersion',10,
+    'submissionId',phantoms_test.var('lc_sub2')::jsonb->>'submissionId','decision','approved',
+    'feedback','Approved after fixes'))->>'state',
+  'approved','reviewer approves resubmission from under_review');
+INSERT INTO phantoms_test.vars VALUES ('lc_detail',public.work_task_detail_v2(
+  phantoms_test.var('lifecycle_assignment_id')::uuid,'team',phantoms_test.var('red')::uuid)::text);
+SELECT is((phantoms_test.var('lc_detail')::jsonb->>'scoreImpact')::int,9,
+  'canonical task score impact equals approval points (6) + bonus (4) - minus (1)');
+SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('lc_detail')::jsonb->'events') e
+  WHERE e->>'type'='task_review_started'
+    AND e->'metadata'->>'actorRole'='head'
+    AND e->'metadata'->>'previousStatus'='submitted'
+    AND e->'metadata'->>'nextStatus'='under_review'
+    AND e->'metadata'->>'deadlineState' IN ('on_time','overdue','no_deadline','completed')
+    AND nullif(e->'metadata'->>'occurredAtCairo','') IS NOT NULL),
+  'lifecycle events record actor role, previous/next status, deadline state, and Africa/Cairo timestamp');
+SELECT ok(EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('lc_detail')::jsonb->'scoreEvents') s
+  WHERE s->>'type'='bonus' AND (s->>'points')::int=4 AND s->>'reason'='Clean responsive implementation')
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(phantoms_test.var('lc_detail')::jsonb->'scoreEvents') s
+  WHERE s->>'type'='minus' AND (s->>'points')::int=-1 AND s->>'reason'='Late commit formatting fix'),
+  'bonus and minus score events appear with mandatory reasons in detail projection');
+RESET ROLE;
+
 SELECT phantoms_test.login_as('v2-other-team');
 SELECT throws_like($$SELECT public.work_task_detail_v2(phantoms_test.var('assignment_one')::uuid,'member',NULL)$$,
   '%WORK_FORBIDDEN%','unrelated cross-team member cannot read by assignment UUID');

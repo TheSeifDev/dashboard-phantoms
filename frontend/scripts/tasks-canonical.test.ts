@@ -56,15 +56,21 @@ test('legacy tracking statuses map onto the canonical states', () => {
   assert.equal(row('revision_requested').state, 'changes_requested');
   assert.equal(row('changes_requested').state, 'changes_requested');
   assert.equal(row('in_progress').state, 'in_progress');
-  assert.equal(row('weird').state, 'assigned');
+  assert.equal(row('weird').state, 'unknown');
+  assert.equal(summarize([row('weird')]).unknown, 1);
+  assert.equal(row('cancelled').state, 'cancelled');
+  assert.equal(summarize([row('cancelled')]).cancelled, 1);
   assert.equal(row('weird').overdue, true, 'date-only 2026-12-20 is past by 2026-12-27');
   assert.equal(row('approved').overdue, false);
   assert.equal(row('approved').actionable, false, 'legacy rows are read-only');
   assert.equal(row('approved').points, 5);
   assert.equal(row('approved').memberId, 7);
   const work = normalizeAssignment({ source: 'work', assignmentId: 'a', taskId: 't', state: 'submitted' }, now);
-  assert.equal(work.state, 'under_review');
+  assert.equal(work.state, 'submitted');
   assert.equal(work.actionable, true);
+  const workReview = normalizeAssignment({ source: 'work', assignmentId: 'b', taskId: 't', state: 'under_review' }, now);
+  assert.equal(workReview.state, 'under_review');
+  assert.equal(summarize([work, workReview]).underReview, 2);
 });
 
 test('summary and Dashboard stats are derived from the same canonical rows', () => {
@@ -76,7 +82,7 @@ test('summary and Dashboard stats are derived from the same canonical rows', () 
     { source: 'work', assignmentId: 'w1', taskId: 't1', title: 'C', state: 'assigned', deadline: '2026-12-15T17:00:00Z', memberId: 3 },
   ];
   const { counts, items, groups } = buildCanonical(rows, now);
-  assert.deepEqual(counts, { total: 4, assigned: 2, inProgress: 0, underReview: 1, approved: 1, revisionRequested: 0, rejected: 0, overdue: 2 });
+  assert.deepEqual(counts, { total: 4, assigned: 2, inProgress: 0, underReview: 1, approved: 1, revisionRequested: 0, rejected: 0, cancelled: 0, unknown: 0, overdue: 2 });
   assert.deepEqual(summarize(items), counts);
   assert.equal(groups.length, 3);
   assert.equal(groups.find((group) => group.taskId === 'legacy:1')?.assignedMembers.length, 2, 'one task group contains every assigned member');
@@ -85,13 +91,13 @@ test('summary and Dashboard stats are derived from the same canonical rows', () 
   const members = [
     { id: 2, full_name: 'Two' },
   ] as never[];
-  const base = { approvedTasks: 99, underReview: 99, inProgress: 99, overdue: 99, notStarted: 99, lateMembers: [] } as never;
+  const base = { approvedTasks: 99, underReview: 99, inProgress: 99, overdue: 99, notStarted: 99, lateMembers: [], recentActivity: [] } as never;
   const stats = withCanonicalTaskStats(base, members, {
     ...counts,
     lateAssignments: items
       .filter((i) => i.overdue)
       .map((i) => ({ memberId: i.memberId as number, memberName: i.memberId === 3 ? 'Three Fallback' : i.memberName, taskTitle: i.title, taskId: i.taskId })),
-  });
+  }, groups);
   assert.equal(stats.approvedTasks, 1);
   assert.equal(stats.underReview, 1);
   assert.equal(stats.overdue, 2);
@@ -105,6 +111,7 @@ test('canonical groups retain roles, creator, reference and signed score impact'
     {
       source: 'work', assignmentId: 'a-1', taskId: 't-1', title: 'Shared task', state: 'in_progress',
       memberId: 7, memberName: 'Amina', teamId: 'team-1', scope: 'members',
+      taskUpdatedAt: '2026-12-20T00:00:00.000Z',
       points: 10, bonus: 2, minus: 1, scoreImpact: 1,
       collaborators: [{ id: '8', memberId: 8, name: 'Mina', avatarUrl: 'https://github.com/mina.png' }],
       reviewers: [{ id: '9', memberId: 9, name: 'Rami', role: 'lead' }],
@@ -113,7 +120,8 @@ test('canonical groups retain roles, creator, reference and signed score impact'
     },
     {
       source: 'work', assignmentId: 'a-2', taskId: 't-1', title: 'Shared task', state: 'approved',
-      memberId: 10, memberName: 'Salma', teamId: 'team-1', scope: 'members', points: 10,
+      memberId: 10, memberName: 'Salma', teamId: 'team-1', scope: 'members',
+      taskUpdatedAt: '2026-12-21T00:00:00.000Z', points: 10,
     },
   ], new Date('2026-12-27T00:00:00Z'));
   assert.equal(groups.length, 1);
@@ -123,6 +131,7 @@ test('canonical groups retain roles, creator, reference and signed score impact'
   assert.equal(groups[0].createdByName, 'Nour');
   assert.equal(groups[0].reference?.type, 'figma');
   assert.equal(groups[0].scoreImpact, 1);
+  assert.equal(groups[0].taskUpdatedAt, '2026-12-21T00:00:00.000Z');
   assert.equal(groups[0].state, 'in_progress', 'task-level state aggregates the active assignment state');
 });
 
@@ -147,8 +156,11 @@ test('multi-assignment aggregate state has stable precedence for mixed outcomes'
 
 test('filter parsing is strict', () => {
   assert.equal(parseTaskFilter('overdue'), 'overdue');
+  assert.equal(parseTaskFilter('urgent'), 'urgent');
   assert.equal(parseTaskFilter('review'), 'review');
   assert.equal(parseTaskFilter('revision'), 'revision');
+  assert.equal(parseTaskFilter('cancelled'), 'cancelled');
+  assert.equal(parseTaskFilter('unknown'), 'unknown');
   assert.equal(parseTaskFilter('nope'), 'all');
   assert.equal(parseTaskFilter(undefined), 'all');
 });

@@ -40,11 +40,12 @@ export function resolveDeadline(instant: string | null, rawDate: string | null):
 
 export function normalizeTaskState(raw: string): TaskState {
   if (raw === 'started') return 'in_progress';
-  if (raw === 'submitted' || raw === 'reviewed' || raw === 'under_review') return 'under_review';
+  if (raw === 'submitted') return 'submitted';
+  if (raw === 'reviewed' || raw === 'under_review') return 'under_review';
   if (raw === 'revision_requested' || raw === 'changes_requested') return 'changes_requested';
   // Historical legacy rejections are terminal; they are not requests for revision.
   if (raw === 'rejected') return 'rejected';
-  return TASK_STATES.has(raw as TaskState) ? (raw as TaskState) : 'assigned';
+  return TASK_STATES.has(raw as TaskState) ? (raw as TaskState) : 'unknown';
 }
 
 export function isOverdue(deadline: string | null, state: TaskState, now: Date): boolean {
@@ -152,6 +153,7 @@ export function normalizeAssignment(row: Record<string, unknown>, now: Date): Ca
     memberAvatarUrl: safeAvatar(row.memberAvatarUrl ?? row.memberAvatar ?? row.member_avatar_url),
     createdAt: str(row.createdAt),
     updatedAt: str(row.updatedAt),
+    taskUpdatedAt: str(row.taskUpdatedAt ?? row.task_updated_at),
     submissionUrl: str(row.submissionUrl),
     latestSubmissionId: str(row.latestSubmissionId ?? row.latest_submission_id),
     note: str(row.note),
@@ -186,7 +188,8 @@ function dedupePeople(list: Array<TaskPerson | null>): TaskPerson[] {
 }
 function stateProgress(state: TaskState): number {
   if (state === 'approved') return 100;
-  if (state === 'under_review' || state === 'submitted' || state === 'reviewed') return 80;
+  if (state === 'under_review' || state === 'reviewed') return 85;
+  if (state === 'submitted') return 75;
   if (state === 'in_progress' || state === 'started') return 50;
   if (state === 'changes_requested' || state === 'revision_requested') return 55;
   return 0;
@@ -216,13 +219,15 @@ function aggregateState(assignments: CanonicalTaskAssignment[]): TaskState {
 export function summarize(items: CanonicalTaskAssignment[]): CanonicalTaskCounts {
   const counts: CanonicalTaskCounts = {
     total: items.length, assigned: 0, inProgress: 0, underReview: 0,
-    approved: 0, revisionRequested: 0, rejected: 0, overdue: 0,
+    approved: 0, revisionRequested: 0, rejected: 0, cancelled: 0, unknown: 0, overdue: 0,
   };
   for (const item of items) {
     if (item.state === 'assigned') counts.assigned += 1;
     if (item.state === 'approved') counts.approved += 1;
-    if (item.state === 'under_review') counts.underReview += 1;
+    if (item.state === 'under_review' || item.state === 'submitted') counts.underReview += 1;
     if (item.state === 'rejected') counts.rejected += 1;
+    if (item.state === 'cancelled') counts.cancelled += 1;
+    if (item.state === 'unknown') counts.unknown += 1;
     if (item.state === 'changes_requested') counts.revisionRequested += 1;
     if (IN_PROGRESS_STATES.has(item.state)) counts.inProgress += 1;
     if (item.overdue) counts.overdue += 1;
@@ -246,6 +251,7 @@ export function groupItems(items: CanonicalTaskAssignment[]): CanonicalTaskGroup
         teamName: item.teamName,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
+        taskUpdatedAt: item.taskUpdatedAt,
         createdById: item.createdById,
         createdByName: item.createdByName,
         state: item.state,
@@ -272,6 +278,7 @@ export function groupItems(items: CanonicalTaskAssignment[]): CanonicalTaskGroup
     group.scoreImpact += item.scoreImpact;
     if (!group.deadline && item.deadline) group.deadline = item.deadline;
     if (!group.updatedAt || (item.updatedAt && item.updatedAt > group.updatedAt)) group.updatedAt = item.updatedAt;
+    if (!group.taskUpdatedAt || (item.taskUpdatedAt && item.taskUpdatedAt > group.taskUpdatedAt)) group.taskUpdatedAt = item.taskUpdatedAt;
   }
   for (const group of groups.values()) {
     group.assignedMembers = dedupePeople(group.assignments

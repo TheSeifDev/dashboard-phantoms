@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowUpLeft,
   ArrowUpRight,
+  AlertTriangle,
   Bot,
   CalendarClock,
   ClipboardList,
@@ -26,7 +27,7 @@ import { readGithubSyncPreference, writeGithubSyncPreference } from '../../featu
 import { GithubMark } from '../../features/dashboard/GithubMark';
 import { HeroHexCluster } from '../../features/dashboard/HeroHexCluster';
 import { getDashboardMetrics, withCanonicalTaskStats } from '../../features/dashboard/metrics';
-import type { DashboardTaskStats } from '../server/tasks-types';
+import type { CanonicalTaskGroup, DashboardTaskStats } from '../server/tasks-types';
 import {
   CONTRIBUTION_TIMEZONE,
   contributionCoverageDate,
@@ -43,7 +44,7 @@ import {
 import { useGithubLinks, useGithubTeamCalendars } from '../../features/dashboard/useGithubTeam';
 import { useCompactViewport } from '../../hooks/useMediaQuery';
 import { useLocale } from '../../i18n/useLocale';
-import type { Member, Note, Task } from '../../types/db';
+import type { Member, Note } from '../../types/db';
 
 function QuickAction({
   label,
@@ -95,7 +96,7 @@ function fallbackContributions(year: number, today: string): TaskContributions {
 
 export function ApprovedMainDashboard({
   members,
-  tasks,
+  taskGroups,
   notes,
   initialYear,
   serverCairoDate,
@@ -106,7 +107,7 @@ export function ApprovedMainDashboard({
   taskStatsError = null,
 }: {
   members: Member[];
-  tasks: Task[];
+  taskGroups: CanonicalTaskGroup[];
   notes: Note[];
   initialYear: number;
   serverCairoDate: string;
@@ -201,9 +202,9 @@ export function ApprovedMainDashboard({
   );
 
   const metrics = useMemo(() => {
-    const base = getDashboardMetrics(members, tasks, notes);
-    return taskStats ? withCanonicalTaskStats(base, members, taskStats) : base;
-  }, [members, tasks, notes, taskStats]);
+    const base = getDashboardMetrics(members, [], notes);
+    return taskStats ? withCanonicalTaskStats(base, members, taskStats, taskGroups) : base;
+  }, [members, notes, taskStats, taskGroups]);
 
   const people = useMemo(() => {
     const map = new Map<number, PersonInfo>();
@@ -220,12 +221,12 @@ export function ApprovedMainDashboard({
         year: contributions.year,
         contributions,
         members,
-        tasks,
+        taskGroups,
         githubLinks: githubEnabled ? githubLinks : [],
         githubCalendars: github.calendars,
         memberId: effectiveMemberId,
       }),
-    [contributions, members, tasks, githubEnabled, githubLinks, github.calendars, effectiveMemberId],
+    [contributions, members, taskGroups, githubEnabled, githubLinks, github.calendars, effectiveMemberId],
   );
 
   const series = useMemo<MetricSeries>(() => {
@@ -237,21 +238,21 @@ export function ApprovedMainDashboard({
       for (let index = 0; index < day.count; index += 1) approvals.push(day.date);
     }
     const submissions: string[] = [];
-    for (const task of tasks) {
-      for (const entry of Object.values(task.tracking ?? {})) {
-        if (entry && (entry.status === 'under_review' || entry.status === 'approved')) {
-          const day = cairoDayOf(entry.updated_at);
+    for (const task of taskGroups) {
+      for (const assignment of task.assignments) {
+        if (assignment.state === 'under_review') {
+          const day = cairoDayOf(assignment.updatedAt);
           if (day) submissions.push(day);
         }
       }
     }
     return {
       members: cumulativeSeries(dates(members.map((member) => cairoDayOf(member.created_at))), today),
-      tasks: bucketSeries(dates(tasks.map((task) => cairoDayOf(task.created_at))), today),
+      tasks: bucketSeries(dates(taskGroups.map((task) => cairoDayOf(task.createdAt))), today),
       approvals: bucketSeries(approvals, today),
       submissions: bucketSeries(submissions, today),
     };
-  }, [members, tasks, contributions]);
+  }, [members, taskGroups, contributions]);
 
   useReveal(root, [Boolean(activity)], !compact);
 
@@ -276,7 +277,7 @@ export function ApprovedMainDashboard({
   const openDay = openDate ? activity.byDate.get(openDate) : undefined;
   const coverageSince = contributionCoverageDate(contributions.history_complete_since);
   const openRecords = openDate
-    ? recordsOnDay(openDate, notes, tasks, members, effectiveMemberId)
+    ? recordsOnDay(openDate, notes, taskGroups, members, effectiveMemberId)
     : { notes: [], tasksCreated: [], membersJoined: [] };
 
   return (
@@ -339,6 +340,27 @@ export function ApprovedMainDashboard({
                       <CalendarClock size={14} aria-hidden="true" />
                       <strong>{number(metrics.overdue)}</strong>
                       <span>{t('متأخرة', 'overdue')}</span>
+                    </>
+                  )}
+                </li>
+              )}
+              {!taskStatsError && taskStats && (
+                <li data-tone="red" data-testid="dashboard-hero-urgent">
+                  {permissions.tasks ? (
+                    <button
+                      type="button"
+                      onClick={() => router.push('/admin/tasks?filter=urgent')}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 7, background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', cursor: 'pointer' }}
+                    >
+                      <AlertTriangle size={14} aria-hidden="true" />
+                      <strong>{number(taskStats.urgentCount)}</strong>
+                      <span>{t('عاجلة', 'urgent')}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <AlertTriangle size={14} aria-hidden="true" />
+                      <strong>{number(taskStats.urgentCount)}</strong>
+                      <span>{t('عاجلة', 'urgent')}</span>
                     </>
                   )}
                 </li>
@@ -411,7 +433,7 @@ export function ApprovedMainDashboard({
           <>
             <DashboardMetricsGrid
               metrics={metrics}
-              taskCount={taskStats ? taskStats.total : tasks.length}
+              taskCount={taskStats ? taskStats.total : taskGroups.length}
               series={series}
             />
 
@@ -445,7 +467,7 @@ export function ApprovedMainDashboard({
 
             <DashboardWidgetsInner
           metrics={metrics}
-          tasks={tasks}
+          tasks={[]}
           taskAssignmentCount={taskStats?.total}
           contributions={contributions}
           activity={activity}
