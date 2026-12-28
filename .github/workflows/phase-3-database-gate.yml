@@ -42,13 +42,23 @@ jobs:
         run: |
           npm run typecheck --prefix frontend
           npm run lint --prefix frontend
+          npm run test:tasks --prefix frontend
+          npm run test:security --prefix frontend
           npm run build --prefix frontend
           cd frontend
           npx playwright install --with-deps chromium
           npm run test:session
+          PHANTOMS_TASKS_E2E_SCREENSHOTS=../gate-logs/tasks-e2e-screenshots npm run test:tasks:e2e
           cd ..
           npm run build:vite --prefix frontend
           npm run audit:build-secrets --prefix frontend
+      - name: Upload Next.js Tasks Playwright screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-tasks-e2e-screenshots
+          path: gate-logs/tasks-e2e-screenshots/*.png
+          if-no-files-found: warn
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 45
