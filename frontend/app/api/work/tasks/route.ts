@@ -21,9 +21,32 @@ export async function POST(request: Request) {
     if (
       !input.workspace ||
       !input.payload ||
-      !['create', 'start', 'submit', 'review', 'reject'].includes(String(input.payload.action))
+      !['create', 'start', 'submit', 'start_review', 'review', 'reject', 'review_note', 'adjust_score'].includes(
+        String(input.payload.action),
+      )
     ) {
       throw new GatewayError(400);
+    }
+    if (
+      input.payload.action === 'review_note' &&
+      (typeof input.payload.note !== 'string' || input.payload.note.trim().length < 1 || input.payload.note.length > 1000)
+    ) {
+      throw new GatewayError(400, 'Review note must be between 1 and 1000 characters.');
+    }
+    if (input.payload.action === 'adjust_score') {
+      const kind = input.payload.kind;
+      const pts = Number(input.payload.points);
+      const reason = typeof input.payload.reason === 'string' ? input.payload.reason.trim() : '';
+      if (
+        (kind !== 'bonus' && kind !== 'minus') ||
+        !Number.isInteger(pts) ||
+        pts < 1 ||
+        pts > 50 ||
+        reason.length < 1 ||
+        reason.length > 1000
+      ) {
+        throw new GatewayError(400, 'Bonus/minus adjustments require 1–50 points and a clear reason.');
+      }
     }
     if (
       input.payload.action === 'submit' &&

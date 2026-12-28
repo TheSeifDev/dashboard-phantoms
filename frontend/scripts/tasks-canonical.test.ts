@@ -66,8 +66,11 @@ test('legacy tracking statuses map onto the canonical states', () => {
   assert.equal(row('approved').points, 5);
   assert.equal(row('approved').memberId, 7);
   const work = normalizeAssignment({ source: 'work', assignmentId: 'a', taskId: 't', state: 'submitted' }, now);
-  assert.equal(work.state, 'under_review');
+  assert.equal(work.state, 'submitted');
   assert.equal(work.actionable, true);
+  const workReview = normalizeAssignment({ source: 'work', assignmentId: 'b', taskId: 't', state: 'under_review' }, now);
+  assert.equal(workReview.state, 'under_review');
+  assert.equal(summarize([work, workReview]).underReview, 2);
 });
 
 test('summary and Dashboard stats are derived from the same canonical rows', () => {

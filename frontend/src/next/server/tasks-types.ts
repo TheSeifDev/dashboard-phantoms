@@ -121,7 +121,7 @@ export type TaskReview = {
   reviewerId: string;
   reviewerName: string | null;
   reviewerRole: string | null;
-  decision: 'approved' | 'revision_requested' | 'rejected';
+  decision: 'approved' | 'revision_requested' | 'changes_requested' | 'rejected';
   feedback: string;
   reviewedAt: string;
 };
@@ -135,6 +135,13 @@ export type TaskTimelineEvent = {
   memberName: string | null;
   actorId: string | null;
   actorName: string | null;
+  actorRole?: string | null;
+  previousStatus?: string | null;
+  nextStatus?: string | null;
+  bonus?: number;
+  minus?: number;
+  deadlineState?: string | null;
+  occurredAtCairo?: string | null;
   at: string;
   detail: string | null;
 };
@@ -158,6 +165,7 @@ export type TaskScoreEvent = {
   kind: string;
   reason: string | null;
   actorName: string | null;
+  actorRole?: string | null;
   occurredAt: string;
 };
 

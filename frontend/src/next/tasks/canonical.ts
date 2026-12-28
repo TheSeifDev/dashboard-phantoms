@@ -40,7 +40,8 @@ export function resolveDeadline(instant: string | null, rawDate: string | null):
 
 export function normalizeTaskState(raw: string): TaskState {
   if (raw === 'started') return 'in_progress';
-  if (raw === 'submitted' || raw === 'reviewed' || raw === 'under_review') return 'under_review';
+  if (raw === 'submitted') return 'submitted';
+  if (raw === 'reviewed' || raw === 'under_review') return 'under_review';
   if (raw === 'revision_requested' || raw === 'changes_requested') return 'changes_requested';
   // Historical legacy rejections are terminal; they are not requests for revision.
   if (raw === 'rejected') return 'rejected';
@@ -187,7 +188,8 @@ function dedupePeople(list: Array<TaskPerson | null>): TaskPerson[] {
 }
 function stateProgress(state: TaskState): number {
   if (state === 'approved') return 100;
-  if (state === 'under_review' || state === 'submitted' || state === 'reviewed') return 80;
+  if (state === 'under_review' || state === 'reviewed') return 85;
+  if (state === 'submitted') return 75;
   if (state === 'in_progress' || state === 'started') return 50;
   if (state === 'changes_requested' || state === 'revision_requested') return 55;
   return 0;
@@ -222,7 +224,7 @@ export function summarize(items: CanonicalTaskAssignment[]): CanonicalTaskCounts
   for (const item of items) {
     if (item.state === 'assigned') counts.assigned += 1;
     if (item.state === 'approved') counts.approved += 1;
-    if (item.state === 'under_review') counts.underReview += 1;
+    if (item.state === 'under_review' || item.state === 'submitted') counts.underReview += 1;
     if (item.state === 'rejected') counts.rejected += 1;
     if (item.state === 'cancelled') counts.cancelled += 1;
     if (item.state === 'unknown') counts.unknown += 1;

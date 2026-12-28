@@ -418,6 +418,14 @@ function addCanonicalTaskPerformanceKpis(
 
 function canonicalPerformanceHistory(result: unknown) {
   const data = obj(result);
+  const ranking = rows(data.ranking).map((row) => {
+    const numericScore = Number(row.score ?? 0) || 0;
+    const sign = numericScore > 0 ? '+' : '';
+    return {
+      ...row,
+      scoreSummary: `#${str(row.rank)} · ${sign}${numericScore} pts`,
+    };
+  });
   const scoreHistory = rows(data.scoreHistory).map((event) => ({
     ...event,
     historyTitle: str(event.taskTitle) || `${str(event.type).replaceAll('_', ' ')} score event`,
@@ -431,7 +439,7 @@ function canonicalPerformanceHistory(result: unknown) {
     lastApprovalDate: str(streak.lastApprovalDate),
     streakSummary: `${str(streak.currentStreak)} current · ${str(streak.bestStreak)} best`,
   }));
-  return { scoreHistory, streaks };
+  return { ranking, scoreHistory, streaks };
 }
 
 export async function productPage(
@@ -510,7 +518,7 @@ export async function productPage(
         { label: 'Team Members', labelAr: 'أعضاء الفريق', value: String(roster.length), tone: 'primary' },
       );
       if (canonical) {
-        const needsReview = taskGroups.filter((task) => task.state === 'under_review').length;
+        const needsReview = taskGroups.filter((task) => task.state === 'submitted' || task.state === 'under_review').length;
         const overdue = taskGroups.filter((task) => task.overdue).length;
         const approved = taskGroups.filter((task) => task.state === 'approved').length;
         kpis.push(
@@ -558,8 +566,7 @@ export async function productPage(
         call('work_performance_ranking_v2', { p_workspace: 'member', p_team: null }),
         loadCanonicalTasks(workspace, { route: '/member/performance' }),
       ]);
-      const taskRanking = rows(obj(rankingResult).ranking);
-      const { scoreHistory, streaks } = canonicalPerformanceHistory(rankingResult);
+      const { ranking: taskRanking, scoreHistory, streaks } = canonicalPerformanceHistory(rankingResult);
       addCanonicalTaskPerformanceKpis(canonical, kpis);
       const ownStreak = streaks[0];
       if (ownStreak) kpis.push({
@@ -568,14 +575,14 @@ export async function productPage(
         value: `${str(ownStreak.currentStreak)} / ${str(ownStreak.bestStreak)}`,
         tone: Number(ownStreak.currentStreak) > 0 ? 'success' : 'primary',
       });
-      add('Task Score Ranking', taskRanking, { title: ['name'], meta: ['rank', 'score'] }, 'ترتيب نقاط المهام');
+      add('Canonical Task Score Ranking', taskRanking, { title: ['name'], meta: ['scoreSummary'] }, 'ترتيب نقاط المهام الرسمي');
       add('Task Approval Streak', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلسلة اعتماد المهام');
       if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
       add(
-        'Evaluations',
+        'Historical Evaluations (Separate Legacy Scale)',
         s.evaluations,
         { title: ['title'], detail: ['feedback'], meta: ['grade'], date: 'created_at' },
-        'التقييمات',
+        'التقييمات التاريخية (مقياس منفصل)',
       );
       add('Related Notes', s.notes, { title: ['text'], date: 'created_at' }, 'الملاحظات المرتبطة');
     }
@@ -617,9 +624,9 @@ export async function productPage(
         ? loadCanonicalTasks(workspace, { route: `/team/${teamId}/performance` })
         : Promise.resolve(null),
     ]);
-    const { scoreHistory, streaks } = canonicalPerformanceHistory(ranking);
+    const { ranking: teamRanking, scoreHistory, streaks } = canonicalPerformanceHistory(ranking);
     if (canonical) addCanonicalTaskPerformanceKpis(canonical, kpis);
-    add('Team Task Score Ranking', rows(obj(ranking).ranking), { title: ['name'], meta: ['rank', 'score'] }, 'ترتيب نقاط مهام الفريق');
+    add('Canonical Team Task Score Ranking', teamRanking, { title: ['name'], meta: ['scoreSummary'] }, 'ترتيب نقاط مهام الفريق الرسمي');
     if (workspace.permissions.includes('tasks')) {
       kpis.push({
         label: 'Members on an active approval streak',
@@ -630,7 +637,7 @@ export async function productPage(
       add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلاسل اعتماد المهام');
       if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
     }
-    add('Evaluations', evaluations, defaultFields, 'التقييمات');
+    add('Historical Evaluations (Separate Legacy Scale)', evaluations, defaultFields, 'التقييمات التاريخية (مقياس منفصل)');
   } else if (kind === 'team' && section === 'notes') {
     add(
       'Team Notes',
@@ -1033,8 +1040,7 @@ export async function productPage(
         ? loadCanonicalTasks(workspace, { route: '/admin/performance' })
         : Promise.resolve(null),
     ]);
-    const taskRanking = rows(obj(rankingResult).ranking);
-    const { scoreHistory, streaks } = canonicalPerformanceHistory(rankingResult);
+    const { ranking: taskRanking, scoreHistory, streaks } = canonicalPerformanceHistory(rankingResult);
     if (canonical) addCanonicalTaskPerformanceKpis(canonical, kpis);
     if (workspace.permissions.includes('tasks')) {
       kpis.push({
@@ -1050,16 +1056,16 @@ export async function productPage(
       { label: 'Contextual Notes', labelAr: 'الملاحظات', value: String(notes.length), tone: 'warning' },
     );
     add(
-      'Task Score Ranking',
+      'Canonical Task Score Ranking',
       taskRanking,
-      { title: ['name'], meta: ['rank', 'score'] },
-      'ترتيب نقاط المهام',
+      { title: ['name'], meta: ['scoreSummary'] },
+      'ترتيب نقاط المهام الرسمي',
     );
     if (workspace.permissions.includes('tasks')) {
       add('Task Approval Streaks', streaks, { title: ['name'], detail: ['streakSummary'], meta: ['lastApprovalDate'] }, 'سلاسل اعتماد المهام');
       if (scoreHistory.length) add('Recent Task Score History', scoreHistory, { title: ['historyTitle'], detail: ['historyDetail'], meta: ['scoreLabel'], date: 'occurredAt' }, 'سجل نقاط المهام الأخير');
     }
-    add('Evaluations', evaluations, defaultFields, 'التقييمات');
+    add('Historical Evaluations (Separate Legacy Scale)', evaluations, defaultFields, 'التقييمات التاريخية (مقياس منفصل)');
     if (workspace.permissions.includes('notes')) {
       add('Notes', notes, { title: ['text'], meta: ['target_name'], date: 'created_at' }, 'الملاحظات');
     }
@@ -1073,12 +1079,6 @@ export async function productPage(
       { label: 'Total Members', labelAr: 'إجمالي الأعضاء', value: String(members.length), tone: 'primary' },
       { label: 'Active Members', labelAr: 'الأعضاء النشطون', value: String(active), tone: 'success' },
       { label: 'Deletion Requests', labelAr: 'طلبات الحذف', value: String(delReqs.length), tone: 'warning' },
-    );
-    add(
-      'Members Directory',
-      members,
-      { title: ['full_name'], detail: ['email', 'specialization'], meta: ['work_status'] },
-      'دليل الأعضاء',
     );
     add(
       'Account Deletion Requests',
