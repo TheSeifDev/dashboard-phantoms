@@ -9,20 +9,19 @@ export const dynamic = 'force-dynamic';
 export default async function AdminMainDashboardPage() {
   const { workspace } = await requireWorkspace('admin');
   assertNavAllowed(workspace, '/admin/dashboard');
-  // Legacy `tasks` rows still feed activity/series/history; task *numbers*
-  // come from the canonical service shared with /admin/tasks.
+  // The dashboard and task workspace share the same authorized task projection.
   const [data, taskStatsResult] = await Promise.all([
     loadMainDashboardData(),
     loadCanonicalTasks(workspace, { route: '/admin/dashboard' }).then(
-      (tasks) => ({ stats: dashboardTaskStats(tasks) as DashboardTaskStats, error: null as string | null }),
-      () => ({ stats: null, error: 'TASK_STATS_FAILED' }),
+      (tasks) => ({ stats: dashboardTaskStats(tasks) as DashboardTaskStats, groups: tasks.groups, error: null as string | null }),
+      () => ({ stats: null, groups: [], error: 'TASK_STATS_FAILED' }),
     ),
   ]);
   const isOwner = workspace.permissions.includes('owner');
   return (
     <ApprovedMainDashboard
       members={data.members}
-      tasks={data.tasks}
+      taskGroups={taskStatsResult.groups}
       notes={data.notes}
       initialYear={data.initialYear}
       serverCairoDate={data.serverCairoDate}

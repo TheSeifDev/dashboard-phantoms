@@ -4,7 +4,8 @@
   "git": {
     "deploymentEnabled": {
       "fix/phantoms-production-init-wxwo": false,
-      "fix/phantoms-member-projections-wxwo": false
+      "fix/phantoms-member-projections-wxwo": false,
+      "feat/tasks-canonical-remediation-20261227": false
     }
   },
   "rewrites": [

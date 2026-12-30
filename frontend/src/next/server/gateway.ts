@@ -2,10 +2,11 @@ import 'server-only';
 import crypto from 'node:crypto';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
-import type { TaskDetailRecord } from '../../../../packages/api/src/task-commands.ts';
 import { asInstant } from '../../../../packages/domain/src/date-time.ts';
 import type { WorkspaceRef } from '../../../../packages/domain/src/workspaces.ts';
 import { checkSameOrigin } from './origin';
+import { groupItems, normalizeAssignment } from '../tasks/canonical';
+import type { CanonicalTaskDetail } from './tasks-types';
 
 export class GatewayError extends Error {
   constructor(
@@ -196,99 +197,345 @@ export async function restSelect<T = Record<string, unknown>>(
   return Array.isArray(data) ? (data as T[]) : [];
 }
 
-interface DetailRow {
-  task: {
-    id: string;
-    team_id: string | null;
-    title: string;
-    description: string;
-    deadline: string | null;
-    points: number;
-    edit_version: number;
-  };
-  assignment: {
-    id: string;
-    task_id: string;
-    member_id: number;
-    state: TaskDetailRecord['assignment']['state'];
-    version: number;
-  };
-  submissions: Array<{
-    id: string;
-    assignment_id: string;
-    submitted_at: string;
-    note: string;
-    url: string | null;
-  }>;
-  reviews: Array<{
-    id: string;
-    submission_id: string;
-    reviewer_id: string;
-    decision: TaskDetailRecord['reviews'][number]['decision'];
-    feedback: string;
-    reviewed_at: string;
-  }>;
-  events: Array<{
-    id: string;
-    type: TaskDetailRecord['events'][number]['type'];
-    task_id: string;
-    assignment_id: string;
-    member_id: number;
-    occurred_at: string;
-  }>;
+type JsonRecord = Record<string, unknown>;
+type DetailAssignmentRow = {
+  id: string;
+  task_id: string;
+  member_id: number | null;
+  memberName?: string;
+  latestSubmissionId?: string | null;
+  latest_submission_id?: string | null;
+  state: string;
+  version: number;
+};
+type DetailRow = {
+  task: JsonRecord;
+  assignment?: DetailAssignmentRow | null;
+  assignments?: DetailAssignmentRow[];
+  creator?: JsonRecord | null;
+  teamName?: string | null;
+  scope?: JsonRecord;
+  collaborators?: unknown[];
+  reviewers?: unknown[];
+  submissions?: unknown[];
+  reviews?: unknown[];
+  events?: unknown[];
+  edits?: unknown[];
+  audit?: unknown[];
+  scoreEvents?: unknown[];
+  scoreImpact?: number;
+};
+
+function detailRecord(value: unknown): JsonRecord {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as JsonRecord : {};
+}
+function detailRows(value: unknown): JsonRecord[] {
+  return Array.isArray(value) ? value.filter((item): item is JsonRecord => Boolean(item) && typeof item === 'object' && !Array.isArray(item)) : [];
+}
+function detailText(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+function detailNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+function detailInstant(value: unknown): string {
+  const date = new Date(typeof value === 'string' || typeof value === 'number' ? value : Number.NaN);
+  return Number.isFinite(date.getTime()) ? asInstant(date.toISOString()) : asInstant(new Date(0).toISOString());
 }
 
 export async function taskDetail(
   id: string,
   workspace: WorkspaceRef,
-): Promise<TaskDetailRecord & { editVersion: number }> {
-  if (!uuid.test(id)) throw new GatewayError(404);
+): Promise<CanonicalTaskDetail> {
+  let decodedId = id;
+  try {
+    decodedId = decodeURIComponent(id);
+  } catch {
+    throw new GatewayError(404);
+  }
+  const token = await sessionToken();
+  if (!uuid.test(decodedId)) {
+    if (!/^legacy:[0-9]+:[0-9]+$/.test(decodedId)) throw new GatewayError(404);
+    const rows = detailRows(await rpc(
+      'work_canonical_task_assignments_v2',
+      { p_workspace: workspace.kind, p_team: workspace.teamId ?? null },
+      token,
+    ));
+    const now = new Date();
+    const assignments = rows.map((row) => normalizeAssignment(row, now));
+    const sourceAssignment = assignments.find((assignment) => assignment.assignmentId === decodedId && assignment.source === 'legacy');
+    const taskGroup = sourceAssignment && groupItems(assignments).find((group) => group.source === 'legacy' && group.taskId === sourceAssignment.taskId);
+    if (!sourceAssignment || !taskGroup) throw new GatewayError(404);
+    const legacySubmissions = taskGroup.assignments
+      .filter((item) => Boolean(item.submissionUrl || item.note))
+      .map((item) => ({
+        id: `${item.assignmentId}:submission`,
+        assignmentId: item.assignmentId,
+        submittedAt: detailInstant(item.updatedAt ?? item.createdAt),
+        note: item.note ?? '',
+        url: item.submissionUrl,
+      }));
+    const legacyEvents: CanonicalTaskDetail['events'] = [];
+    if (taskGroup.createdAt) {
+      legacyEvents.push({
+        id: `${taskGroup.taskId}:created`,
+        type: 'task_assigned',
+        taskId: taskGroup.taskId,
+        assignmentId: sourceAssignment.assignmentId,
+        memberId: sourceAssignment.memberId,
+        memberName: sourceAssignment.memberName,
+        actorId: null,
+        actorName: null,
+        actorRole: null,
+        previousStatus: null,
+        nextStatus: 'assigned',
+        deadlineState: sourceAssignment.overdue ? 'overdue' : sourceAssignment.deadline ? 'on_time' : 'no_deadline',
+        at: detailInstant(taskGroup.createdAt),
+        detail: 'Historical task record preserved from legacy tasks table.',
+      });
+    }
+    if (sourceAssignment.updatedAt && sourceAssignment.state !== 'assigned') {
+      const typeByState: Record<string, string> = {
+        in_progress: 'task_started',
+        submitted: 'task_submitted',
+        under_review: 'task_review_started',
+        changes_requested: 'task_revision_requested',
+        approved: 'task_approved',
+        rejected: 'task_rejected',
+      };
+      legacyEvents.push({
+        id: `${sourceAssignment.assignmentId}:status`,
+        type: typeByState[sourceAssignment.state] ?? 'task_event',
+        taskId: taskGroup.taskId,
+        assignmentId: sourceAssignment.assignmentId,
+        memberId: sourceAssignment.memberId,
+        memberName: sourceAssignment.memberName,
+        actorId: null,
+        actorName: sourceAssignment.memberName,
+        actorRole: 'member',
+        previousStatus: 'assigned',
+        nextStatus: sourceAssignment.state,
+        deadlineState: sourceAssignment.overdue ? 'overdue' : sourceAssignment.deadline ? 'on_time' : 'no_deadline',
+        at: detailInstant(sourceAssignment.updatedAt),
+        detail: sourceAssignment.note ?? `Historical tracking status: ${sourceAssignment.rawState}`,
+      });
+    }
+    return {
+      task: { ...taskGroup, editVersion: 0 },
+      assignment: {
+        id: sourceAssignment.assignmentId,
+        taskId: sourceAssignment.taskId,
+        memberId: sourceAssignment.memberId,
+        state: sourceAssignment.state,
+        version: sourceAssignment.version ?? 0,
+      },
+      permissions: {
+        viewerMemberId: workspace.kind === 'member' ? sourceAssignment.memberId : null,
+        isAssignee: workspace.kind === 'member' && sourceAssignment.memberId !== null,
+        isCollaborator: false,
+        isReviewer: false,
+        isManager: false,
+      },
+      submissions: legacySubmissions,
+      reviews: [],
+      events: legacyEvents,
+      edits: [],
+      scoreEvents: [],
+      latestSubmissionId: legacySubmissions.find((s) => s.assignmentId === sourceAssignment.assignmentId)?.id ?? null,
+    };
+  }
   const row = (await rpc(
-    'work_task_detail',
-    { p_assignment: id, p_workspace: workspace.kind, p_team: workspace.teamId ?? null },
-    await sessionToken(),
+    'work_task_detail_v2',
+    { p_assignment: decodedId, p_workspace: workspace.kind, p_team: workspace.teamId ?? null },
+    token,
   )) as DetailRow;
+  const taskRow = detailRecord(row.task);
+  const sourceAssignment = row.assignment ?? null;
+  const permissions = detailRecord(row.scope);
+  const collaboratorOnlyView = workspace.kind === 'member'
+    && permissions.isCollaborator === true
+    && permissions.isAssignee !== true
+    && sourceAssignment === null;
+  const creator = detailRecord(row.creator ?? taskRow.creator);
+  const visibleAssignmentRows = collaboratorOnlyView
+    ? []
+    : Array.isArray(row.assignments) && row.assignments.length > 0
+      ? detailRows(row.assignments)
+      : sourceAssignment ? [sourceAssignment as unknown as JsonRecord] : [];
+  const now = new Date();
+  const assignmentRows = visibleAssignmentRows.map((assignment) => normalizeAssignment({
+    source: 'work',
+    assignmentId: assignment.id,
+    taskId: taskRow.id,
+    title: taskRow.title,
+    description: taskRow.description,
+    teamId: taskRow.team_id,
+    teamName: row.teamName,
+    state: assignment.state,
+    deadline: taskRow.deadline,
+    points: taskRow.points,
+    bonus: taskRow.bonus,
+    minus: taskRow.minus,
+    memberId: assignment.member_id,
+    memberName: assignment.memberName,
+    memberAvatarUrl: assignment.memberAvatarUrl ?? assignment.member_avatar_url,
+    createdAt: taskRow.created_at,
+    updatedAt: taskRow.updated_at,
+    taskUpdatedAt: taskRow.updated_at,
+    priority: taskRow.priority,
+    category: taskRow.category,
+    scope: taskRow.scope,
+    reference: taskRow.reference,
+    creator,
+    collaborators: row.collaborators,
+    reviewers: row.reviewers,
+  }, now));
+  const safeCollaboratorRow = normalizeAssignment({
+    source: 'work', assignmentId: decodedId, taskId: taskRow.id, title: taskRow.title,
+    description: taskRow.description, teamId: taskRow.team_id, teamName: row.teamName,
+    state: 'unknown', deadline: taskRow.deadline, points: taskRow.points, bonus: taskRow.bonus,
+    minus: taskRow.minus, scoreImpact: 0, memberId: null, memberName: null,
+    createdAt: taskRow.created_at, updatedAt: taskRow.updated_at, taskUpdatedAt: taskRow.updated_at, priority: taskRow.priority,
+    category: taskRow.category, scope: taskRow.scope, reference: taskRow.reference,
+    creator, collaborators: row.collaborators, reviewers: row.reviewers,
+  }, now);
+  const taskGroupSeed = groupItems(collaboratorOnlyView ? [safeCollaboratorRow] : assignmentRows)[0];
+  const taskGroup = taskGroupSeed && collaboratorOnlyView
+    ? { ...taskGroupSeed, assignments: [], assignedMembers: [], progress: 0, scoreImpact: 0, actionable: false }
+    : taskGroupSeed;
+  if (!taskGroup) throw new GatewayError(502, 'Task detail is malformed.');
+  const canonicalSourceAssignment = assignmentRows.find((assignment) => assignment.assignmentId === sourceAssignment?.id);
+  const reviewerRows = detailRows(row.reviewers);
+  const reviewerNameById = new Map(reviewerRows.map((reviewer) => [
+    String(reviewer.id ?? ''), detailText(reviewer.name),
+  ]));
+  const submissions = detailRows(row.submissions);
+  const latestSourceSubmission = (collaboratorOnlyView ? [] : submissions)
+    .filter((submission) => String(submission.assignment_id ?? submission.assignmentId ?? '') === (sourceAssignment?.id ?? ''))
+    .sort((a, b) => (detailNumber(a.version) ?? 0) - (detailNumber(b.version) ?? 0))
+    .at(-1);
+  const events = (collaboratorOnlyView ? [] : detailRows(row.events)).map((event) => {
+    const meta = detailRecord(event.metadata);
+    return {
+      id: String(event.id ?? ''),
+      type: String(event.type ?? 'task_event'),
+      taskId: String(event.task_id ?? taskRow.id),
+      assignmentId: detailText(event.assignment_id),
+      memberId: detailNumber(event.member_id),
+      memberName: detailText(event.memberName ?? event.member_name),
+      actorId: detailText(event.actor_id),
+      actorName: detailText(event.actorName ?? event.actor_name),
+      actorRole: detailText(event.actorRole ?? meta.actorRole),
+      previousStatus: detailText(meta.previousStatus),
+      nextStatus: detailText(meta.nextStatus),
+      bonus: detailNumber(meta.bonus) ?? 0,
+      minus: detailNumber(meta.minus) ?? 0,
+      deadlineState: detailText(meta.deadlineState),
+      occurredAtCairo: detailText(meta.occurredAtCairo),
+      at: detailInstant(event.occurred_at),
+      detail: detailText(event.detail) ?? detailText(meta.note),
+    };
+  });
+  const audit = (collaboratorOnlyView ? [] : detailRows(row.audit)).map((event) => {
+    const details = detailRecord(event.details);
+    return {
+      id: String(event.id ?? ''),
+      type: String(event.action ?? 'task_audit'),
+      taskId: String(event.task_id ?? taskRow.id),
+      assignmentId: detailText(event.assignment_id),
+      memberId: detailNumber(event.memberId ?? event.member_id),
+      memberName: detailText(event.memberName ?? event.member_name),
+      actorId: detailText(event.actor_id),
+      actorName: detailText(event.actorName ?? event.actor_name),
+      actorRole: detailText(event.actorRole ?? details.actorRole),
+      previousStatus: detailText(details.previousStatus),
+      nextStatus: detailText(details.nextStatus),
+      bonus: detailNumber(details.bonus) ?? 0,
+      minus: detailNumber(details.minus) ?? 0,
+      at: detailInstant(event.occurred_at),
+      detail: detailText(event.detail) ?? detailText(details.note) ?? detailText(details.feedback) ?? detailText(details.reason),
+    };
+  });
+  const rawScoreEvents = collaboratorOnlyView ? [] : detailRows(row.scoreEvents);
   return {
-    editVersion: row.task.edit_version,
     task: {
-      id: row.task.id,
-      teamId: row.task.team_id,
-      title: row.task.title,
-      description: row.task.description,
-      deadline: row.task.deadline ? asInstant(new Date(row.task.deadline).toISOString()) : null,
-      points: row.task.points,
+      ...taskGroup,
+      id: String(taskRow.id),
+      title: String(taskRow.title ?? 'Task'),
+      description: detailText(taskRow.description),
+      teamId: detailText(taskRow.team_id),
+      createdAt: detailText(taskRow.created_at),
+      updatedAt: detailText(taskRow.updated_at),
+      createdById: detailText(creator.id ?? taskRow.created_by),
+      createdByName: detailText(creator.name),
+      deadline: taskRow.deadline ? detailInstant(taskRow.deadline) : null,
+      points: detailNumber(taskRow.points) ?? 0,
+      bonus: detailNumber(taskRow.bonus) ?? 0,
+      minus: detailNumber(taskRow.minus) ?? 0,
+      priority: taskRow.priority === 'low' || taskRow.priority === 'high' || taskRow.priority === 'urgent' ? taskRow.priority : 'normal',
+      category: detailText(taskRow.category),
+      assignmentScope: taskRow.scope === 'global' || taskRow.scope === 'team' || taskRow.scope === 'members' ? taskRow.scope : 'global',
+      reference: taskGroup.reference,
+      scoreImpact: collaboratorOnlyView ? 0 : detailNumber(row.scoreImpact) ?? taskGroup.scoreImpact,
+      editVersion: detailNumber(taskRow.edit_version) ?? 0,
     },
     assignment: {
-      id: row.assignment.id,
-      taskId: row.assignment.task_id,
-      memberId: row.assignment.member_id,
-      state: row.assignment.state,
-      version: row.assignment.version,
+      id: sourceAssignment?.id ?? decodedId,
+      taskId: sourceAssignment?.task_id ?? String(taskRow.id ?? ''),
+      memberId: sourceAssignment?.member_id ?? null,
+      state: canonicalSourceAssignment?.state ?? 'unknown',
+      version: sourceAssignment?.version ?? 0,
     },
-    submissions: row.submissions.map((s) => ({
-      id: s.id,
-      assignmentId: s.assignment_id,
-      submittedAt: asInstant(new Date(s.submitted_at).toISOString()),
-      note: s.note,
-      url: s.url,
+    permissions: {
+      viewerMemberId: detailNumber(permissions.viewerMemberId),
+      isAssignee: permissions.isAssignee === true,
+      isCollaborator: permissions.isCollaborator === true,
+      isReviewer: permissions.isReviewer === true,
+      isManager: permissions.isManager === true,
+    },
+    submissions: (collaboratorOnlyView ? [] : submissions).map((submission) => ({
+      id: String(submission.id ?? ''),
+      assignmentId: String(submission.assignment_id ?? ''),
+      submittedAt: detailInstant(submission.submitted_at),
+      note: detailText(submission.note) ?? '',
+      url: detailText(submission.url),
     })),
-    reviews: row.reviews.map((r) => ({
-      id: r.id,
-      submissionId: r.submission_id,
-      reviewerId: r.reviewer_id,
-      decision: r.decision,
-      feedback: r.feedback,
-      reviewedAt: asInstant(new Date(r.reviewed_at).toISOString()),
+    reviews: (collaboratorOnlyView ? [] : detailRows(row.reviews)).map((review) => ({
+      id: String(review.id ?? ''),
+      submissionId: String(review.submission_id ?? ''),
+      reviewerId: String(review.reviewer_id ?? ''),
+      reviewerName: detailText(review.reviewerName) ?? reviewerNameById.get(String(review.reviewer_id ?? '')) ?? null,
+      reviewerRole: detailText(review.reviewerRole),
+      decision:
+        review.decision === 'approved' || review.decision === 'rejected' || review.decision === 'changes_requested'
+          ? review.decision
+          : 'revision_requested',
+      feedback: detailText(review.feedback) ?? '',
+      reviewedAt: detailInstant(review.reviewed_at),
     })),
-    events: row.events.map((e) => ({
-      id: e.id,
-      type: e.type,
-      taskId: e.task_id,
-      assignmentId: e.assignment_id,
-      memberId: e.member_id,
-      at: asInstant(new Date(e.occurred_at).toISOString()),
+    events: [...events, ...audit].sort((a, b) => a.at.localeCompare(b.at)),
+    edits: (collaboratorOnlyView ? [] : detailRows(row.edits)).map((edit) => ({
+      id: String(edit.id ?? ''),
+      version: detailNumber(edit.version) ?? 0,
+      actorId: String(edit.actor_id ?? ''),
+      actorName: detailText(edit.actorName ?? edit.actor_name),
+      previousValues: detailRecord(edit.previous_values),
+      newValues: detailRecord(edit.new_values),
+      editedAt: detailInstant(edit.edited_at),
     })),
-    latestSubmissionId: row.submissions.at(-1)?.id ?? null,
+    scoreEvents: rawScoreEvents.map((event) => ({
+      id: String(event.id ?? ''),
+      assignmentId: detailText(event.assignmentId ?? event.assignment_id),
+      memberId: detailNumber(event.memberId ?? event.member_id) ?? 0,
+      points: detailNumber(event.points) ?? 0,
+      kind: String(event.type ?? event.event_type ?? 'adjustment'),
+      reason: detailText(event.reason),
+      actorName: detailText(event.actorName ?? event.actor_name),
+      actorRole: detailText(event.actorRole ?? event.actor_role),
+      memberName: detailText(event.memberName ?? event.member_name),
+      occurredAt: detailInstant(event.occurredAt ?? event.occurred_at),
+    })),
+    latestSubmissionId: detailText(sourceAssignment?.latestSubmissionId ?? sourceAssignment?.latest_submission_id) ?? detailText(latestSourceSubmission?.id),
   };
 }
 

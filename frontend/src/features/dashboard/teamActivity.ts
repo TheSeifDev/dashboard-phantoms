@@ -1,21 +1,21 @@
-import type { Member, Note, Task, TaskStatus } from '../../types/db';
+import type { Member, Note } from '../../types/db';
+import type { CanonicalTaskGroup } from '../../next/server/tasks-types';
 import { getCairoDate, isIsoDate, type ContributionDay, type TaskContributions } from './taskContributions';
 import type { GithubCalendar } from './github';
 
 /**
  * Team activity model behind the honeycomb.
  * - Volume (cell intensity) = audited task approvals from the ledger + GitHub contributions of linked members.
- * - Crew (cell hue) = how many distinct people were active that day: GitHub contributors plus members whose
- *   task tracking moved to "submitted"/"approved" on that Cairo-local day. More people = hotter colour.
- * - The ledger stays the single source of truth for approvals; tracking timestamps only enrich the history.
+ * - Crew (cell hue) = distinct GitHub contributors plus members with a current canonical assignment under review.
+ * - The performance ledger stays the source of approval totals; this projection never invents per-member approvals.
  */
 export type CrewTier = 0 | 1 | 2 | 3 | 4;
 
 export interface DeliveryEvent {
   memberId: number;
-  taskId: number;
+  taskId: string;
   taskTitle: string;
-  status: TaskStatus;
+  status: 'under_review';
   at: string;
   url: string | null;
   note: string | null;
@@ -44,7 +44,8 @@ export interface MemberActivity {
   memberId: number;
   name: string;
   handle: string | null;
-  approved: number;
+  /** Present only when a member-scoped ledger RPC provides exact attribution. */
+  approved?: number;
   submitted: number;
   github: number;
   activeDays: number;
@@ -77,8 +78,6 @@ export interface GithubLink {
   memberId: number;
   handle: string;
 }
-
-const DELIVERY_STATUSES: ReadonlySet<TaskStatus> = new Set(['under_review', 'approved', 'revision_requested']);
 
 export function crewHotThreshold(roster: number): number {
   return Math.max(4, Math.ceil(Math.max(0, roster) * 0.5));
@@ -119,12 +118,12 @@ export function buildTeamActivity(input: {
   year: number;
   contributions: TaskContributions;
   members: readonly Member[];
-  tasks: readonly Task[];
+  taskGroups: readonly CanonicalTaskGroup[];
   githubLinks: readonly GithubLink[];
   githubCalendars: ReadonlyMap<string, GithubCalendar>;
   memberId?: number | null;
 }): TeamActivity {
-  const { year, contributions, members, tasks, githubLinks, githubCalendars } = input;
+  const { year, contributions, members, taskGroups, githubLinks, githubCalendars } = input;
   const scope = input.memberId ?? null;
   const today = contributions.today;
   const byDate = new Map<string, TeamDay>();
@@ -144,7 +143,7 @@ export function buildTeamActivity(input: {
   const stat = (memberId: number) => {
     let entry = stats.get(memberId);
     if (!entry) {
-      entry = { memberId, name: memberName.get(memberId) ?? `#${memberId}`, handle: null, approved: 0, submitted: 0, github: 0, activeDays: 0, score: 0 };
+      entry = { memberId, name: memberName.get(memberId) ?? `#${memberId}`, handle: null, submitted: 0, github: 0, activeDays: 0, score: 0 };
       stats.set(memberId, entry);
     }
     return entry;
@@ -173,26 +172,24 @@ export function buildTeamActivity(input: {
   }
 
   const knownMembers = new Set(members.map((member) => member.id));
-  for (const task of tasks) {
-    for (const [rawId, tracking] of Object.entries(task.tracking ?? {})) {
-      const memberId = Number(rawId);
-      if (!Number.isSafeInteger(memberId) || !knownMembers.has(memberId)) continue;
+  for (const task of taskGroups) {
+    for (const assignment of task.assignments) {
+      const memberId = assignment.memberId;
+      if (memberId === null || !knownMembers.has(memberId)) continue;
       if (scope !== null && memberId !== scope) continue;
-      if (!tracking || !DELIVERY_STATUSES.has(tracking.status)) continue;
-      const date = cairoDayOf(tracking.updated_at);
+      if (assignment.state !== 'under_review') continue;
+      const date = cairoDayOf(assignment.updatedAt);
       if (!date || !inYear(date)) continue;
       day(date).deliveries.push({
         memberId,
-        taskId: task.id,
+        taskId: task.taskId,
         taskTitle: task.title,
-        status: tracking.status,
-        at: tracking.updated_at ?? date,
-        url: safeExternalUrl(tracking.submission_url),
-        note: typeof tracking.note === 'string' && tracking.note.trim() ? tracking.note.trim() : null,
+        status: 'under_review',
+        at: assignment.updatedAt ?? date,
+        url: safeExternalUrl(assignment.submissionUrl),
+        note: assignment.note?.trim() || null,
       });
-      const memberStat = stat(memberId);
-      if (tracking.status === 'approved') memberStat.approved += 1;
-      else memberStat.submitted += 1;
+      stat(memberId).submitted += 1;
       markActive(memberId, date);
     }
   }
@@ -225,7 +222,7 @@ export function buildTeamActivity(input: {
 
   for (const memberStat of stats.values()) {
     memberStat.activeDays = activeDaysByMember.get(memberStat.memberId)?.size ?? 0;
-    memberStat.score = memberStat.approved * 5 + memberStat.submitted * 2 + memberStat.github;
+    memberStat.score = memberStat.submitted * 2 + memberStat.github;
   }
 
   const mergedDays = [...byDate.values()]
@@ -246,14 +243,14 @@ export function buildTeamActivity(input: {
 /** Everything else recorded on a Cairo-local day, for the day history drawer. */
 export interface DayRecords {
   notes: Note[];
-  tasksCreated: Task[];
+  tasksCreated: CanonicalTaskGroup[];
   membersJoined: Member[];
 }
 
-export function recordsOnDay(date: string, notes: readonly Note[], tasks: readonly Task[], members: readonly Member[], memberId: number | null = null): DayRecords {
+export function recordsOnDay(date: string, notes: readonly Note[], taskGroups: readonly CanonicalTaskGroup[], members: readonly Member[], memberId: number | null = null): DayRecords {
   return {
     notes: notes.filter((note) => cairoDayOf(note.created_at) === date && (memberId === null || note.target_member_id === memberId)),
-    tasksCreated: tasks.filter((task) => cairoDayOf(task.created_at) === date && (memberId === null || task.assigned_to === 'ALL' || (Array.isArray(task.assigned_to) && task.assigned_to.map(Number).includes(memberId)))),
+    tasksCreated: taskGroups.filter((task) => cairoDayOf(task.createdAt) === date && (memberId === null || task.assignments.some((assignment) => assignment.memberId === memberId))),
     membersJoined: members.filter((member) => cairoDayOf(member.created_at) === date && (memberId === null || member.id === memberId)),
   };
 }

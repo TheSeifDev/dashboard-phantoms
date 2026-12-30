@@ -49,10 +49,17 @@ test('legacy tracking statuses map onto the canonical states', () => {
     memberId: '7',
   }, now);
   assert.equal(row('approved').state, 'approved');
-  assert.equal(row('under_review').state, 'submitted');
-  assert.equal(row('rejected').state, 'revision_requested');
+  assert.equal(row('under_review').state, 'under_review');
+  assert.equal(row('rejected').state, 'rejected');
+  assert.equal(summarize([row('rejected')]).rejected, 1);
+  assert.equal(summarize([row('rejected')]).revisionRequested, 0);
+  assert.equal(row('revision_requested').state, 'changes_requested');
+  assert.equal(row('changes_requested').state, 'changes_requested');
   assert.equal(row('in_progress').state, 'in_progress');
-  assert.equal(row('weird').state, 'assigned');
+  assert.equal(row('weird').state, 'unknown');
+  assert.equal(summarize([row('weird')]).unknown, 1);
+  assert.equal(row('cancelled').state, 'cancelled');
+  assert.equal(summarize([row('cancelled')]).cancelled, 1);
   assert.equal(row('weird').overdue, true, 'date-only 2026-12-20 is past by 2026-12-27');
   assert.equal(row('approved').overdue, false);
   assert.equal(row('approved').actionable, false, 'legacy rows are read-only');
@@ -61,6 +68,9 @@ test('legacy tracking statuses map onto the canonical states', () => {
   const work = normalizeAssignment({ source: 'work', assignmentId: 'a', taskId: 't', state: 'submitted' }, now);
   assert.equal(work.state, 'submitted');
   assert.equal(work.actionable, true);
+  const workReview = normalizeAssignment({ source: 'work', assignmentId: 'b', taskId: 't', state: 'under_review' }, now);
+  assert.equal(workReview.state, 'under_review');
+  assert.equal(summarize([work, workReview]).underReview, 2);
 });
 
 test('summary and Dashboard stats are derived from the same canonical rows', () => {
@@ -72,21 +82,22 @@ test('summary and Dashboard stats are derived from the same canonical rows', () 
     { source: 'work', assignmentId: 'w1', taskId: 't1', title: 'C', state: 'assigned', deadline: '2026-12-15T17:00:00Z', memberId: 3 },
   ];
   const { counts, items, groups } = buildCanonical(rows, now);
-  assert.deepEqual(counts, { total: 4, assigned: 2, inProgress: 0, underReview: 1, approved: 1, revisionRequested: 0, overdue: 2 });
+  assert.deepEqual(counts, { total: 4, assigned: 2, inProgress: 0, underReview: 1, approved: 1, revisionRequested: 0, rejected: 0, cancelled: 0, unknown: 0, overdue: 2 });
   assert.deepEqual(summarize(items), counts);
   assert.equal(groups.length, 3);
+  assert.equal(groups.find((group) => group.taskId === 'legacy:1')?.assignedMembers.length, 2, 'one task group contains every assigned member');
   assert.equal(items[0].overdue, true, 'overdue rows sort first');
 
   const members = [
     { id: 2, full_name: 'Two' },
   ] as never[];
-  const base = { approvedTasks: 99, underReview: 99, inProgress: 99, overdue: 99, notStarted: 99, lateMembers: [] } as never;
+  const base = { approvedTasks: 99, underReview: 99, inProgress: 99, overdue: 99, notStarted: 99, lateMembers: [], recentActivity: [] } as never;
   const stats = withCanonicalTaskStats(base, members, {
     ...counts,
     lateAssignments: items
       .filter((i) => i.overdue)
       .map((i) => ({ memberId: i.memberId as number, memberName: i.memberId === 3 ? 'Three Fallback' : i.memberName, taskTitle: i.title, taskId: i.taskId })),
-  });
+  }, groups);
   assert.equal(stats.approvedTasks, 1);
   assert.equal(stats.underReview, 1);
   assert.equal(stats.overdue, 2);
@@ -95,9 +106,61 @@ test('summary and Dashboard stats are derived from the same canonical rows', () 
   assert.deepEqual(stats.lateMembers.map((l) => l.member.full_name), ['Three Fallback', 'Two']);
 });
 
+test('canonical groups retain roles, creator, reference and signed score impact', () => {
+  const { groups } = buildCanonical([
+    {
+      source: 'work', assignmentId: 'a-1', taskId: 't-1', title: 'Shared task', state: 'in_progress',
+      memberId: 7, memberName: 'Amina', teamId: 'team-1', scope: 'members',
+      taskUpdatedAt: '2026-12-20T00:00:00.000Z',
+      points: 10, bonus: 2, minus: 1, scoreImpact: 1,
+      collaborators: [{ id: '8', memberId: 8, name: 'Mina', avatarUrl: 'https://github.com/mina.png' }],
+      reviewers: [{ id: '9', memberId: 9, name: 'Rami', role: 'lead' }],
+      reference: { kind: 'figma', url: 'https://www.figma.com/file/abc', label: 'Design' },
+      creator: { id: 'creator-1', name: 'Nour' },
+    },
+    {
+      source: 'work', assignmentId: 'a-2', taskId: 't-1', title: 'Shared task', state: 'approved',
+      memberId: 10, memberName: 'Salma', teamId: 'team-1', scope: 'members',
+      taskUpdatedAt: '2026-12-21T00:00:00.000Z', points: 10,
+    },
+  ], new Date('2026-12-27T00:00:00Z'));
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].assignedMembers.length, 2);
+  assert.equal(groups[0].collaborators[0].role, null);
+  assert.equal(groups[0].reviewers[0].role, 'lead');
+  assert.equal(groups[0].createdByName, 'Nour');
+  assert.equal(groups[0].reference?.type, 'figma');
+  assert.equal(groups[0].scoreImpact, 1);
+  assert.equal(groups[0].taskUpdatedAt, '2026-12-21T00:00:00.000Z');
+  assert.equal(groups[0].state, 'in_progress', 'task-level state aggregates the active assignment state');
+});
+
+test('multi-assignment aggregate state has stable precedence for mixed outcomes', () => {
+  const now = new Date('2026-12-27T00:00:00Z');
+  const assignment = (id: string, state: string) => ({
+    source: 'work', assignmentId: id, taskId: 'shared', title: 'Shared task', state,
+  });
+  const aggregate = (rows: Array<Record<string, unknown>>) => buildCanonical(rows, now).groups[0].state;
+
+  // Terminal partial approval is not a successful group; rejected has precedence.
+  assert.equal(aggregate([assignment('a-approved', 'approved'), assignment('b-rejected', 'rejected')]), 'rejected');
+  assert.equal(aggregate([assignment('b-rejected', 'rejected'), assignment('a-approved', 'approved')]), 'rejected');
+  assert.equal(aggregate([assignment('a-approved', 'approved'), assignment('b-approved', 'approved')]), 'approved');
+
+  // Outstanding work takes precedence over another assignment's terminal result.
+  assert.equal(aggregate([assignment('a-rejected', 'rejected'), assignment('b-progress', 'in_progress')]), 'in_progress');
+  assert.equal(aggregate([assignment('a-approved', 'approved'), assignment('b-assigned', 'assigned')]), 'assigned');
+  assert.equal(aggregate([assignment('a-rejected', 'rejected'), assignment('b-cancelled', 'cancelled')]), 'rejected');
+  assert.equal(aggregate([assignment('a-cancelled', 'cancelled'), assignment('b-cancelled', 'cancelled')]), 'cancelled');
+});
+
 test('filter parsing is strict', () => {
   assert.equal(parseTaskFilter('overdue'), 'overdue');
+  assert.equal(parseTaskFilter('urgent'), 'urgent');
   assert.equal(parseTaskFilter('review'), 'review');
+  assert.equal(parseTaskFilter('revision'), 'revision');
+  assert.equal(parseTaskFilter('cancelled'), 'cancelled');
+  assert.equal(parseTaskFilter('unknown'), 'unknown');
   assert.equal(parseTaskFilter('nope'), 'all');
   assert.equal(parseTaskFilter(undefined), 'all');
 });

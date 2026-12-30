@@ -318,16 +318,17 @@ jobs:
             echo '::error::Generated disposable project namespace is missing or invalid.'
             exit 1
           fi
+          raw_log="$RUNNER_TEMP/phantoms-supabase-start.log"
           start_status=0
           supabase start --workdir backend \
             -x studio,imgproxy,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta,storage-api \
-            >/dev/null 2>&1 || start_status=$?
+            >"$raw_log" 2>&1 || start_status=$?
           if [ "$start_status" -ne 0 ]; then
             container_rows="$(docker ps -a --filter "label=com.supabase.cli.project=$project_id" --format '{{.Names}}\t{{.State}}\t{{.Status}}' 2>/dev/null || true)"
             if [ -z "$container_rows" ]; then
               container_rows="$(docker ps -a --format '{{.Names}}\t{{.State}}\t{{.Status}}' 2>/dev/null | awk -v suffix="_${project_id}" '$1 ~ (suffix "$" )' || true)"
             fi
-            python3 - "$project_id" "$start_status" "$container_rows" <<'PY' > frontend/test-results/stack-start-evidence.json
+            python3 - "$project_id" "$start_status" "$container_rows" <<'PY' > "$RUNNER_TEMP/stack-start-evidence.json"
           import json
           import sys
           project, _status, rows = sys.argv[1:]
@@ -344,10 +345,16 @@ jobs:
               'passed': False,
           }, indent=2, sort_keys=True))
           PY
-            echo 'Disposable Supabase stack failed to start (classification: cli-start-failed).'
+            echo 'Disposable Supabase stack failed to start (classification: cli-start-failed); sanitized CLI diagnostics follow.'
+            python3 backend/scripts/sanitize-supabase-start-log.py "$raw_log"
+            rm -f "$raw_log"
+            echo 'Docker diagnostics:'
+            docker info --format 'Docker server={{.ServerVersion}} driver={{.Driver}}' 2>&1 || true
+            docker ps -a --format 'table {{.Names}}\t{{.State}}\t{{.Status}}' 2>&1 || true
             exit "$start_status"
           fi
-          python3 - "$project_id" <<'PY' > frontend/test-results/stack-start-evidence.json
+          rm -f "$raw_log"
+          python3 - "$project_id" <<'PY' > "$RUNNER_TEMP/stack-start-evidence.json"
           import json
           import sys
           print(json.dumps({
@@ -554,7 +561,7 @@ jobs:
           PY
           exit "$status"
 
-      - name: Validate sanitized evidence and remove forbidden runtime files
+      - name: Remove forbidden runtime files before evidence validation
         if: always()
         working-directory: frontend
         run: |
@@ -571,6 +578,12 @@ jobs:
             ! -path 'test-results/stack-start-evidence.json' \
             -delete 2>/dev/null || true
           find test-results -type d -empty -delete 2>/dev/null || true
+
+      - name: Validate sanitized evidence after all evidence producers succeed
+        if: success()
+        working-directory: frontend
+        run: |
+          set -euo pipefail
           node --input-type=module <<'NODE'
           import { readFileSync } from 'node:fs';
           import { isCompleteAuthEvidence } from './scripts/auth-e2e-helpers.mjs';
@@ -666,6 +679,10 @@ jobs:
         run: |
           set +e
           mkdir -p frontend/test-results
+          # Playwright owns its output directory; restore the fixed classification from runner temp.
+          if [ -f "$RUNNER_TEMP/stack-start-evidence.json" ]; then
+            cp "$RUNNER_TEMP/stack-start-evidence.json" frontend/test-results/stack-start-evidence.json
+          fi
           project_id="$(sed -nE 's/^project_id = "(phantoms-disposable-[0-9]+)"$/\1/p' backend/supabase/config.toml)"
           if [[ ! "$project_id" =~ ^phantoms-disposable-[0-9]+$ ]]; then
             echo '::error::Generated disposable project namespace is missing or invalid.'
@@ -760,7 +777,7 @@ jobs:
             frontend/test-results/dashboard-fixture-cleanup-invalid.json
             frontend/test-results/stack-start-evidence.json
             frontend/test-results/stack-cleanup-evidence.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
       - name: Require verified owned stack cleanup

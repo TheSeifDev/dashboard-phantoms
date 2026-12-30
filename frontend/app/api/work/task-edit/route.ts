@@ -7,6 +7,8 @@ import {
   uuid,
   workspaceFromPath,
 } from '../../../../src/next/server/gateway';
+import type { TaskEditScope } from '../../../../src/next/server/tasks-types';
+import { taskEditScopeMatchesTeam } from '../../../../src/next/tasks/task-edit-scope';
 
 export async function POST(request: Request) {
   try {
@@ -20,6 +22,16 @@ export async function POST(request: Request) {
       description?: string;
       deadline?: string | null;
       points?: number;
+      priority?: string;
+      category?: string;
+      scope?: TaskEditScope;
+      bonus?: number;
+      minus?: number;
+      reference?: unknown;
+      collaboratorIds?: number[];
+      reviewerIds?: string[];
+      teamId?: string | null;
+      memberIds?: number[];
     };
     if (
       !uuid.test(key) ||
@@ -31,6 +43,9 @@ export async function POST(request: Request) {
       typeof input.title !== 'string' ||
       typeof input.description !== 'string' ||
       !Number.isInteger(input.points) ||
+      !taskEditScopeMatchesTeam(input.scope, input.teamId) ||
+      (input.teamId !== undefined && input.teamId !== null && (typeof input.teamId !== 'string' || !uuid.test(input.teamId))) ||
+      (input.memberIds !== undefined && (!Array.isArray(input.memberIds) || input.memberIds.length < 1 || input.memberIds.length > 500 || !input.memberIds.every((id) => Number.isSafeInteger(id) && id > 0))) ||
       (input.deadline != null &&
         (typeof input.deadline !== 'string' ||
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(input.deadline)))
@@ -39,18 +54,19 @@ export async function POST(request: Request) {
     }
     const workspace = workspaceFromPath(input.workspace.kind, input.workspace.teamId);
     if (workspace.kind === 'member') throw new GatewayError(403);
+    const { workspace: _workspace, ...fields } = input;
     const result = await rpc(
-      'work_edit_task',
+      'work_task_action_v2',
       {
-        p_request: key,
+        p_request_id: key,
         p_workspace: workspace.kind,
         p_team: workspace.teamId ?? null,
-        p_task: input.taskId,
-        p_version: input.version,
-        p_title: input.title,
-        p_description: input.description,
-        p_deadline: input.deadline ?? null,
-        p_points: input.points,
+        p_payload: {
+          action: 'edit',
+          taskId: input.taskId,
+          expectedVersion: input.version,
+          ...Object.fromEntries(Object.entries(fields).filter(([name]) => name !== 'taskId' && name !== 'version')),
+        },
       },
       await sessionToken(),
     );

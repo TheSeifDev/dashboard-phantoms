@@ -1,7 +1,21 @@
 import 'server-only';
 import { getCairoDate } from '../../features/dashboard/taskContributions';
 import { SAFE_MEMBER_COLUMNS } from './dashboard-data';
-import { isAuthError, logServerLoaderError, restSelect, sessionToken } from './gateway';
+import { GatewayError, logServerLoaderError, restSelect, rpc, sessionToken } from './gateway';
+import { loadCanonicalTasks } from './tasks';
+import type { ShellWorkspace } from './navigation';
+import type { TaskState } from './tasks-types';
+
+export type DirectoryTaskPreview = {
+  assignmentId: string;
+  taskId: string;
+  title: string;
+  state: TaskState;
+  deadline: string | null;
+  overdue: boolean;
+  source: 'work' | 'legacy';
+  scoreImpact: number;
+};
 
 export interface DirectoryMemberCard {
   id: number;
@@ -17,6 +31,8 @@ export interface DirectoryMemberCard {
   githubAvatarUrl: string | null;
   currentTaskTitle: string | null;
   currentTaskStatus: string | null;
+  activeTasks: DirectoryTaskPreview[];
+  taskScore: number;
   completedCount: number;
   inProgressCount: number;
   overdueCount: number;
@@ -33,6 +49,7 @@ export interface TeamDirectorySnapshot {
   teams: Array<{ id: string; name: string }>;
   canViewPrivateFields: boolean;
   canManageTasks: boolean;
+  canViewRanking: boolean;
   todayCairo: string;
 }
 
@@ -80,14 +97,6 @@ interface RawTeamMember {
   status?: string | null;
 }
 
-interface RawTask {
-  id: number;
-  title: string | null;
-  has_deadline: boolean | null;
-  deadline_date: string | null;
-  tracking: Record<string, { status?: string; updated_at?: string; submitted_at?: string }> | null;
-}
-
 function safeCairoDateFromValue(value: string | null | undefined): string | null {
   if (!value) return null;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return value.trim();
@@ -96,25 +105,42 @@ function safeCairoDateFromValue(value: string | null | undefined): string | null
   return getCairoDate(d);
 }
 
+function directoryPerformanceRanks(value: unknown): Map<number, { score: number; rank: number }> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Performance ranking response is malformed.');
+  }
+  const rows = (value as Record<string, unknown>).ranking;
+  if (!Array.isArray(rows)) throw new Error('Performance ranking response is malformed.');
+  const result = new Map<number, { score: number; rank: number }>();
+  for (const row of rows) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      throw new Error('Performance ranking row is malformed.');
+    }
+    const item = row as Record<string, unknown>;
+    const memberId = Number(item.memberId ?? item.member_id);
+    const score = Number(item.score);
+    const rank = Number(item.rank);
+    if (!Number.isSafeInteger(memberId) || !Number.isSafeInteger(score) || !Number.isSafeInteger(rank) || rank < 1 || result.has(memberId)) {
+      throw new Error('Performance ranking row is invalid.');
+    }
+    result.set(memberId, { score, rank });
+  }
+  return result;
+}
+
 export async function loadTeamDirectoryData(options: {
+  workspace: ShellWorkspace;
   teamId?: string;
   canViewPrivateFields: boolean;
   canManageTasks: boolean;
+  canViewRanking: boolean;
 }): Promise<TeamDirectorySnapshot> {
   const token = await sessionToken();
   const todayCairo = getCairoDate();
-  if (!token) {
-    return {
-      members: [],
-      teams: [],
-      canViewPrivateFields: false,
-      canManageTasks: false,
-      todayCairo,
-    };
-  }
+  if (!token) throw new GatewayError(401);
 
   const route = options.teamId ? `/team/${options.teamId}/members` : '/admin/members';
-  const [rawMembers, rawTeams, rawTeamMembers, rawTasks] = await Promise.all([
+  const [rawMembers, rawTeams, rawTeamMembers, canonicalTasks, rankingResponse] = await Promise.all([
     restSelect<RawMember>('members', SAFE_MEMBER_COLUMNS, token, {
       order: 'completion_rank.asc.nullslast,full_name.asc',
       limit: '250',
@@ -125,8 +151,7 @@ export async function loadTeamDirectoryData(options: {
         operation: 'rest:members',
         error,
       });
-      if (isAuthError(error)) throw error;
-      return [] as RawMember[];
+      throw error;
     }),
     restSelect<RawTeam>('teams', 'id,name', token, {
       order: 'name.asc',
@@ -138,8 +163,7 @@ export async function loadTeamDirectoryData(options: {
         operation: 'rest:teams',
         error,
       });
-      if (isAuthError(error)) throw error;
-      return [] as RawTeam[];
+      throw error;
     }),
     restSelect<RawTeamMember>('team_memberships', 'team_id,member_id,status', token, {
       limit: '500',
@@ -150,25 +174,19 @@ export async function loadTeamDirectoryData(options: {
         operation: 'rest:team_memberships',
         error,
       });
-      if (isAuthError(error)) throw error;
-      return [] as RawTeamMember[];
+      throw error;
     }),
-    restSelect<RawTask>(
-      'tasks',
-      'id,title,has_deadline,deadline_date,tracking',
-      token,
-      { order: 'created_at.desc', limit: '250' },
-    ).catch((error) => {
-      logServerLoaderError({
-        route,
-        loader: 'loadTeamDirectoryData',
-        operation: 'rest:tasks',
-        error,
-      });
-      if (isAuthError(error)) throw error;
-      return [] as RawTask[];
-    }),
+    options.canManageTasks ? loadCanonicalTasks(options.workspace, { route }) : Promise.resolve(null),
+    options.canViewRanking
+      ? rpc('work_performance_ranking_v2', {
+          p_workspace: options.teamId ? 'team' : 'admin',
+          p_team: options.teamId ?? null,
+        }, token)
+      : Promise.resolve(null),
   ]);
+  const performanceByMember = options.canViewRanking
+    ? directoryPerformanceRanks(rankingResponse)
+    : new Map<number, { score: number; rank: number }>();
 
   const teamNameById = new Map(rawTeams.map((t) => [t.id, t.name]));
   const membershipByMember = new Map<number, { teamId: string; role: string }>();
@@ -187,7 +205,7 @@ export async function loadTeamDirectoryData(options: {
       )
     : rawMembers;
 
-  // Aggregate per-member task stats in a single pass
+  // Aggregate the same canonical assignments used by Tasks and Dashboard.
   const statsByMember = new Map<
     number,
     {
@@ -198,48 +216,44 @@ export async function loadTeamDirectoryData(options: {
       currentTaskTitle: string | null;
       currentTaskStatus: string | null;
       lastActivityIso: string | null;
+      activeTasks: DirectoryTaskPreview[];
     }
   >();
 
-  for (const task of rawTasks) {
-    const tracking = task.tracking && typeof task.tracking === 'object' ? task.tracking : {};
-    const deadlineCairo =
-      task.has_deadline !== false ? safeCairoDateFromValue(task.deadline_date) : null;
-    const isPastDeadline = Boolean(deadlineCairo && deadlineCairo < todayCairo);
-
-    for (const [key, entry] of Object.entries(tracking)) {
-      const memberId = Number(key);
-      if (!Number.isFinite(memberId)) continue;
-      let stat = statsByMember.get(memberId);
-      if (!stat) {
-        stat = {
-          completed: 0,
-          inProgress: 0,
-          overdue: 0,
-          total: 0,
-          currentTaskTitle: null,
-          currentTaskStatus: null,
-          lastActivityIso: null,
-        };
-        statsByMember.set(memberId, stat);
-      }
-      stat.total += 1;
-      const st = (entry?.status || 'not_started').toLowerCase();
-      if (st === 'approved' || st === 'completed' || st === 'done') {
-        stat.completed += 1;
-      } else {
-        stat.inProgress += 1;
-        if (isPastDeadline) stat.overdue += 1;
-        if (!stat.currentTaskTitle && task.title) {
-          stat.currentTaskTitle = task.title;
-          stat.currentTaskStatus = st;
-        }
-      }
-      const ts = entry?.updated_at || entry?.submitted_at || null;
-      if (ts && (!stat.lastActivityIso || ts > stat.lastActivityIso)) {
-        stat.lastActivityIso = ts;
-      }
+  for (const item of canonicalTasks?.items ?? []) {
+    const memberId = item.memberId;
+    if (memberId === null) continue;
+    let stat = statsByMember.get(memberId);
+    if (!stat) {
+      stat = {
+        completed: 0, inProgress: 0, overdue: 0, total: 0,
+        currentTaskTitle: null, currentTaskStatus: null, lastActivityIso: null,
+        activeTasks: [],
+      };
+      statsByMember.set(memberId, stat);
     }
+    stat.total += 1;
+    if (item.state === 'approved') stat.completed += 1;
+    else if (item.state !== 'rejected' && item.state !== 'cancelled') {
+      stat.inProgress += 1;
+      if (item.overdue) stat.overdue += 1;
+      if (!stat.currentTaskTitle) {
+        stat.currentTaskTitle = item.title;
+        stat.currentTaskStatus = item.state;
+      }
+      stat.activeTasks.push({
+        assignmentId: item.assignmentId,
+        taskId: item.taskId,
+        title: item.title,
+        state: item.state,
+        deadline: item.deadline,
+        overdue: item.overdue,
+        source: item.source,
+        scoreImpact: item.scoreImpact,
+      });
+    }
+    const timestamp = item.taskUpdatedAt ?? item.updatedAt ?? item.createdAt;
+    if (timestamp && (!stat.lastActivityIso || timestamp > stat.lastActivityIso)) stat.lastActivityIso = timestamp;
   }
 
   const cards: DirectoryMemberCard[] = filteredMembers.map((m) => {
@@ -258,15 +272,14 @@ export async function loadTeamDirectoryData(options: {
       currentTaskTitle: null,
       currentTaskStatus: null,
       lastActivityIso: null,
+      activeTasks: [],
     };
 
     const progressPct =
       stat.total > 0 ? Math.min(100, Math.round((stat.completed / stat.total) * 100)) : 0;
     const attendanceCount = Number(m.meeting_attendance ?? 0) || 0;
-    const performanceScore = Math.max(
-      0,
-      Math.min(100, Math.round(progressPct * 0.7 + Math.min(attendanceCount, 15) * 2 - stat.overdue * 5)),
-    );
+    const performance = performanceByMember.get(m.id);
+    const performanceScore = performance?.score ?? 0;
 
     const rawStatus = (m.work_status || 'active').toLowerCase();
     const status: DirectoryMemberCard['status'] =
@@ -290,13 +303,15 @@ export async function loadTeamDirectoryData(options: {
       githubAvatarUrl: safeGithubAvatarUrl(githubHandle),
       currentTaskTitle: stat.currentTaskTitle,
       currentTaskStatus: stat.currentTaskStatus,
+      activeTasks: stat.activeTasks.slice(0, 4),
+      taskScore: performanceScore,
       completedCount: stat.completed,
       inProgressCount: stat.inProgress,
       overdueCount: stat.overdue,
       totalAssigned: stat.total,
       progressPct,
       performanceScore,
-      rank: m.completion_rank ?? null,
+      rank: performance?.rank ?? null,
       attendanceCount,
       lastActivityCairo: stat.lastActivityIso
         ? safeCairoDateFromValue(stat.lastActivityIso)
@@ -305,7 +320,6 @@ export async function loadTeamDirectoryData(options: {
           : null,
     };
   });
-
   const visibleTeams = options.teamId
     ? rawTeams.filter((t) => t.id === options.teamId)
     : rawTeams;
@@ -315,6 +329,7 @@ export async function loadTeamDirectoryData(options: {
     teams: visibleTeams,
     canViewPrivateFields: options.canViewPrivateFields,
     canManageTasks: options.canManageTasks,
+    canViewRanking: options.canViewRanking,
     todayCairo,
   };
 }

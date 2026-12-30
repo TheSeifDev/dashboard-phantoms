@@ -22,6 +22,10 @@ import {
 import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input.ts';
 import { formatCairoDateTime } from '../../../../packages/domain/src/date-time.ts';
 import { useLocale } from '../../i18n/useLocale';
+import { groupItems } from '../tasks/canonical';
+import { clearTaskIdempotencyKey, taskIdempotencyKey } from '../tasks/idempotency';
+import { safeExternalUrl } from '../lib/safe-url';
+import type { CanonicalTaskGroup, TaskAssignmentScope, TaskPerson, TaskPriority, TaskReferenceType } from '../server/tasks-types';
 
 /** Canonical task types live in the server service; this is a type-only import (erased at build). */
 export type {
@@ -42,10 +46,15 @@ const STATE_META: Record<
   assigned: { ar: 'مُكلَّفة', en: 'Assigned', tone: 'primary', progress: 15 },
   started: { ar: 'قيد التنفيذ', en: 'Started', tone: 'primary', progress: 45 },
   in_progress: { ar: 'قيد التنفيذ', en: 'In progress', tone: 'primary', progress: 50 },
-  submitted: { ar: 'تحت المراجعة', en: 'Submitted', tone: 'warning', progress: 80 },
+  submitted: { ar: 'مُسلَّمة للمراجعة', en: 'Submitted', tone: 'warning', progress: 75 },
+  under_review: { ar: 'تحت المراجعة', en: 'Under review', tone: 'warning', progress: 85 },
   reviewed: { ar: 'تمت المراجعة', en: 'Reviewed', tone: 'warning', progress: 90 },
   revision_requested: { ar: 'مطلوب تعديل', en: 'Revision requested', tone: 'danger', progress: 60 },
+  changes_requested: { ar: 'مطلوب تعديل', en: 'Changes requested', tone: 'danger', progress: 60 },
   approved: { ar: 'معتمدة', en: 'Approved', tone: 'success', progress: 100 },
+  rejected: { ar: 'مرفوضة', en: 'Rejected', tone: 'danger', progress: 0 },
+  cancelled: { ar: 'ملغاة', en: 'Cancelled', tone: 'danger', progress: 0 },
+  unknown: { ar: 'حالة غير معروفة', en: 'Unknown state', tone: 'warning', progress: 0 },
 };
 
 const BOARD_COLUMNS: Array<{
@@ -54,40 +63,218 @@ const BOARD_COLUMNS: Array<{
   labelEn: string;
   tone: 'primary' | 'warning' | 'danger' | 'success';
   states: string[];
+  alwaysVisible?: boolean;
 }> = [
-  { key: 'todo', labelAr: 'مُكلَّفة', labelEn: 'Assigned', tone: 'primary', states: ['assigned'] },
+  { key: 'todo', labelAr: 'مُكلَّفة', labelEn: 'Assigned', tone: 'primary', states: ['assigned'], alwaysVisible: true },
   {
     key: 'progress',
     labelAr: 'قيد التنفيذ',
     labelEn: 'In Progress',
     tone: 'primary',
-    states: ['started', 'in_progress', 'revision_requested'],
+    states: ['started', 'in_progress', 'revision_requested', 'changes_requested'],
+    alwaysVisible: true,
   },
   {
     key: 'review',
     labelAr: 'تحت المراجعة',
     labelEn: 'Under Review',
     tone: 'warning',
-    states: ['submitted', 'reviewed'],
+    states: ['submitted', 'under_review', 'reviewed'],
+    alwaysVisible: true,
   },
-  { key: 'done', labelAr: 'معتمدة', labelEn: 'Approved', tone: 'success', states: ['approved'] },
+  { key: 'done', labelAr: 'معتمدة', labelEn: 'Approved', tone: 'success', states: ['approved'], alwaysVisible: true },
+  { key: 'rejected', labelAr: 'مرفوضة', labelEn: 'Rejected', tone: 'danger', states: ['rejected'] },
+  { key: 'cancelled', labelAr: 'ملغاة', labelEn: 'Cancelled', tone: 'danger', states: ['cancelled'] },
+  { key: 'unknown', labelAr: 'حالة غير معروفة', labelEn: 'Unknown', tone: 'warning', states: ['unknown'] },
 ];
+
+const STATE_FILTER_MATCHERS: Record<Exclude<TaskFilter, 'all' | 'overdue' | 'urgent'>, (state: string) => boolean> = {
+  review: (state) => ['submitted', 'under_review', 'reviewed'].includes(state),
+  approved: (state) => state === 'approved',
+  progress: (state) => ['started', 'in_progress'].includes(state),
+  revision: (state) => ['revision_requested', 'changes_requested'].includes(state),
+  assigned: (state) => state === 'assigned',
+  rejected: (state) => state === 'rejected',
+  cancelled: (state) => state === 'cancelled',
+  unknown: (state) => state === 'unknown',
+};
 
 const FILTER_MATCHERS: Record<TaskFilter, (item: CanonicalTaskAssignment) => boolean> = {
   all: () => true,
   overdue: (item) => item.overdue,
-  review: (item) => item.state === 'submitted' || item.state === 'reviewed',
-  approved: (item) => item.state === 'approved',
-  progress: (item) => ['started', 'in_progress', 'revision_requested'].includes(item.state),
-  assigned: (item) => item.state === 'assigned',
+  urgent: (item) => item.priority === 'urgent' && !['approved', 'rejected', 'cancelled'].includes(item.state),
+  review: (item) => STATE_FILTER_MATCHERS.review(item.state),
+  approved: (item) => STATE_FILTER_MATCHERS.approved(item.state),
+  progress: (item) => STATE_FILTER_MATCHERS.progress(item.state),
+  revision: (item) => STATE_FILTER_MATCHERS.revision(item.state),
+  assigned: (item) => STATE_FILTER_MATCHERS.assigned(item.state),
+  rejected: (item) => STATE_FILTER_MATCHERS.rejected(item.state),
+  cancelled: (item) => STATE_FILTER_MATCHERS.cancelled(item.state),
+  unknown: (item) => STATE_FILTER_MATCHERS.unknown(item.state),
 };
 
-const OVERDUE_BY_COLUMN: Record<string, (item: CanonicalTaskAssignment) => boolean> = {
-  todo: (i) => i.overdue && i.state === 'assigned',
-  progress: (i) => i.overdue && ['started', 'in_progress', 'revision_requested'].includes(i.state),
-  review: (i) => i.overdue && (i.state === 'submitted' || i.state === 'reviewed'),
-  done: () => false,
-};
+function matchesGroupFilter(group: CanonicalTaskGroup, filter: TaskFilter) {
+  if (filter === 'all') return true;
+  if (filter === 'overdue') return group.overdue;
+  if (filter === 'urgent') return group.priority === 'urgent' && !['approved', 'rejected', 'cancelled'].includes(group.state);
+  return STATE_FILTER_MATCHERS[filter](group.state);
+}
+
+function matchesGroupFields(group: CanonicalTaskGroup, query: string) {
+  if (!query) return true;
+  return [
+    group.title,
+    group.taskId,
+    group.description,
+    group.state,
+    group.teamId,
+    group.teamName,
+    group.category,
+    group.priority,
+    group.assignmentScope,
+    group.createdByName,
+    group.reference?.label,
+    group.reference?.value,
+  ].some((value) => value?.toLowerCase().includes(query));
+}
+
+function matchesGroupSearch(group: CanonicalTaskGroup, query: string) {
+  if (!query) return true;
+  return (
+    matchesGroupFields(group, query) ||
+    group.assignedMembers.some((person) => person.name.toLowerCase().includes(query)) ||
+    group.collaborators.some((person) => person.name.toLowerCase().includes(query)) ||
+    group.reviewers.some((person) => person.name.toLowerCase().includes(query))
+  );
+}
+
+function matchesAssignmentPerson(assignment: CanonicalTaskAssignment, query: string) {
+  const assignedMemberMatches =
+    (assignment.memberName ?? '').toLowerCase().includes(query) ||
+    (assignment.memberId !== null && String(assignment.memberId).includes(query));
+  const relatedPersonMatches = [...assignment.collaborators, ...assignment.reviewers].some((person) =>
+    person.name.toLowerCase().includes(query) ||
+    person.id.toLowerCase().includes(query) ||
+    (person.memberId !== null && String(person.memberId).includes(query)),
+  );
+  return assignedMemberMatches || relatedPersonMatches;
+}
+
+/** Filter groups by aggregate state in group views, or retain only matching assignment rows in List. */
+export function filterTaskGroups(
+  groups: CanonicalTaskGroup[],
+  filter: TaskFilter,
+  search: string,
+  listView = false,
+): CanonicalTaskGroup[] {
+  const query = search.trim().toLowerCase();
+  return groups.flatMap((group) => {
+    if (!listView) {
+      if (!matchesGroupSearch(group, query)) return [];
+      return matchesGroupFilter(group, filter) ? [group] : [];
+    }
+
+    const stateFilteredAssignments = group.assignments.filter(FILTER_MATCHERS[filter]);
+    if (stateFilteredAssignments.length === 0) return [];
+    const assignments = !query || matchesGroupFields(group, query)
+      ? stateFilteredAssignments
+      : stateFilteredAssignments.filter((assignment) => matchesAssignmentPerson(assignment, query));
+    return assignments.length > 0 ? [{ ...group, assignments }] : [];
+  });
+}
+
+/** Tab counts follow the visible unit: task groups in Board/Folders and assignments in List. */
+export function countTaskFilters(groups: CanonicalTaskGroup[], listView = false): Record<TaskFilter, number> {
+  const count = (filter: TaskFilter) => listView
+    ? groups.reduce((total, group) => total + group.assignments.filter(FILTER_MATCHERS[filter]).length, 0)
+    : groups.filter((group) => matchesGroupFilter(group, filter)).length;
+
+  return {
+    all: count('all'),
+    overdue: count('overdue'),
+    urgent: count('urgent'),
+    review: count('review'),
+    approved: count('approved'),
+    progress: count('progress'),
+    revision: count('revision'),
+    assigned: count('assigned'),
+    rejected: count('rejected'),
+    cancelled: count('cancelled'),
+    unknown: count('unknown'),
+  };
+}
+
+function personLabel(person: TaskPerson, fallback: string) {
+  return person.name?.trim() || fallback;
+}
+
+function AvatarStack({
+  people,
+  maxVisible = 3,
+  label,
+}: {
+  people: TaskPerson[];
+  maxVisible?: number;
+  label: string;
+}) {
+  if (people.length === 0) return null;
+  const visible = people.slice(0, maxVisible);
+  const overflow = people.length - visible.length;
+  return (
+    <div
+      className="ph-avatar-stack"
+      aria-label={label}
+      title={people.map((person) => person.name).join(', ')}
+      data-testid="task-avatar-stack"
+    >
+      {visible.map((person) => (
+        <span key={person.id} className="ph-avatar-circle" title={person.name}>
+          {person.avatarUrl ? (
+            <img src={person.avatarUrl} alt={person.name} loading="lazy" />
+          ) : (
+            <span aria-hidden="true">{person.name.slice(0, 1).toUpperCase()}</span>
+          )}
+        </span>
+      ))}
+      {overflow > 0 && (
+        <span className="ph-avatar-more" dir="ltr" title={people.slice(maxVisible).map((p) => p.name).join(', ')}>
+          +{overflow}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function TaskPeople({ group }: { group: CanonicalTaskGroup }) {
+  const { t } = useLocale();
+  const rows: Array<{ label: string; people: TaskPerson[] }> = [
+    { label: t('مكلّف به', 'Assigned to'), people: group.assignedMembers },
+    { label: t('متعاونون', 'Collaborators'), people: group.collaborators },
+    { label: t('مراجعون', 'Reviewers'), people: group.reviewers },
+  ].filter((row) => row.people.length > 0);
+  if (!rows.length && !group.createdByName) return null;
+  return (
+    <div className="ph-task-people" aria-label={t('الأشخاص المرتبطون بالمهمة', 'Task people')}>
+      {rows.map((row) => (
+        <div key={row.label} className="ph-task-people-row">
+          <span className="ph-task-people-label">{row.label}</span>
+          <span className="ph-task-people-names" title={row.people.map((p) => p.name).join(', ')}>
+            {row.people.slice(0, 3).map((person) => (
+              <span className="ph-task-person" key={person.id}>
+                {person.avatarUrl ? <img src={person.avatarUrl} alt="" loading="lazy" /> : <span aria-hidden="true">{person.name.slice(0, 1).toUpperCase()}</span>}
+                {personLabel(person, t('عضو', 'Member'))}
+              </span>
+            ))}
+            {row.people.length > 3 && <span className="ph-badge">+{row.people.length - 3}</span>}
+          </span>
+        </div>
+      ))}
+      {group.createdByName && (
+        <div className="ph-task-people-row"><span className="ph-task-people-label">{t('أنشأها', 'Created by')}</span><span>{group.createdByName}</span></div>
+      )}
+    </div>
+  );
+}
 
 export function TasksWorkspaceView({
   kind,
@@ -118,18 +305,29 @@ export function TasksWorkspaceView({
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkMsg, setBulkMsg] = useState<string | null>(null);
+  const [bulkMsg, setBulkMsg] = useState<{ tone: 'success' | 'warning'; text: string } | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
   const [targets, setTargets] = useState<{
-    members: Array<{ member_id: number; full_name: string }>;
-    teams?: Array<{ team_id: string; name: string }>;
-  }>({ members: [] });
+    members: Array<{ id: number; name: string }>;
+    teams: Array<{ id: string; name: string }>;
+    reviewers: Array<{ id: string; name: string; role: string }>;
+  }>({ members: [], teams: [], reviewers: [] });
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [points, setPoints] = useState('10');
   const [deadline, setDeadline] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<number[]>([]);
+  const [priority, setPriority] = useState<TaskPriority>('normal');
+  const [category, setCategory] = useState('general');
+  const [assignmentScope, setAssignmentScope] = useState<TaskAssignmentScope>('members');
+  const [bonus, setBonus] = useState('0');
+  const [minus, setMinus] = useState('0');
+  const [selectedCollaborators, setSelectedCollaborators] = useState<number[]>([]);
+  const [selectedReviewers, setSelectedReviewers] = useState<string[]>([]);
+  const [referenceType, setReferenceType] = useState<TaskReferenceType | ''>('');
+  const [referenceValue, setReferenceValue] = useState('');
+  const [referenceLabel, setReferenceLabel] = useState('');
   const [selectedTeamId, setSelectedTeamId] = useState<string>(teamId ?? '');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,45 +347,67 @@ export function TasksWorkspaceView({
   useEffect(() => {
     if (!showCreate || !canCreate) return;
     const qs = new URLSearchParams({ kind });
-    if (teamId) qs.set('team', teamId);
-    fetch(`/api/work/task-targets?${qs}`)
-      .then((res) => (res.ok ? res.json() : null))
+    const targetTeamId = kind === 'team' ? teamId : selectedTeamId;
+    if (targetTeamId) qs.set('team', targetTeamId);
+    const controller = new AbortController();
+    setTargets({ members: [], teams: [], reviewers: [] });
+    setError(null);
+    fetch(`/api/work/task-targets?${qs}`, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error('Could not load task targets');
+        return res.json();
+      })
       .then((data) => {
         if (data && typeof data === 'object') {
+          const readRows = (value: unknown) => Array.isArray(value)
+            ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+            : [];
+          const members = readRows(data.members).flatMap((row) => {
+              const id = Number(row.id ?? row.member_id);
+              const name = row.name ?? row.full_name;
+              return Number.isSafeInteger(id) && typeof name === 'string' ? [{ id, name }] : [];
+            });
           setTargets({
-            members: Array.isArray(data.members) ? data.members : [],
-            teams: Array.isArray(data.teams) ? data.teams : [],
+            members,
+            teams: readRows(data.teams).flatMap((row) => {
+              const id = row.id ?? row.team_id;
+              return typeof id === 'string' && typeof row.name === 'string' ? [{ id, name: row.name }] : [];
+            }),
+            reviewers: readRows(data.reviewers).flatMap((row) =>
+              typeof row.id === 'string' && typeof row.name === 'string'
+                ? [{ id: row.id, name: row.name, role: typeof row.role === 'string' ? row.role : 'reviewer' }]
+              : [],
+            ),
           });
+          setSelectedMembers((previous) => previous.filter((id) => members.some((member) => member.id === id)));
+          setSelectedCollaborators((previous) => previous.filter((id) => members.some((member) => member.id === id)));
         }
       })
-      .catch(() => undefined);
-  }, [showCreate, canCreate, kind, teamId]);
+      .catch((cause: unknown) => {
+        if (cause instanceof Error && cause.name === 'AbortError') return;
+        setError(locale === 'ar' ? 'تعذر تحميل الأعضاء والمراجعين لهذا النطاق.' : 'Could not load members and reviewers for this scope.');
+      });
+    return () => controller.abort();
+  }, [showCreate, canCreate, kind, teamId, selectedTeamId, locale]);
 
-  const filterCounts: Record<TaskFilter, number> = useMemo(
-    () => ({
-      all: items.length,
-      overdue: items.filter(FILTER_MATCHERS.overdue).length,
-      review: items.filter(FILTER_MATCHERS.review).length,
-      approved: items.filter(FILTER_MATCHERS.approved).length,
-      progress: items.filter(FILTER_MATCHERS.progress).length,
-      assigned: items.filter(FILTER_MATCHERS.assigned).length,
-    }),
-    [items],
+  const allGroups = useMemo(() => groupItems(items), [items]);
+  const filterCounts = useMemo(
+    () => countTaskFilters(allGroups, viewMode === 'list'),
+    [allGroups, viewMode],
   );
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const match = FILTER_MATCHERS[filter];
-    return items.filter((item) => {
-      if (!match(item)) return false;
-      if (!q) return true;
-      return (
-        item.title.toLowerCase().includes(q) ||
-        (item.memberName ?? '').toLowerCase().includes(q) ||
-        item.state.toLowerCase().includes(q)
-      );
-    });
-  }, [items, query, filter]);
+  const filteredGroups = useMemo(
+    () => filterTaskGroups(allGroups, filter, query),
+    [allGroups, query, filter],
+  );
+  const filteredListGroups = useMemo(
+    () => filterTaskGroups(allGroups, filter, query, true),
+    [allGroups, query, filter],
+  );
+  const filteredAssignments = useMemo(
+    () => filteredListGroups.flatMap((group) => group.assignments),
+    [filteredListGroups],
+  );
+  const hasViewResults = viewMode === 'list' ? filteredListGroups.length > 0 : filteredGroups.length > 0;
 
   const hasActiveFilters = filter !== 'all' || query.trim() !== '';
   const clearFilters = () => {
@@ -195,51 +415,42 @@ export function TasksWorkspaceView({
     setQuery('');
   };
 
-  const folders = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        taskId: string;
-        title: string;
-        points: number;
-        deadline: string | null;
-        source: string;
-        teamName: string | null;
-        assignments: TaskListItem[];
-        approvedCount: number;
-      }
-    >();
-    for (const item of filtered) {
-      const key = `${item.source}:${item.taskId}`;
-      let folder = map.get(key);
-      if (!folder) {
-        folder = {
-          taskId: key,
-          title: item.title,
-          points: item.points,
-          deadline: item.deadline,
-          source: item.source,
-          teamName: item.teamName,
-          assignments: [],
-          approvedCount: 0,
-        };
-        map.set(key, folder);
-      }
-      folder.assignments.push(item);
-      if (item.state === 'approved') folder.approvedCount += 1;
-    }
-    return Array.from(map.values());
-  }, [filtered]);
+  const folders = filteredGroups;
 
   const taskHref = (item: CanonicalTaskAssignment) => `${basePath}/tasks/${encodeURIComponent(item.assignmentId)}`;
-  const selectable = (item: CanonicalTaskAssignment) => canCreate && item.actionable;
+  const groupHref = (group: CanonicalTaskGroup) => {
+    const assignment = group.assignments.find((item) => item.actionable) ?? group.assignments[0];
+    return assignment ? taskHref(assignment) : `${basePath}/tasks`;
+  };
+  const selectable = (item: CanonicalTaskAssignment) =>
+    canCreate &&
+    item.actionable &&
+    (item.state === 'submitted' || item.state === 'under_review') &&
+    Boolean(item.latestSubmissionId) &&
+    item.version !== null;
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!title.trim() || selectedMembers.length === 0) {
+    const titleValue = title.trim();
+    const descriptionValue = description.trim();
+    const categoryValue = category.trim() || 'general';
+    const pointsValue = Number(points);
+    const bonusValue = Number(bonus);
+    const minusValue = Number(minus);
+    const refValue = referenceValue.trim();
+    const refUrl = safeExternalUrl(refValue);
+    if (!titleValue || titleValue.length > 200 || descriptionValue.length > 10000 ||
+      !Number.isInteger(pointsValue) || pointsValue < 0 || pointsValue > 50 ||
+      !Number.isInteger(bonusValue) || bonusValue < 0 || bonusValue > 50 ||
+      !Number.isInteger(minusValue) || minusValue < 0 || minusValue > 50 ||
+      !categoryValue || categoryValue.length > 80 || referenceLabel.trim().length > 120 ||
+      refValue.length > (['document', 'file', 'text'].includes(referenceType) ? 1000 : 2048) ||
+      (referenceType && refValue && ['url', 'github', 'figma'].includes(referenceType) && !refUrl) ||
+      (referenceType === 'file' && refValue && !refUrl) ||
+      selectedMembers.length === 0 || (assignmentScope === 'team' && !selectedTeamId)) {
       setError(
-        t('أدخل عنوان المهمة واختر عضواً واحداً على الأقل.', 'Enter a task title and select at least one member.'),
+        t('تحقق من العنوان (حتى 200 حرفًا)، والوصف، والنقاط (0–50)، والمكافأة/الخصم (0–50)، والمرجع، والأعضاء والفريق.', 'Check the title (up to 200 characters), description, points (0–50), bonus/minus (0–50), reference, assignees, and team.'),
       );
       return;
     }
@@ -249,75 +460,125 @@ export function TasksWorkspaceView({
       if (deadline) {
         deadlineIso = cairoInputToInstant(deadline);
       }
+      const reference = !referenceType || !refValue ? null : {
+        kind: referenceType,
+        label: referenceLabel.trim() || null,
+        ...(['url', 'github', 'figma'].includes(referenceType) ||
+          (['document', 'file'].includes(referenceType) && refUrl)
+          ? { url: refUrl ?? refValue }
+          : { text: refValue }),
+      };
+      const requestBody = {
+        workspace: { kind, ...(teamId ? { teamId } : {}) },
+        payload: {
+          action: 'create',
+          title: titleValue,
+          description: descriptionValue,
+          points: pointsValue,
+          deadline: deadlineIso,
+          memberIds: selectedMembers,
+          priority,
+          category: categoryValue,
+          scope: assignmentScope,
+          bonus: bonusValue,
+          minus: minusValue,
+          collaboratorIds: selectedCollaborators,
+          reviewerIds: selectedReviewers,
+          reference,
+          ...(assignmentScope !== 'global' && selectedTeamId ? { teamId: selectedTeamId } : {}),
+        },
+      };
+      const intent = `task-create:${kind}:${teamId ?? 'workspace'}`;
       const res = await fetch('/api/work/tasks', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': crypto.randomUUID(),
+          'Idempotency-Key': taskIdempotencyKey(intent, requestBody),
         },
-        body: JSON.stringify({
-          workspace: { kind, ...(teamId ? { teamId } : {}) },
-          payload: {
-            action: 'create',
-            title: title.trim(),
-            description: description.trim(),
-            points: Number(points) || 0,
-            deadline: deadlineIso,
-            memberIds: selectedMembers,
-            ...(kind === 'admin' && selectedTeamId ? { teamId: selectedTeamId } : {}),
-          },
-        }),
+        body: JSON.stringify(requestBody),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         setError(body.error || t('تعذر إنشاء المهمة.', 'Could not create task.'));
         return;
       }
+      clearTaskIdempotencyKey(intent, requestBody);
       setTitle('');
       setDescription('');
       setDeadline('');
       setSelectedMembers([]);
+      setSelectedCollaborators([]);
+      setSelectedReviewers([]);
+      setReferenceType('');
+      setReferenceValue('');
+      setReferenceLabel('');
       setShowCreate(false);
       router.refresh();
+    } catch {
+      setError(t('تعذر الاتصال بالخادم. لم يُؤكّد إنشاء المهمة؛ أعد المحاولة دون تغيير النموذج.', 'Network error. Task creation was not confirmed; retry without changing the form.'));
     } finally {
       setCreating(false);
     }
   }
 
-  async function handleBulkAction(action: 'approve' | 'request_revision') {
+  async function handleBulkAction(decision: 'approved' | 'revision_requested') {
     if (!canCreate || selectedIds.length === 0) return;
     setBulkBusy(true);
     setBulkMsg(null);
     let okCount = 0;
+    let failedCount = 0;
+    const completed = new Set<string>();
+    const selectedAssignments = items.filter((item) =>
+      selectedIds.includes(item.assignmentId) &&
+      item.actionable &&
+      (item.state === 'submitted' || item.state === 'under_review') &&
+      Boolean(item.latestSubmissionId) && item.version !== null,
+    );
     try {
-      for (const assignmentId of selectedIds) {
-        const res = await fetch('/api/work/tasks', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': crypto.randomUUID(),
+      for (const assignment of selectedAssignments) {
+        const requestBody = {
+          workspace: { kind, ...(teamId ? { teamId } : {}) },
+          payload: {
+            action: 'review',
+            decision,
+            assignmentId: assignment.assignmentId,
+            submissionId: assignment.latestSubmissionId,
+            expectedVersion: assignment.version,
+            feedback: decision === 'approved'
+              ? 'Approved via workspace batch review.'
+              : 'Revision requested via workspace batch review.',
           },
-          body: JSON.stringify({
-            workspace: { kind, ...(teamId ? { teamId } : {}) },
-            payload: {
-              action,
-              assignmentId,
-              feedback:
-                action === 'approve'
-                  ? 'Approved via workspace batch review.'
-                  : 'Revision requested via workspace batch review.',
+        };
+        const intent = `task-review:${assignment.assignmentId}:${decision}`;
+        try {
+          const res = await fetch('/api/work/tasks', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Idempotency-Key': taskIdempotencyKey(intent, requestBody),
             },
-          }),
-        });
-        if (res.ok) okCount += 1;
+            body: JSON.stringify(requestBody),
+          });
+          if (res.ok) {
+            okCount += 1;
+            completed.add(assignment.assignmentId);
+            clearTaskIdempotencyKey(intent, requestBody);
+          } else failedCount += 1;
+        } catch {
+          // Retain this request's key and selection so an uncertain outcome can be retried safely.
+          failedCount += 1;
+        }
       }
       setBulkMsg(
-        t(
-          `تم تحديث ${okCount} من ${selectedIds.length} تكليفات.`,
-          `Updated ${okCount} of ${selectedIds.length} selected assignments.`,
-        ),
+        {
+          tone: failedCount === 0 ? 'success' : 'warning',
+          text: t(
+            `تم تحديث ${okCount} من ${selectedAssignments.length} تكليفات قابلة للمراجعة؛ بقي ${failedCount} لإعادة المحاولة.`,
+            `Updated ${okCount} of ${selectedAssignments.length} reviewable assignments; ${failedCount} remain selected for retry.`,
+          ),
+        },
       );
-      setSelectedIds([]);
+      setSelectedIds((current) => current.filter((id) => !completed.has(id)));
       router.refresh();
     } finally {
       setBulkBusy(false);
@@ -467,19 +728,19 @@ export function TasksWorkspaceView({
           onClick={() => setFilter('all')}
           style={{ textAlign: 'start', cursor: 'pointer' }}
         >
-          <span className="ph-kpi-label">{t('إجمالي التكليفات', 'Total Assignments')}</span>
-          <strong className="ph-kpi-value">{counts.total}</strong>
+          <span className="ph-kpi-label">{viewMode === 'list' ? t('إجمالي التكليفات', 'Total Assignments') : t('إجمالي المهام', 'Total Tasks')}</span>
+          <strong className="ph-kpi-value">{filterCounts.all}</strong>
         </button>
         <button
           type="button"
           className="ph-kpi-card"
-          data-tone={counts.overdue > 0 ? 'danger' : 'primary'}
+          data-tone={filterCounts.overdue > 0 ? 'danger' : 'primary'}
           data-testid="tasks-kpi-overdue"
           onClick={() => setFilter('overdue')}
           style={{ textAlign: 'start', cursor: 'pointer' }}
         >
           <span className="ph-kpi-label">{t('متأخرة', 'Overdue')}</span>
-          <strong className="ph-kpi-value">{counts.overdue}</strong>
+          <strong className="ph-kpi-value">{filterCounts.overdue}</strong>
         </button>
         <button
           type="button"
@@ -490,18 +751,18 @@ export function TasksWorkspaceView({
           style={{ textAlign: 'start', cursor: 'pointer' }}
         >
           <span className="ph-kpi-label">{t('بانتظار المراجعة', 'Pending Review')}</span>
-          <strong className="ph-kpi-value">{counts.underReview}</strong>
+          <strong className="ph-kpi-value">{filterCounts.review}</strong>
         </button>
         <button
           type="button"
           className="ph-kpi-card"
           data-tone="danger"
           data-testid="tasks-kpi-revision"
-          onClick={() => setFilter('progress')}
+          onClick={() => setFilter('revision')}
           style={{ textAlign: 'start', cursor: 'pointer' }}
         >
           <span className="ph-kpi-label">{t('مطلوب تعديل', 'Needs Revision')}</span>
-          <strong className="ph-kpi-value">{counts.revisionRequested}</strong>
+          <strong className="ph-kpi-value">{filterCounts.revision}</strong>
         </button>
         <button
           type="button"
@@ -512,7 +773,7 @@ export function TasksWorkspaceView({
           style={{ textAlign: 'start', cursor: 'pointer' }}
         >
           <span className="ph-kpi-label">{t('معتمدة', 'Approved')}</span>
-          <strong className="ph-kpi-value">{counts.approved}</strong>
+          <strong className="ph-kpi-value">{filterCounts.approved}</strong>
         </button>
       </section>
 
@@ -532,10 +793,15 @@ export function TasksWorkspaceView({
               [
                 ['all', t('الكل', 'All')],
                 ['overdue', t('متأخرة', 'Overdue')],
+                ['urgent', t('عاجلة', 'Urgent')],
                 ['assigned', t('مُكلَّفة', 'Assigned')],
                 ['progress', t('قيد التنفيذ', 'In progress')],
+                ['revision', t('مطلوب تعديل', 'Needs Revision')],
                 ['review', t('تحت المراجعة', 'Under review')],
                 ['approved', t('معتمدة', 'Approved')],
+                ['rejected', t('مرفوضة', 'Rejected')],
+                ['cancelled', t('ملغاة', 'Cancelled')],
+                ['unknown', t('حالة غير معروفة', 'Unknown')],
               ] as Array<[TaskFilter, string]>
             ).map(([key, label]) => (
               <button
@@ -574,8 +840,8 @@ export function TasksWorkspaceView({
             <AlertTriangle size={16} aria-hidden="true" />
             <span>
               {t(
-                `${filtered.length} تكليف متأخر عن الموعد النهائي (بتوقيت القاهرة) ولم يتم اعتماده بعد.`,
-                `${filtered.length} assignment(s) past their Cairo deadline and not yet approved.`,
+                `${filteredAssignments.length} تكليف متأخر عن الموعد النهائي (بتوقيت القاهرة) ولم يتم اعتماده بعد.`,
+                `${filteredAssignments.length} assignment(s) past their Cairo deadline and not yet approved.`,
               )}
             </span>
           </div>
@@ -592,7 +858,7 @@ export function TasksWorkspaceView({
                 className="ph-btn-primary"
                 style={{ padding: '7px 12px', fontSize: 12.5 }}
                 disabled={bulkBusy}
-                onClick={() => handleBulkAction('approve')}
+                onClick={() => handleBulkAction('approved')}
               >
                 <CheckCircle2 size={14} aria-hidden="true" />
                 {t('اعتماد المحدد', 'Bulk Approve')}
@@ -602,7 +868,7 @@ export function TasksWorkspaceView({
                 className="ph-btn-secondary"
                 style={{ padding: '7px 12px', fontSize: 12.5 }}
                 disabled={bulkBusy}
-                onClick={() => handleBulkAction('request_revision')}
+                onClick={() => handleBulkAction('revision_requested')}
               >
                 {t('طلب تعديل', 'Request Revision')}
               </button>
@@ -617,7 +883,7 @@ export function TasksWorkspaceView({
             </div>
           </div>
         )}
-        {bulkMsg && <div className="ph-alert" data-tone="success">{bulkMsg}</div>}
+        {bulkMsg && <div className="ph-alert" data-tone={bulkMsg.tone} role="status">{bulkMsg.text}</div>}
       </section>
 
       {emptyWorkspace && (
@@ -649,6 +915,7 @@ export function TasksWorkspaceView({
                 className="ph-input"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
+                maxLength={200}
                 required
               />
             </label>
@@ -660,8 +927,38 @@ export function TasksWorkspaceView({
                 value={points}
                 onChange={(e) => setPoints(e.target.value)}
                 min={0}
-                max={1000}
+                max={50}
+                step={1}
               />
+            </label>
+            <label className="ph-label">
+              <span>{t('الأولوية', 'Priority')}</span>
+              <select className="ph-select" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
+                <option value="low">{t('منخفضة', 'Low')}</option>
+                <option value="normal">{t('عادية', 'Normal')}</option>
+                <option value="high">{t('عالية', 'High')}</option>
+                <option value="urgent">{t('عاجلة', 'Urgent')}</option>
+              </select>
+            </label>
+            <label className="ph-label">
+              <span>{t('التصنيف', 'Category')}</span>
+              <input className="ph-input" value={category} maxLength={80} onChange={(e) => setCategory(e.target.value)} required />
+            </label>
+            <label className="ph-label">
+              <span>{t('المكافأة', 'Bonus')}</span>
+              <input type="number" className="ph-input" min={0} max={50} value={bonus} onChange={(e) => setBonus(e.target.value)} />
+            </label>
+            <label className="ph-label">
+              <span>{t('الخصم عند الرفض', 'Minus on rejection')}</span>
+              <input type="number" className="ph-input" min={0} max={50} value={minus} onChange={(e) => setMinus(e.target.value)} />
+            </label>
+            <label className="ph-label">
+              <span>{t('نطاق المهمة', 'Assignment scope')}</span>
+              <select className="ph-select" value={assignmentScope} onChange={(e) => setAssignmentScope(e.target.value as TaskAssignmentScope)}>
+                <option value="members">{t('أعضاء محددون', 'Specific members')}</option>
+                <option value="team">{t('الفريق', 'Team')}</option>
+                {kind === 'admin' && <option value="global">{t('عام / عالمي', 'Global')}</option>}
+              </select>
             </label>
             <label className="ph-label">
               <span>{t('الموعد النهائي (بتوقيت القاهرة)', 'Deadline (Cairo time)')}</span>
@@ -672,7 +969,7 @@ export function TasksWorkspaceView({
                 onChange={(e) => setDeadline(e.target.value)}
               />
             </label>
-            {kind === 'admin' && targets.teams && targets.teams.length > 0 && (
+            {kind === 'admin' && targets.teams.length > 0 && (
               <label className="ph-label">
                 <span>{t('الفريق (اختياري)', 'Team (optional)')}</span>
                 <select
@@ -682,7 +979,7 @@ export function TasksWorkspaceView({
                 >
                   <option value="">{t('عام / بدون فريق محدد', 'General / no specific team')}</option>
                   {targets.teams.map((tm) => (
-                    <option key={tm.team_id} value={tm.team_id}>
+                    <option key={tm.id} value={tm.id}>
                       {tm.name}
                     </option>
                   ))}
@@ -697,6 +994,7 @@ export function TasksWorkspaceView({
               className="ph-textarea"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
+              maxLength={10000}
             />
           </label>
 
@@ -719,10 +1017,10 @@ export function TasksWorkspaceView({
               </span>
             ) : (
               targets.members.map((m) => {
-                const checked = selectedMembers.includes(m.member_id);
+                const checked = selectedMembers.includes(m.id);
                 return (
                   <label
-                    key={m.member_id}
+                    key={m.id}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -740,16 +1038,55 @@ export function TasksWorkspaceView({
                       onChange={(e) =>
                         setSelectedMembers((prev) =>
                           e.target.checked
-                            ? [...prev, m.member_id]
-                            : prev.filter((id) => id !== m.member_id),
+                            ? [...prev, m.id]
+                            : prev.filter((id) => id !== m.id),
                         )
                       }
                     />
-                    <span>{m.full_name}</span>
+                    <span>{m.name}</span>
                   </label>
                 );
               })
             )}
+          </fieldset>
+
+          <div className="ph-grid-2">
+            <label className="ph-label">
+              <span>{t('نوع المرجع (اختياري)', 'Reference type (optional)')}</span>
+              <select className="ph-select" value={referenceType} onChange={(e) => setReferenceType(e.target.value as TaskReferenceType | '')}>
+                <option value="">{t('بدون مرجع', 'No reference')}</option>
+                <option value="url">URL</option>
+                <option value="document">{t('مستند', 'Document')}</option>
+                <option value="file">{t('رابط ملف / صورة خارجي (لا يوجد رفع)', 'External file/image link (no upload)')}</option>
+                <option value="text">{t('ملاحظة نصية', 'Text note')}</option>
+                <option value="github">GitHub</option>
+                <option value="figma">Figma</option>
+              </select>
+            </label>
+            <label className="ph-label">
+              <span>{referenceType === 'text' ? t('الملاحظة المرجعية', 'Reference note') : t('الرابط أو النص المرجعي', 'Reference URL or text')}</span>
+              <input className="ph-input" value={referenceValue} onChange={(e) => setReferenceValue(e.target.value)} maxLength={['document', 'file', 'text'].includes(referenceType) ? 1000 : 2048} disabled={!referenceType} />
+            </label>
+            <label className="ph-label">
+              <span>{t('اسم المرجع (اختياري)', 'Reference label (optional)')}</span>
+              <input className="ph-input" value={referenceLabel} onChange={(e) => setReferenceLabel(e.target.value)} maxLength={120} disabled={!referenceType} />
+            </label>
+          </div>
+
+          <fieldset className="ph-task-picker-fieldset">
+            <legend>{t('المتعاونون', 'Collaborators')} ({selectedCollaborators.length})</legend>
+            {targets.members.map((member) => {
+              const checked = selectedCollaborators.includes(member.id);
+              return <label key={member.id}><input type="checkbox" checked={checked} onChange={(e) => setSelectedCollaborators((prev) => e.target.checked ? [...prev, member.id] : prev.filter((id) => id !== member.id))} />{member.name}</label>;
+            })}
+          </fieldset>
+
+          <fieldset className="ph-task-picker-fieldset">
+            <legend>{t('المراجعون المصرح بهم', 'Authorized reviewers')} ({selectedReviewers.length})</legend>
+            {targets.reviewers.length === 0 ? <span>{t('لا يوجد مراجعون متاحون في هذا النطاق.', 'No eligible reviewers in this scope.')}</span> : targets.reviewers.map((reviewer) => {
+              const checked = selectedReviewers.includes(reviewer.id);
+              return <label key={reviewer.id}><input type="checkbox" checked={checked} onChange={(e) => setSelectedReviewers((prev) => e.target.checked ? [...prev, reviewer.id] : prev.filter((id) => id !== reviewer.id))} />{reviewer.name} <small>{reviewer.role}</small></label>;
+            })}
           </fieldset>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
@@ -763,7 +1100,7 @@ export function TasksWorkspaceView({
         </form>
       )}
 
-      {!emptyWorkspace && filtered.length === 0 && (
+      {!emptyWorkspace && !hasViewResults && (
         <div className="ph-card" data-testid="tasks-empty-filter">
           <p style={{ margin: 0, fontWeight: 700 }}>{t('لا توجد مهام مطابقة للتصفية الحالية.', 'No tasks match the current filters.')}</p>
           <p style={{ margin: '4px 0 8px', fontSize: 13, color: 'var(--text-muted)' }}>
@@ -778,109 +1115,111 @@ export function TasksWorkspaceView({
         </div>
       )}
 
-      {viewMode === 'cards' && filtered.length > 0 && (
-        <section className="ph-task-overview-grid" aria-label={t('بطاقات المهام', 'Task cards')}>
-          {folders.map((folder) => {
-            const pct = folder.assignments.length ? Math.round(folder.approvedCount / folder.assignments.length * 100) : 0;
-            const pending = folder.assignments.filter((item) => item.state === 'submitted' || item.state === 'reviewed').length;
-            const firstActionable = folder.assignments.find((item) => item.actionable);
-            return <article key={folder.taskId} className="ph-task-overview-card" data-testid="task-card">
-              <div className="ph-task-overview-top"><span className="ph-badge" data-tone={folder.source === 'legacy' ? 'info' : 'primary'}>{folder.teamName ?? t('مهمة عامة', 'General task')}</span><span className="ph-badge" data-tone={pct === 100 ? 'success' : pending ? 'warning' : 'primary'}>{pending ? t(`${pending} للمراجعة`, `${pending} to review`) : `${pct}%`}</span></div>
-              <h2>{folder.title}</h2>
-              <p className="ph-task-overview-meta">{folder.deadline ? <><CalendarClock size={15} aria-hidden="true" /> {formatCairoDateTime(folder.deadline, locale)}</> : t('بدون موعد نهائي', 'No deadline')} · +{folder.points} pts</p>
-              <div className="ph-progress-track" aria-label={t(`${pct}% معتمد`, `${pct}% approved`)}><div className="ph-progress-fill" style={{width:`${pct}%`}} /></div>
-              <div className="ph-task-overview-people" aria-label={t('المكلفون بالمهمة', 'Assigned people')}>
-                {folder.assignments.slice(0, 6).map((item) => <span key={item.key} className="ph-task-person" title={`${item.memberName ?? t('عضو', 'Member')} — ${locale === 'ar' ? (STATE_META[item.state]?.ar ?? item.state) : (STATE_META[item.state]?.en ?? item.state)}`}>{(item.memberName ?? '?').trim().slice(0,1).toLocaleUpperCase(locale)}</span>)}
-                <span>{folder.assignments.length} {t('مكلف', 'assigned')} · {folder.approvedCount} {t('معتمد', 'approved')}</span>
-              </div>
-              <div className="ph-task-overview-actions">
-                {firstActionable ? <Link href={taskHref(firstActionable)} className="ph-btn-primary">{t('فتح المهمة والتسليمات', 'Open task & submissions')}</Link> : <span className="ph-badge" data-tone="info">{t('مهمة قديمة للعرض', 'Legacy read-only')}</span>}
-                <button type="button" className="ph-btn-secondary" onClick={() => setOpenFolderId(openFolderId === folder.taskId ? null : folder.taskId)} aria-expanded={openFolderId === folder.taskId}>{t('حالة الأعضاء', 'People status')}</button>
-              </div>
-              {openFolderId === folder.taskId && <ul className="ph-task-overview-status">{folder.assignments.map((item) => <li key={item.key}><span className="ph-task-person">{(item.memberName ?? '?').trim().slice(0,1).toLocaleUpperCase(locale)}</span><span>{item.memberName ?? t('عضو', 'Member')}</span><span className="ph-badge" data-tone={STATE_META[item.state]?.tone ?? 'primary'}>{locale === 'ar' ? (STATE_META[item.state]?.ar ?? item.state) : (STATE_META[item.state]?.en ?? item.state)}</span>{item.actionable && <Link href={taskHref(item)}>{t('فتح', 'Open')}</Link>}</li>)}</ul>}
-            </article>;
-          })}
-        </section>
-      )}
-
-      {viewMode === 'board' && filtered.length > 0 && (
+      {viewMode === 'board' && filteredGroups.length > 0 && (
         <section className="ph-kanban-grid">
-          {BOARD_COLUMNS.map((col) => {
-            const colItems = filtered.filter((item) => col.states.includes(item.state));
-            const overdueCount = colItems.filter(OVERDUE_BY_COLUMN[col.key] ?? (() => false)).length;
+          {BOARD_COLUMNS.filter((col) => {
+            const hasCards = filteredGroups.some((group) => col.states.includes(group.state));
+            return Boolean(col.alwaysVisible) || hasCards || filter === col.key;
+          }).map((col) => {
+            const colGroups = filteredGroups.filter((group) => col.states.includes(group.state));
+            const overdueCount = colGroups.filter((group) => group.overdue && col.key !== 'done' && col.key !== 'rejected').length;
             return (
-              <div key={col.key} className="ph-kanban-col">
+              <div key={col.key} className="ph-kanban-col" data-col={col.key}>
                 <div className="ph-kanban-col-head">
-                  <strong>{locale === 'ar' ? col.labelAr : col.labelEn}</strong>
-                  {overdueCount > 0 && (
-                    <span className="ph-badge" data-tone="danger" data-testid={`kanban-overdue-${col.key}`}>
-                      <AlertTriangle size={11} aria-hidden="true" /> {overdueCount} {t('متأخرة', 'overdue')}
-                    </span>
-                  )}
-                  <span className="ph-badge" data-tone={col.tone}>{colItems.length}</span>
+                  <span className="ph-kanban-col-title">
+                    <span className="ph-kanban-dot" data-tone={col.tone} aria-hidden="true" />
+                    <strong>{locale === 'ar' ? col.labelAr : col.labelEn}</strong>
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    {overdueCount > 0 && (
+                      <span className="ph-badge" data-tone="danger" data-testid={`kanban-overdue-${col.key}`}>
+                        <AlertTriangle size={11} aria-hidden="true" /> {overdueCount}
+                      </span>
+                    )}
+                    <span className="ph-kanban-count" dir="ltr">{colGroups.length}</span>
+                  </span>
                 </div>
                 <div className="ph-kanban-cards">
-                  {colItems.length === 0 ? (
+                  {colGroups.length === 0 ? (
                     <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-muted)', padding: '10px 4px' }}>
                       {t('لا توجد مهام هنا', 'No tasks in this column')}
                     </p>
                   ) : (
-                    colItems.map((item) => {
-                      const meta = STATE_META[item.state] ?? STATE_META.assigned;
+                    colGroups.map((group) => {
+                      const meta = STATE_META[group.state] ?? STATE_META.assigned;
                       const body = (
                         <>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-                            <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                              <span className="ph-badge" data-tone={meta.tone}>
-                                {locale === 'ar' ? meta.ar : meta.en}
-                              </span>
-                              {item.overdue && (
-                                <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge">
-                                  <AlertTriangle size={11} aria-hidden="true" /> {t('متأخرة', 'Overdue')}
+                          <div className="ph-kanban-card-top">
+                            <span className="ph-kanban-card-pills">
+                              {group.category && <span className="ph-badge">{group.category}</span>}
+                              {group.priority !== 'normal' && (
+                                <span className="ph-badge" data-tone={group.priority === 'urgent' ? 'danger' : 'warning'}>
+                                  {group.priority}
                                 </span>
                               )}
-                              {item.source === 'legacy' && (
-                                <span className="ph-badge" data-tone="info" data-testid="task-legacy-badge">
-                                  {t('أرشيف', 'Legacy')}
+                              {group.overdue && <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge"><AlertTriangle size={11} aria-hidden="true" /> {t('متأخرة', 'Overdue')}</span>}
+                              {group.source === 'legacy' && <span className="ph-badge" data-tone="info" data-testid="task-legacy-badge">{t('سجل سابق', 'Legacy')}</span>}
+                              {group.state === 'changes_requested' && <span className="ph-badge" data-tone="danger">{locale === 'ar' ? meta.ar : meta.en}</span>}
+                              {group.state === 'submitted' && <span className="ph-badge" data-tone="warning">{locale === 'ar' ? meta.ar : meta.en}</span>}
+                            </span>
+                            <span className="ph-badge" data-tone="primary" dir="ltr">+{group.points} pts</span>
+                          </div>
+                          <h3 className="ph-kanban-card-title">{group.title}</h3>
+                          {group.description && <p className="ph-task-description">{group.description}</p>}
+                          <div className="ph-card-progress">
+                            <div className="ph-card-progress-head">
+                              <span>{t('التقدم', 'Progress')}</span>
+                              <strong dir="ltr">{group.progress}%</strong>
+                            </div>
+                            <div className="ph-progress-track" aria-hidden="true">
+                              <div className="ph-progress-fill" style={{ width: `${group.progress}%` }} />
+                            </div>
+                          </div>
+                          <div className="ph-card-people-bar">
+                            <AvatarStack
+                              people={group.assignedMembers}
+                              maxVisible={3}
+                              label={t('الأعضاء المكلفون', 'Assigned members')}
+                            />
+                            <span className="ph-card-role-summary">
+                              {group.assignedMembers.length > 0 && (
+                                <span>
+                                  {group.assignedMembers.slice(0, 2).map((p) => p.name.split(' ')[0]).join(', ')}
+                                  {group.assignedMembers.length > 2 ? ` +${group.assignedMembers.length - 2}` : ''}
+                                </span>
+                              )}
+                              {group.collaborators.length > 0 && (
+                                <span className="ph-badge" title={group.collaborators.map((p) => p.name).join(', ')}>
+                                  {t(`${group.collaborators.length} متعاون`, `${group.collaborators.length} collab`)}
+                                </span>
+                              )}
+                              {group.reviewers.length > 0 && (
+                                <span className="ph-badge" title={group.reviewers.map((p) => p.name).join(', ')}>
+                                  {t(`${group.reviewers.length} مراجع`, `${group.reviewers.length} rev`)}
                                 </span>
                               )}
                             </span>
-                            <span className="ph-badge">+{item.points} pts</span>
-                          </div>
-                          <h3 className="ph-kanban-card-title">{item.title}</h3>
-                          <div className="ph-progress-track" aria-hidden="true">
-                            <div className="ph-progress-fill" style={{ width: `${meta.progress}%` }} />
                           </div>
                           <div className="ph-kanban-card-foot">
-                            <span>{item.memberName ?? t('مكلّف', 'Assigned')}</span>
-                            {item.deadline && (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                <CalendarClock size={12} aria-hidden="true" />
-                                {formatCairoDateTime(item.deadline, locale)}
-                              </span>
-                            )}
+                            <span>
+                              {group.teamName ?? t('عام', 'Global')}
+                              {group.createdByName ? ` · ${t('بواسطة', 'by')} ${group.createdByName.split(' ')[0]}` : ''}
+                            </span>
+                            {group.deadline && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><CalendarClock size={12} aria-hidden="true" />{formatCairoDateTime(group.deadline, locale)}</span>}
                           </div>
                         </>
                       );
-                      return item.actionable ? (
+                      return (
                         <Link
-                          key={item.key}
-                          href={taskHref(item)}
+                          key={`${group.source}:${group.taskId}`}
+                          href={groupHref(group)}
                           className="ph-kanban-card"
                           data-testid="task-card"
+                          data-source={group.source}
+                          data-readonly={group.actionable ? undefined : 'true'}
                         >
                           {body}
                         </Link>
-                      ) : (
-                        <article
-                          key={item.key}
-                          className="ph-kanban-card"
-                          data-testid="task-card"
-                          data-readonly="true"
-                          aria-label={`${item.title} (legacy, read-only)`}
-                        >
-                          {body}
-                        </article>
                       );
                     })
                   )}
@@ -891,20 +1230,19 @@ export function TasksWorkspaceView({
         </section>
       )}
 
-      {viewMode === 'folders' && filtered.length > 0 && (
+      {viewMode === 'folders' && filteredGroups.length > 0 && (
         <section className="ph-dir-grid">
           {folders.map((folder) => {
-            const pct =
-              folder.assignments.length > 0
-                ? Math.round((folder.approvedCount / folder.assignments.length) * 100)
-                : 0;
-            const isOpen = openFolderId === folder.taskId;
+            const pct = folder.progress;
+            const folderId = `${folder.source}:${folder.taskId}`;
+            const approvedCount = folder.assignments.filter((assignment) => assignment.state === 'approved').length;
+            const isOpen = openFolderId === folderId;
             return (
-              <article key={folder.taskId} className="ph-folder-card">
+              <article key={folderId} className="ph-folder-card">
                 <button
                   type="button"
                   className="ph-folder-head"
-                  onClick={() => setOpenFolderId(isOpen ? null : folder.taskId)}
+                  onClick={() => setOpenFolderId(isOpen ? null : folderId)}
                   aria-expanded={isOpen}
                 >
                   <div className="ph-folder-icon">
@@ -913,7 +1251,7 @@ export function TasksWorkspaceView({
                   <div style={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
                     <h3 className="ph-member-name">{folder.title}</h3>
                     <p className="ph-member-sub">
-                      {folder.approvedCount}/{folder.assignments.length} {t('معتمد', 'approved')} • +{folder.points} pts
+                      {approvedCount}/{folder.assignments.length} {t('معتمد', 'approved')} • +{folder.points} pts
                     </p>
                   </div>
                   <span className="ph-badge" data-tone={pct === 100 ? 'success' : 'primary'}>
@@ -924,6 +1262,7 @@ export function TasksWorkspaceView({
                 <div className="ph-progress-track" aria-hidden="true">
                   <div className="ph-progress-fill" style={{ width: `${pct}%` }} />
                 </div>
+                <TaskPeople group={folder} />
 
                 {isOpen && (
                   <ul className="ph-list" style={{ marginTop: 4 }}>
@@ -932,16 +1271,12 @@ export function TasksWorkspaceView({
                       const name = a.memberName ?? `#${a.assignmentId.slice(0, 6)}`;
                       return (
                         <li key={a.key} className="ph-list-row" style={{ padding: '9px 11px' }}>
-                          {a.actionable ? (
-                            <Link
-                              href={taskHref(a)}
-                              style={{ fontWeight: 700, fontSize: 13, color: 'var(--text)', textDecoration: 'none' }}
-                            >
-                              {name}
-                            </Link>
-                          ) : (
-                            <span style={{ fontWeight: 700, fontSize: 13 }}>{name}</span>
-                          )}
+                          <Link
+                            href={taskHref(a)}
+                            style={{ fontWeight: 700, fontSize: 13, color: 'var(--text)', textDecoration: 'none' }}
+                          >
+                            {name}
+                          </Link>
                           <span style={{ display: 'inline-flex', gap: 6 }}>
                             {a.overdue && (
                               <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge">
@@ -963,56 +1298,42 @@ export function TasksWorkspaceView({
         </section>
       )}
 
-      {viewMode === 'list' && filtered.length > 0 && (
+      {viewMode === 'list' && filteredListGroups.length > 0 && (
         <section className="ph-card">
           <ul className="ph-list">
-            {filtered.map((item) => {
-              const meta = STATE_META[item.state] ?? STATE_META.assigned;
-              const checked = selectedIds.includes(item.assignmentId);
-              const detail = (
-                <>
-                  <strong style={{ display: 'block', fontSize: 14.5 }}>{item.title}</strong>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {item.memberName ? `${item.memberName} • ` : ''}
-                    {item.deadline ? formatCairoDateTime(item.deadline, locale) : t('بدون موعد نهائي', 'No deadline')}
-                  </span>
-                </>
-              );
+            {filteredListGroups.map((group) => {
+              const meta = STATE_META[group.state] ?? STATE_META.assigned;
+              const taskLink = groupHref(group);
               return (
-                <li key={item.key} className="ph-list-row" data-testid="task-row">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    {selectable(item) && (
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        aria-label={item.title}
-                        onChange={(e) =>
-                          setSelectedIds((prev) =>
-                            e.target.checked
-                              ? [...prev, item.assignmentId]
-                              : prev.filter((id) => id !== item.assignmentId),
-                          )
-                        }
-                      />
-                    )}
-                    {item.actionable ? (
-                      <Link href={taskHref(item)} style={{ textDecoration: 'none', color: 'var(--text)', minWidth: 0 }}>
-                        {detail}
-                      </Link>
-                    ) : (
-                      <div style={{ minWidth: 0 }}>{detail}</div>
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {item.overdue && (
-                      <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge">
-                        <AlertTriangle size={11} aria-hidden="true" /> {t('متأخرة', 'Overdue')}
-                      </span>
-                    )}
-                    <span className="ph-badge">+{item.points} pts</span>
-                    <span className="ph-badge" data-tone={meta.tone}>
-                      {locale === 'ar' ? meta.ar : meta.en}
+                <li key={`${group.source}:${group.taskId}`} className="ph-list-row ph-task-list-group" data-testid="task-row">
+                  <div className="ph-task-list-main">
+                    <div className="ph-task-list-titleline">
+                      <Link href={taskLink} className="ph-task-list-title">{group.title}</Link>
+                      {group.source === 'legacy' && <span className="ph-badge" data-tone="info">{t('سجل سابق', 'Legacy')}</span>}
+                      {group.overdue && <span className="ph-badge" data-tone="danger"><AlertTriangle size={11} aria-hidden="true" />{t('متأخرة', 'Overdue')}</span>}
+                      <span className="ph-badge" data-tone={meta.tone}>{locale === 'ar' ? meta.ar : meta.en}</span>
+                      <span className="ph-badge">+{group.points} pts</span>
+                    </div>
+                    <span className="ph-task-list-meta">
+                      {group.teamName ?? t('عام / عالمي', 'Global')} · {group.deadline ? formatCairoDateTime(group.deadline, locale) : t('بدون موعد نهائي', 'No deadline')}
+                      {group.category ? ` · ${group.category}` : ''}
                     </span>
+                    <TaskPeople group={group} />
+                    <ul className="ph-task-assignment-rows" aria-label={t('حالة كل تكليف', 'Assignment statuses')}>
+                      {group.assignments.map((assignment) => {
+                        const assignmentMeta = STATE_META[assignment.state] ?? STATE_META.assigned;
+                        const checked = selectedIds.includes(assignment.assignmentId);
+                        const name = assignment.memberName ?? t('مكلّف', 'Assigned');
+                        return (
+                          <li key={assignment.key}>
+                            {selectable(assignment) && <input type="checkbox" checked={checked} aria-label={`${group.title}: ${name}`} onChange={(e) => setSelectedIds((prev) => e.target.checked ? [...prev, assignment.assignmentId] : prev.filter((id) => id !== assignment.assignmentId))} />}
+                            <Link href={taskHref(assignment)}>{name}</Link>
+                            <span className="ph-badge" data-tone={assignmentMeta.tone}>{locale === 'ar' ? assignmentMeta.ar : assignmentMeta.en}</span>
+                            {assignment.scoreImpact !== 0 && <span className="ph-badge" data-tone={assignment.scoreImpact > 0 ? 'success' : 'danger'}>{assignment.scoreImpact > 0 ? '+' : ''}{assignment.scoreImpact} pts</span>}
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 </li>
               );
