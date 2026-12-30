@@ -725,7 +725,7 @@ test.describe('disposable local dashboard', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('dashboard-metrics')).toBeVisible();
     await expect(page.getByTestId('dashboard-contributions').locator('.dashboard-contribution-number')).toHaveText(new Intl.NumberFormat('ar-EG').format(0));
-    await assertCorePage(page, '/admin/tasks', /إدارة وتكليف المهام/);
+    await assertCorePage(page, '/admin/tasks', /المهام والتسليمات/);
     await expect(page.getByText('Disposable local dashboard task').first()).toBeVisible();
 
     const seededTaskCard = page.locator('article').filter({ hasText: 'Disposable local dashboard task' }).first();
