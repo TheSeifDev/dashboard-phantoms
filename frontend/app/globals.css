@@ -1477,10 +1477,8 @@
 .ph-task-overview-card h2 { margin:0; font-size:clamp(1.1rem,1.8vw,1.4rem); line-height:1.4; overflow-wrap:anywhere; }
 .ph-task-overview-top,.ph-task-overview-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .ph-task-overview-meta { margin:0; display:flex; align-items:center; gap:6px; flex-wrap:wrap; color:var(--text-muted); font-size:13px; }
-.ph-task-overview-people { display:flex; align-items:center; gap:0; color:var(--text-muted); font-size:12px; }
-.ph-task-overview-people > span:last-child { margin-inline-start:12px; }
-.ph-task-person { width:34px; height:34px; border-radius:50%; border:2px solid var(--glass-bg-strong); background:var(--primary-soft); color:var(--primary); display:inline-grid; place-items:center; font-weight:800; flex:none; }
-.ph-task-overview-people .ph-task-person + .ph-task-person { margin-inline-start:-9px; }
+.ph-task-overview-people { display:flex; align-items:center; gap:10px; flex-wrap:wrap; color:var(--text-muted); font-size:12px; }
+.ph-task-overview-people > span:last-child { min-width:0; }
 .ph-task-overview-status { list-style:none; margin:0; padding:8px; border-radius:16px; background:var(--glass-bg-soft); }
 .ph-task-overview-status li { display:flex; align-items:center; gap:10px; padding:7px; min-width:0; }
 .ph-task-overview-status li > span:nth-child(2) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -2286,7 +2284,7 @@
   overflow-wrap: anywhere;
 }
 .ph-task-person img,
-.ph-task-person > span:first-child {
+.ph-task-person > svg:first-child {
   width: 18px;
   height: 18px;
   flex: 0 0 18px;

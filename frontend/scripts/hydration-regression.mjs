@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 
 const RESTRICTED_MEMBER_COLUMNS = new Set(['*', 'session_token', 'push_subscription']);
@@ -285,6 +286,7 @@ function canonicalRows(body, roleCfg, res) {
       collaborators: w.collaborators ?? [], reviewers: w.reviewers ?? [],
       memberId: ws === 'member' && !memberIsAssignee ? null : w.member_id,
       memberName: ws === 'member' && !memberIsAssignee ? null : m?.full_name ?? null,
+      memberAvatarUrl: m?.id === 1 ? 'https://github.com/TheSeifDev.png?size=80' : null,
       createdAt: w.created_at, submissionUrl: null,
       latestSubmissionId: ws === 'member' && !memberIsAssignee ? null : w.latestSubmissionId ?? null,
       note: null, updatedAt: ws === 'member' && !memberIsAssignee ? null : w.updated_at ?? null, version: 2,
@@ -321,6 +323,7 @@ function canonicalRows(body, roleCfg, res) {
         points: l.bonus_points ?? 0,
         memberId: m.id,
         memberName: m.full_name,
+        memberAvatarUrl: m.id === 1 ? 'https://github.com/TheSeifDev.png?size=80' : null,
         createdAt: l.created_at,
         submissionUrl: entry.submission_url ?? null,
         note: entry.note ?? null,
@@ -935,9 +938,9 @@ await new Promise((resolve) => mockSupa.listen(0, '127.0.0.1', resolve));
 const mockPort = mockSupa.address().port;
 
 const serverStderr = [];
-const nextBin = new URL('../node_modules/.bin/next', import.meta.url).pathname;
-const nextProc = spawn(nextBin, [mode, '-H', '127.0.0.1', '-p', String(port)], {
-  cwd: new URL('..', import.meta.url).pathname,
+const nextBin = fileURLToPath(new URL('../node_modules/next/dist/bin/next', import.meta.url));
+const nextProc = spawn(process.execPath, [nextBin, mode, '-H', '127.0.0.1', '-p', String(port)], {
+  cwd: fileURLToPath(new URL('..', import.meta.url)),
   env: {
     ...process.env,
     NODE_ENV: mode === 'dev' ? 'development' : 'production',
@@ -1976,6 +1979,21 @@ try {
     assert.equal(await tabCount(page, 'overdue'), EXPECT.admin.overdueGroups, `${view.name}: Board overdue tab counts task groups`);
     assert.equal(await tabCount(page, 'revision'), EXPECT.admin.revision, `${view.name}: Board revision tab counts task groups`);
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: four task groups contain seven assignments`);
+    assert.equal(await page.locator('.ph-task-overview-grid [data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: default Tasks tab renders the card view`);
+    assert.equal(await page.locator('.ph-task-overview-grid .ph-avatar-circle img[src="https://github.com/TheSeifDev.png?size=80"]').count() > 0, true, `${view.name}: linked member shows the GitHub avatar`);
+    assert.equal(await page.locator('[data-filter="progress"]').count(), 0, `${view.name}: in-progress filter is removed`);
+    const taskViewTabs = page.locator('[data-testid="tasks-workspace"] .ph-page-header .ph-tabs');
+    await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'مجلدات' : 'Folders' }).click();
+    const personChip = page.locator('.ph-task-person').first();
+    await personChip.waitFor();
+    const chipWidth = await personChip.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(chipWidth > 34, `${view.name}: person chip must not collapse to the old 34px avatar width`);
+    await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'المهام' : 'Tasks' }).click();
+    await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'لوحة' : 'Board' }).click();
+    assert.equal(await page.locator('[data-col="progress"]').count(), 0, `${view.name}: in-progress board column is removed`);
+    assert.equal(await page.locator('[data-col="revision"] [data-testid="task-card"]').count(), EXPECT.admin.revision, `${view.name}: revision tasks remain visible`);
+    assert.equal(await page.locator('.ph-kanban-grid [data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: removing the column does not hide tasks`);
+    await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'المهام' : 'Tasks' }).click();
     const scopeText = await page.locator('[data-testid="tasks-scope-indicator"]').innerText();
     assert.ok(/Workspace|مساحة/.test(scopeText), `${view.name}: scope indicator visible (${scopeText})`);
 
@@ -2200,9 +2218,12 @@ try {
     await memberPage.getByRole('status').filter({ hasText: /Request could not be completed|Action failed/ }).waitFor({ timeout: 20_000 });
     const failedAttempt = await fetch(`http://127.0.0.1:${mockPort}/__mock/task-state`).then((response) => response.json());
     assert.equal(failedAttempt.mutationCount, 1, 'the simulated lost response occurs after exactly one committed transition');
+    const retryResponsePromise = memberPage.waitForResponse((response) => response.url().endsWith('/api/work/tasks') && response.request().method() === 'POST');
     await memberPage.getByRole('button', { name: 'Start task' }).click();
-    await memberPage.getByRole('status').filter({ hasText: 'Work started.' }).waitFor({ timeout: 20_000 });
-    await memberPage.getByRole('heading', { name: 'Submit work' }).waitFor({ timeout: 20_000 });
+    const retryResponse = await retryResponsePromise;
+    const retryBody = await retryResponse.json().catch(() => ({}));
+    assert.equal(retryResponse.status(), 200, `idempotent start retry response: ${JSON.stringify(retryBody)}`);
+    await memberPage.getByRole('heading', { name: 'Submit for review' }).waitFor({ timeout: 20_000 });
     const replayedStart = await fetch(`http://127.0.0.1:${mockPort}/__mock/task-state`).then((response) => response.json());
     const startCalls = replayedStart.actionCalls.filter((call) => call.action === 'start');
     assert.equal(startCalls.length, 2, 'retry reaches the same action endpoint twice');
@@ -2210,10 +2231,12 @@ try {
     assert.equal(replayedStart.mutationCount, 1, 'idempotent replay does not duplicate the start event or state transition');
     assert.equal(replayedStart.task.state, 'in_progress', 'start action advances the canonical assignment state');
 
-    await memberPage.getByLabel('Submission notes (optional when providing a URL)').fill('Implementation and responsive checks are complete.');
-    await memberPage.getByLabel('Deliverable URL (optional when providing notes)').fill('https://github.com/TheSeifDev/dashboard-phantoms/pull/106');
+    await memberPage.getByLabel('Submission note').fill('Implementation and responsive checks are complete.');
+    await memberPage.getByLabel('Submission link (GitHub / Figma / URL)').fill('https://github.com/TheSeifDev/dashboard-phantoms/pull/106');
+    const submissionResponsePromise = memberPage.waitForResponse((response) => response.url().endsWith('/api/work/tasks') && response.request().method() === 'POST');
     await memberPage.getByRole('button', { name: 'Submit for review' }).click();
-    await memberPage.getByRole('status').filter({ hasText: 'Submitted for review.' }).waitFor({ timeout: 20_000 });
+    const submissionResponse = await submissionResponsePromise;
+    assert.equal(submissionResponse.status(), 200, 'submission command succeeds');
     await memberPage.getByText('Under review', { exact: true }).first().waitFor({ timeout: 20_000 });
     await memberPage.getByText('Implementation and responsive checks are complete.', { exact: true }).waitFor({ timeout: 20_000 });
     await memberContext.context.close();
@@ -2222,14 +2245,17 @@ try {
     const adminPage = adminContext.page;
     await adminPage.goto(`${baseUrl}/admin/tasks/${CANON_WORK[0].id}`, { waitUntil: 'load', timeout: 60_000 });
     await adminPage.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
-    await adminPage.getByRole('heading', { name: 'Review submission' }).waitFor({ timeout: 20_000 });
-    await adminPage.getByLabel('Reviewer feedback').fill('Approved after verifying the deliverable.');
-    await adminPage.getByRole('button', { name: 'Confirm decision' }).click();
-    await adminPage.getByRole('status').filter({ hasText: 'Approved and score impact recorded.' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Review & Scoring Controls' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('button', { name: 'Approve' }).click();
+    await adminPage.getByLabel('Approval note (optional)').fill('Approved after verifying the deliverable.');
+    const reviewResponsePromise = adminPage.waitForResponse((response) => response.url().endsWith('/api/work/tasks') && response.request().method() === 'POST');
+    await adminPage.getByRole('button', { name: 'Confirm approval' }).click();
+    const reviewResponse = await reviewResponsePromise;
+    assert.equal(reviewResponse.status(), 200, 'approval command succeeds');
     await adminPage.getByText('+24 score impact', { exact: true }).waitFor({ timeout: 20_000 });
-    await adminPage.getByRole('heading', { name: 'Task timeline' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Task timeline (Africa/Cairo)' }).waitFor({ timeout: 20_000 });
     await adminPage.getByText('Task approved', { exact: true }).waitFor({ timeout: 20_000 });
-    await adminPage.getByRole('heading', { name: 'Score impact history' }).waitFor({ timeout: 20_000 });
+    await adminPage.getByRole('heading', { name: 'Score, Bonus & Minus Ledger' }).waitFor({ timeout: 20_000 });
     await adminPage.getByText('+24 pts', { exact: true }).waitFor({ timeout: 20_000 });
 
     await adminPage.getByRole('button', { name: 'Edit task' }).click();
@@ -2254,7 +2280,6 @@ try {
     assert.equal(await headTwoCheckbox.count(), 1, `collaborator picker includes Head Two; options=${JSON.stringify(collaboratorLabels)}`);
     await headTwoCheckbox.uncheck();
     await editForm.getByRole('button', { name: 'Save changes' }).click();
-    await adminPage.getByRole('status').filter({ hasText: 'Changes saved and audited.' }).waitFor({ timeout: 20_000 });
     await adminPage.getByRole('heading', { name: 'Design login page — audited e2e' }).waitFor({ timeout: 20_000 });
     assert.equal(await adminPage.locator('[data-testid="task-reference"] a').getAttribute('href'), 'https://github.com/TheSeifDev/dashboard-phantoms', 'edited reference link is rendered safely');
     await adminPage.locator('[data-testid="task-reference"]').getByText('PHANTOMS repository', { exact: true }).waitFor({ timeout: 20_000 });

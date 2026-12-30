@@ -65,14 +65,13 @@ const BOARD_COLUMNS: Array<{
   states: string[];
   alwaysVisible?: boolean;
 }> = [
-  { key: 'todo', labelAr: 'مُكلَّفة', labelEn: 'Assigned', tone: 'primary', states: ['assigned'], alwaysVisible: true },
+  { key: 'todo', labelAr: 'المهام المفتوحة', labelEn: 'Open tasks', tone: 'primary', states: ['assigned', 'started', 'in_progress'], alwaysVisible: true },
   {
-    key: 'progress',
-    labelAr: 'قيد التنفيذ',
-    labelEn: 'In Progress',
-    tone: 'primary',
-    states: ['started', 'in_progress', 'revision_requested', 'changes_requested'],
-    alwaysVisible: true,
+    key: 'revision',
+    labelAr: 'مطلوب تعديل',
+    labelEn: 'Needs revision',
+    tone: 'danger',
+    states: ['revision_requested', 'changes_requested'],
   },
   {
     key: 'review',
@@ -232,7 +231,7 @@ function AvatarStack({
           {person.avatarUrl ? (
             <img src={person.avatarUrl} alt={person.name} loading="lazy" />
           ) : (
-            <span aria-hidden="true">{person.name.slice(0, 1).toUpperCase()}</span>
+            <UserRound size={15} aria-hidden="true" />
           )}
         </span>
       ))}
@@ -261,7 +260,7 @@ function TaskPeople({ group }: { group: CanonicalTaskGroup }) {
           <span className="ph-task-people-names" title={row.people.map((p) => p.name).join(', ')}>
             {row.people.slice(0, 3).map((person) => (
               <span className="ph-task-person" key={person.id}>
-                {person.avatarUrl ? <img src={person.avatarUrl} alt="" loading="lazy" /> : <span aria-hidden="true">{person.name.slice(0, 1).toUpperCase()}</span>}
+                {person.avatarUrl ? <img src={person.avatarUrl} alt="" loading="lazy" /> : <UserRound size={15} aria-hidden="true" />}
                 {personLabel(person, t('عضو', 'Member'))}
               </span>
             ))}
@@ -795,7 +794,6 @@ export function TasksWorkspaceView({
                 ['overdue', t('متأخرة', 'Overdue')],
                 ['urgent', t('عاجلة', 'Urgent')],
                 ['assigned', t('مُكلَّفة', 'Assigned')],
-                ['progress', t('قيد التنفيذ', 'In progress')],
                 ['revision', t('مطلوب تعديل', 'Needs Revision')],
                 ['review', t('تحت المراجعة', 'Under review')],
                 ['approved', t('معتمدة', 'Approved')],
@@ -1113,6 +1111,27 @@ export function TasksWorkspaceView({
             </button>
           )}
         </div>
+      )}
+
+      {viewMode === 'cards' && filteredGroups.length > 0 && (
+        <section className="ph-task-overview-grid" aria-label={t('المهام', 'Tasks')}>
+          {filteredGroups.map((group) => {
+            const pending = group.assignments.filter((item) => ['submitted', 'under_review', 'reviewed'].includes(item.state)).length;
+            return <article key={group.id} className="ph-task-overview-card" data-testid="task-card" data-source={group.source} data-readonly={group.actionable ? undefined : 'true'}>
+              <div className="ph-task-overview-top">
+                <span className="ph-badge" data-tone={group.source === 'legacy' ? 'info' : 'primary'}>{group.teamName ?? t('مهمة عامة', 'General task')}</span>
+                {group.source === 'legacy' && <span className="ph-badge" data-tone="info" data-testid="task-legacy-badge">{t('سجل سابق', 'Legacy')}</span>}
+                {group.overdue && <span className="ph-badge" data-tone="danger" data-testid="task-overdue-badge"><AlertTriangle size={13} aria-hidden="true" />{t('متأخرة', 'Overdue')}</span>}
+              </div>
+              <h2>{group.title}</h2>
+              {group.description && <p className="ph-task-description">{group.description}</p>}
+              <p className="ph-task-overview-meta"><CalendarClock size={15} aria-hidden="true" />{group.deadline ? formatCairoDateTime(group.deadline, locale) : t('بدون موعد نهائي', 'No deadline')} · +{group.points} pts</p>
+              <div className="ph-card-progress"><div className="ph-card-progress-head"><span>{t('التقدم', 'Progress')}</span><strong dir="ltr">{group.progress}%</strong></div><div className="ph-progress-track" aria-hidden="true"><div className="ph-progress-fill" style={{ width: `${group.progress}%` }} /></div></div>
+              <div className="ph-task-overview-people"><AvatarStack people={group.assignedMembers} maxVisible={4} label={t('الأعضاء المكلفون', 'Assigned members')} /><span>{group.assignedMembers.length} {t('مكلّف', 'assigned')} · {pending} {t('بانتظار المراجعة', 'to review')}</span></div>
+              <div className="ph-task-overview-actions">{group.actionable && <Link href={groupHref(group)} className="ph-btn-primary">{t('عرض المهمة والتسليمات', 'Open task & submissions')}</Link>}</div>
+            </article>;
+          })}
+        </section>
       )}
 
       {viewMode === 'board' && filteredGroups.length > 0 && (
