@@ -301,7 +301,7 @@ export function TasksWorkspaceView({
   const { locale, t } = useLocale();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<TaskFilter>(initialFilter);
-  const [viewMode, setViewMode] = useState<'board' | 'folders' | 'list'>('board');
+  const [viewMode, setViewMode] = useState<'cards' | 'board' | 'folders' | 'list'>('cards');
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -664,6 +664,9 @@ export function TasksWorkspaceView({
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <div className="ph-tabs" role="tablist" aria-label={t('طريقة عرض المهام', 'Task view mode')}>
+            <button type="button" className="ph-tab" data-active={viewMode === 'cards' ? 'true' : 'false'} onClick={() => setViewMode('cards')} aria-pressed={viewMode === 'cards'}>
+              <FolderOpen size={15} aria-hidden="true" /><span>{t('المهام', 'Tasks')}</span>
+            </button>
             <button
               type="button"
               className="ph-tab"

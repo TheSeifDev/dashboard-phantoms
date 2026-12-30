@@ -13,7 +13,6 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { TaskAssignmentModal } from './TaskAssignmentModal';
 import { toast } from '../../store/toast';
 import { handleSupabaseError } from '../../lib/errorHandler';
-import { AR, arCount } from '../../lib/arabic';
 import { TaskCard } from './TaskCard';
 import { TaskTable } from './TaskTable';
 import { TaskReviewModal } from './TaskReviewModal';
@@ -59,12 +58,6 @@ export default function TasksPage() {
   const items = tasks.map((task) => ({ task, summary: summarizeTask(task) }));
   const awaiting = items.reduce((sum, item) => sum + item.summary.awaitingReview, 0);
   const overdue = items.filter((item) => item.summary.overdue).length;
-  const taskCount = locale === 'ar' ? arCount(tasks.length, AR.task) : `${number(tasks.length)} ${t('مهمة', 'tasks')}`;
-  const stats = [
-    taskCount,
-    awaiting ? (locale === 'ar' ? `${arCount(awaiting, AR.submission)} مستنيين المراجعة` : `${number(awaiting)} awaiting review`) : null,
-    overdue ? (locale === 'ar' ? `${number(overdue)} متأخرة` : `${number(overdue)} overdue`) : null,
-  ].filter(Boolean).join(' · ');
   const normalizedQuery = query.trim().normalize('NFKC').toLocaleLowerCase(locale);
   const filteredTasks = items.filter(({ task, summary }) => {
     const matchesFilter = filter === 'all'
@@ -122,13 +115,12 @@ export default function TasksPage() {
   };
 
   return (
-    <section className="grid grid-cols-1 gap-4" id="page-tasks" dir={dir}>
-      <header className="grid gap-3 rounded-[var(--radius-lg)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] sm:flex sm:items-center sm:justify-between sm:p-6">
+    <section className="grid grid-cols-1 gap-5" id="page-tasks" dir={dir}>
+      <header className="relative grid gap-5 overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] sm:flex sm:items-center sm:justify-between sm:p-8">
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-[var(--fs-xl)] font-black"><CheckSquare size={23} className="shrink-0 text-[var(--link)]" aria-hidden="true" />{t('إدارة وتكليف المهام', 'Task management and assignment')}</h1>
-          <p className="mt-1 text-sm text-[var(--text-muted)]" aria-live="polite">
-            {tasksQuery.isLoading ? t('بنحمّل المهام...', 'Loading tasks...') : `${stats} — ${t('تابع التسليمات وراجع الإنجاز.', 'Track submissions and review progress.')}`}
-          </p>
+          <p className="mb-2 text-xs font-black tracking-[.18em] text-[var(--link)] uppercase">PHANTOMS / {t('مساحة العمل', 'Workspace')}</p>
+          <h1 className="flex items-center gap-3 text-2xl font-black tracking-tight sm:text-3xl"><span className="grid size-11 place-items-center rounded-2xl bg-[var(--primary-soft)] text-[var(--primary)]"><CheckSquare size={24} aria-hidden="true" /></span>{t('المهام والتسليمات', 'Tasks & submissions')}</h1>
+          <p className="mt-3 max-w-xl text-sm leading-6 text-[var(--text-muted)]" aria-live="polite">{tasksQuery.isLoading ? t('بنحمّل المهام...', 'Loading tasks...') : t('كل مهمة، الأشخاص المكلفين بها، والمراجعات في مكان واحد.', 'Every task, assignee, and review in one place.')}</p>
         </div>
         <div className="grid gap-2 sm:flex sm:shrink-0">
           <Button onClick={() => setCreateOpen(true)} icon={<Plus size={18} />} fullOnMobile>{t('اعمل مهمة جديدة', 'Create task')}</Button>
@@ -139,6 +131,15 @@ export default function TasksPage() {
           )}
         </div>
       </header>
+
+      {!tasksQuery.isLoading && !tasksQuery.isError && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label={t('ملخص المهام', 'Task overview')}>
+        {[
+          { label: t('كل المهام', 'All tasks'), value: tasks.length, active: filter === 'all', next: 'all' as TaskFilter },
+          { label: t('تحتاج مراجعة', 'Awaiting review'), value: awaiting, active: filter === 'review', next: 'review' as TaskFilter },
+          { label: t('متأخرة', 'Overdue'), value: overdue, active: filter === 'overdue', next: 'overdue' as TaskFilter },
+          { label: t('مكتملة', 'Completed'), value: items.filter(({ summary }) => summary.isComplete).length, active: filter === 'complete', next: 'complete' as TaskFilter },
+        ].map((stat) => <button key={stat.next} type="button" onClick={() => setFilter(stat.next)} aria-pressed={stat.active} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-start shadow-[var(--shadow-sm)] transition hover:border-[var(--primary)] focus-visible:outline-2 focus-visible:outline-[var(--primary)] aria-pressed:border-[var(--primary)] aria-pressed:bg-[var(--primary-soft)] sm:p-5"><span className="block text-xs font-bold text-[var(--text-muted)]">{stat.label}</span><strong className="mt-3 block text-3xl font-black tabular-nums text-[var(--text)]">{number(stat.value)}</strong></button>)}
+      </div>}
 
       {tasks.length > 0 && !tasksQuery.isLoading && !tasksQuery.isError && (
         <section className="grid gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 sm:flex sm:items-end sm:p-4" aria-label={t('البحث والتصفية في المهام', 'Search and filter tasks')}>
@@ -173,7 +174,7 @@ export default function TasksPage() {
         : tasksQuery.isError ? <ErrorState message={t('معرفناش نحمّل المهام والتكليفات.', 'Could not load tasks and assignments.')} onRetry={() => { void tasksQuery.refetch(); }} />
           : tasks.length === 0 ? <EmptyState title={t('مفيش مهام دلوقتي', 'No tasks yet')} description={t('اعمل أول تكليف للفريق عشان تتابع الإنجاز وتراجع التسليمات.', "Create the team's first assignment to track progress and review submissions.")} action={<Button onClick={() => setCreateOpen(true)} icon={<Plus size={17} />} fullOnMobile>{t('اعمل أول مهمة', 'Create the first task')}</Button>} />
             : filteredTasks.length === 0 ? <EmptyState title={t('مفيش نتائج مطابقة', 'No matching tasks')} description={t('جرّب كلمات بحث مختلفة أو غيّر التصفية عشان تلاقي المهمة.', 'Try another search or change the filters to find a task.')} action={<Button variant="secondary" onClick={clearFilters} icon={<X size={16} />} fullOnMobile>{t('مسح البحث والتصفية', 'Clear search and filters')}</Button>} />
-              : view === 'cards' ? <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">{filteredTasks.map(({ task }) => <TaskCard key={task.id} task={task} members={members} onReview={setReview} onEdit={setEditingTask} onNotify={(item) => void handleNotifyTask(item)} notifying={notifyingTaskId === task.id} onDelete={setRemove} />)}</div>
+              : view === 'cards' ? <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">{filteredTasks.map(({ task }) => <TaskCard key={task.id} task={task} members={members} onReview={setReview} onEdit={setEditingTask} onNotify={(item) => void handleNotifyTask(item)} notifying={notifyingTaskId === task.id} onDelete={setRemove} />)}</div>
                 : <TaskTable tasks={filteredTasks.map(({ task }) => task)} members={members} onReview={setReview} onEdit={setEditingTask} onNotify={(item) => void handleNotifyTask(item)} notifyingTaskId={notifyingTaskId} onDelete={setRemove} />}
 
       <TaskAssignmentModal

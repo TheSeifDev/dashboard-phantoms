@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Eye, Loader2, Pencil, RotateCcw, Send, Trash2, Users } from 'lucide-react';
+import { CheckCircle2, ChevronDown, Eye, Loader2, Pencil, RotateCcw, Send, Trash2, Users } from 'lucide-react';
 import type { Member, Task, TaskStatus, TaskTrackingEntry } from '../../types/db';
 import { toast } from '../../store/toast';
 import { handleSupabaseError } from '../../lib/errorHandler';
@@ -32,6 +32,7 @@ export function TaskCard({
   const { t, number, date, locale } = useLocale();
   const updateStatus = useUpdateTaskStatus();
   const [busyMember, setBusyMember] = useState<number | null>(null);
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const summary = summarizeTask(task);
   const nameOf = (id: string) => members.find((candidate) => String(candidate.id) === id)?.full_name || t(`عضو #${id}`, `Member #${id}`);
   const rows = [...summary.entries].sort(([idA, a], [idB, b]) => (STATUS_ORDER[a.status] - STATUS_ORDER[b.status]) || nameOf(idA).localeCompare(nameOf(idB), locale === 'ar' ? 'ar' : 'en'));
@@ -61,10 +62,10 @@ export function TaskCard({
   };
 
   return (
-    <article className="flex min-w-0 flex-col gap-4 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-sm)] sm:p-5">
+    <article className="flex min-w-0 flex-col gap-5 rounded-[1.5rem] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-lg sm:p-6">
       <header className="grid gap-2.5">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="min-w-0 break-words text-base font-black leading-7">{task.title}</h3>
+          <h3 className="min-w-0 break-words text-lg font-black leading-7">{task.title}</h3>
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
@@ -115,7 +116,17 @@ export function TaskCard({
 
       <TaskProgress summary={summary} />
 
-      <ul className="flex max-h-72 min-w-0 flex-col gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain border-t border-[var(--border)] pt-2 pe-1" aria-label={t(`حالة اللي اتكلفوا بمهمة ${task.title}`, `Assignment status for task ${task.title}`)}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-4">
+        <div className="flex items-center gap-3">
+          <div className="flex -space-x-2 rtl:space-x-reverse" aria-label={t('الأعضاء المكلفون', 'Assigned people')}>
+            {rows.slice(0, 5).map(([id]) => <span key={id} title={nameOf(id)} className="grid size-9 place-items-center rounded-full border-2 border-[var(--surface)] bg-[var(--primary-soft)] text-xs font-black text-[var(--primary)]">{nameOf(id).trim().slice(0, 1).toLocaleUpperCase(locale)}</span>)}
+          </div>
+          <span className="text-xs font-bold text-[var(--text-muted)]">{number(summary.approved)}/{number(summary.total)} {t('اعتمدوا', 'approved')}</span>
+        </div>
+        <button type="button" onClick={() => setPeopleOpen((value) => !value)} aria-expanded={peopleOpen} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[var(--border)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-2)] focus-visible:outline-2 focus-visible:outline-[var(--primary)]"><Users size={16} aria-hidden="true" />{t('التسليمات والمراجعة', 'People & review')}<ChevronDown size={15} aria-hidden="true" className={peopleOpen ? 'rotate-180' : ''} /></button>
+      </div>
+
+      {peopleOpen && <ul className="flex max-h-72 min-w-0 flex-col gap-0.5 overflow-y-auto overflow-x-hidden overscroll-contain rounded-2xl bg-[var(--surface-2)] p-3" aria-label={t(`حالة اللي اتكلفوا بمهمة ${task.title}`, `Assignment status for task ${task.title}`)}>
         {rows.length === 0 && <li className="py-3 text-center text-sm text-[var(--text-muted)]">{t('مفيش حد مكلف بالمهمة دي.', 'No members are assigned to this task.')}</li>}
         {rows.map(([id, entry]) => {
           const memberId = Number(id);
@@ -166,7 +177,7 @@ export function TaskCard({
             </li>
           );
         })}
-      </ul>
+      </ul>}
 
       <footer className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border)] pt-3 text-xs text-[var(--text-muted)]">
         <span>{t('اتسندت في', 'Assigned on')} {date(task.created_at, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
