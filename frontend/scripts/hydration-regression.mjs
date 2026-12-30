@@ -1980,6 +1980,7 @@ try {
     assert.equal(await tabCount(page, 'revision'), EXPECT.admin.revision, `${view.name}: Board revision tab counts task groups`);
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: four task groups contain seven assignments`);
     assert.equal(await page.locator('.ph-task-overview-grid [data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: default Tasks tab renders the card view`);
+    assert.ok(await page.locator('.ph-task-overview-grid a[href^="/admin/tasks/legacy"]').count() > 0, `${view.name}: managers can open read-only legacy task details`);
     assert.equal(await page.locator('.ph-task-overview-grid .ph-avatar-circle img[src="https://github.com/TheSeifDev.png?size=80"]').count() > 0, true, `${view.name}: linked member shows the GitHub avatar`);
     assert.equal(await page.locator('[data-filter="progress"]').count(), 0, `${view.name}: in-progress filter is removed`);
     const taskViewTabs = page.locator('[data-testid="tasks-workspace"] .ph-page-header .ph-tabs');

@@ -1473,7 +1473,8 @@
 
 /* ── Modern Tasks Kanban Board & Frosted Glass Folders (BMo7SU / YoOYVh) ── */
 .ph-task-overview-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
-.ph-task-overview-card { min-width:0; padding:24px; display:flex; flex-direction:column; gap:16px; border:1px solid var(--glass-border); border-radius:24px; background:var(--glass-bg-strong); box-shadow:var(--shadow-sm); }
+.ph-task-overview-card { min-width:0; padding:24px; display:flex; flex-direction:column; gap:16px; border:1px solid var(--glass-border); border-radius:24px; background:var(--glass-bg-strong); box-shadow:var(--shadow-sm); color:inherit; text-decoration:none; }
+.ph-task-overview-card:is(a):hover,.ph-task-overview-card:is(a):focus-visible { border-color:var(--primary); }
 .ph-task-overview-card h2 { margin:0; font-size:clamp(1.1rem,1.8vw,1.4rem); line-height:1.4; overflow-wrap:anywhere; }
 .ph-task-overview-top,.ph-task-overview-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .ph-task-overview-meta { margin:0; display:flex; align-items:center; gap:6px; flex-wrap:wrap; color:var(--text-muted); font-size:13px; }
