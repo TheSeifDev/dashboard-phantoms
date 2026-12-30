@@ -810,6 +810,7 @@ test.describe('disposable local dashboard', () => {
     await expect(assignmentDialog).toHaveCount(0);
     await expect(page.getByText(UI_SPECIFIC_TASK_TITLE, { exact: true })).toBeVisible();
     const specificCard = page.locator('article').filter({ hasText: UI_SPECIFIC_TASK_TITLE }).first();
+    await specificCard.getByRole('button', { name: 'التسليمات والمراجعة' }).click();
     await expect(specificCard).toContainText('Disposable member one');
     await expect(specificCard).not.toContainText('Disposable member two');
     const specificRead = await owner.from('tasks').select('id,title,assigned_to,tracking').eq('title', UI_SPECIFIC_TASK_TITLE).limit(2);
@@ -851,6 +852,7 @@ test.describe('disposable local dashboard', () => {
     await expect(assignmentDialog).toHaveCount(0);
     await expect(page.getByText(UI_ALL_TASK_TITLE, { exact: true })).toBeVisible();
     const allCard = page.locator('article').filter({ hasText: UI_ALL_TASK_TITLE }).first();
+    await allCard.getByRole('button', { name: 'التسليمات والمراجعة' }).click();
     await expect(allCard).toContainText('Disposable member one');
     await expect(allCard).toContainText('Disposable member two');
     const allRead = await owner.from('tasks').select('id,title,assigned_to,tracking').eq('title', UI_ALL_TASK_TITLE).limit(2);
