@@ -729,6 +729,7 @@ test.describe('disposable local dashboard', () => {
     await expect(page.getByText('Disposable local dashboard task').first()).toBeVisible();
 
     const seededTaskCard = page.locator('article').filter({ hasText: 'Disposable local dashboard task' }).first();
+    await seededTaskCard.getByRole('button', { name: 'التسليمات والمراجعة' }).click();
     await seededTaskCard.getByRole('button', { name: 'مراجعة تسليم Disposable member one' }).click();
     const reviewDialog = page.getByRole('dialog', { name: 'مراجعة تسليم المهمة' });
     await expect(reviewDialog).toBeVisible();
