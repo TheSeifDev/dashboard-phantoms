@@ -744,13 +744,20 @@ async function main() {
     assert.ok(protectedResponse.status() < 500);
     await page.waitForURL(/\/login\?reason=session_expired/);
     await page.getByText(/Your session expired or was revoked|انتهت الجلسة أو تم إبطالها/i).waitFor();
-    let authCookiesRemain = true;
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      authCookiesRemain = (await cookieSnapshot(context, appUrl)).some((cookie) => AUTH_KEYS.has(cookie.name));
-      if (!authCookiesRemain) break;
+    const cleanupDeadline = Date.now() + 5_000;
+    let remainingAuthCookieNames = [];
+    do {
+      remainingAuthCookieNames = (await cookieSnapshot(context, appUrl))
+        .filter((cookie) => AUTH_KEYS.has(cookie.name))
+        .map((cookie) => cookie.name);
+      if (remainingAuthCookieNames.length === 0) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    assert.equal(authCookiesRemain, false, 'expired-session redirect must clear all authentication cookies');
+    } while (Date.now() < cleanupDeadline);
+    assert.deepEqual(
+      remainingAuthCookieNames,
+      [],
+      'expired-session redirect must clear authentication cookies (names only; values are never logged)',
+    );
     say('Expired/revoked refresh, redirect reason, and one-hop cleanup passed.');
 
     // Full server-side recovery flow: PKCE verifier/access cookies remain HttpOnly and are cleared after reset.
