@@ -114,7 +114,7 @@ export function TasksWorkspaceView({
   const { locale, t } = useLocale();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<TaskFilter>(initialFilter);
-  const [viewMode, setViewMode] = useState<'board' | 'folders' | 'list'>('board');
+  const [viewMode, setViewMode] = useState<'cards' | 'board' | 'folders' | 'list'>('cards');
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -403,6 +403,9 @@ export function TasksWorkspaceView({
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <div className="ph-tabs" role="tablist" aria-label={t('طريقة عرض المهام', 'Task view mode')}>
+            <button type="button" className="ph-tab" data-active={viewMode === 'cards' ? 'true' : 'false'} onClick={() => setViewMode('cards')} aria-pressed={viewMode === 'cards'}>
+              <FolderOpen size={15} aria-hidden="true" /><span>{t('المهام', 'Tasks')}</span>
+            </button>
             <button
               type="button"
               className="ph-tab"
@@ -773,6 +776,31 @@ export function TasksWorkspaceView({
             </button>
           )}
         </div>
+      )}
+
+      {viewMode === 'cards' && filtered.length > 0 && (
+        <section className="ph-task-overview-grid" aria-label={t('بطاقات المهام', 'Task cards')}>
+          {folders.map((folder) => {
+            const pct = folder.assignments.length ? Math.round(folder.approvedCount / folder.assignments.length * 100) : 0;
+            const pending = folder.assignments.filter((item) => item.state === 'submitted' || item.state === 'reviewed').length;
+            const firstActionable = folder.assignments.find((item) => item.actionable);
+            return <article key={folder.taskId} className="ph-task-overview-card" data-testid="task-card">
+              <div className="ph-task-overview-top"><span className="ph-badge" data-tone={folder.source === 'legacy' ? 'info' : 'primary'}>{folder.teamName ?? t('مهمة عامة', 'General task')}</span><span className="ph-badge" data-tone={pct === 100 ? 'success' : pending ? 'warning' : 'primary'}>{pending ? t(`${pending} للمراجعة`, `${pending} to review`) : `${pct}%`}</span></div>
+              <h2>{folder.title}</h2>
+              <p className="ph-task-overview-meta">{folder.deadline ? <><CalendarClock size={15} aria-hidden="true" /> {formatCairoDateTime(folder.deadline, locale)}</> : t('بدون موعد نهائي', 'No deadline')} · +{folder.points} pts</p>
+              <div className="ph-progress-track" aria-label={t(`${pct}% معتمد`, `${pct}% approved`)}><div className="ph-progress-fill" style={{width:`${pct}%`}} /></div>
+              <div className="ph-task-overview-people" aria-label={t('المكلفون بالمهمة', 'Assigned people')}>
+                {folder.assignments.slice(0, 6).map((item) => <span key={item.key} className="ph-task-person" title={`${item.memberName ?? t('عضو', 'Member')} — ${locale === 'ar' ? (STATE_META[item.state]?.ar ?? item.state) : (STATE_META[item.state]?.en ?? item.state)}`}>{(item.memberName ?? '?').trim().slice(0,1).toLocaleUpperCase(locale)}</span>)}
+                <span>{folder.assignments.length} {t('مكلف', 'assigned')} · {folder.approvedCount} {t('معتمد', 'approved')}</span>
+              </div>
+              <div className="ph-task-overview-actions">
+                {firstActionable ? <Link href={taskHref(firstActionable)} className="ph-btn-primary">{t('فتح المهمة والتسليمات', 'Open task & submissions')}</Link> : <span className="ph-badge" data-tone="info">{t('مهمة قديمة للعرض', 'Legacy read-only')}</span>}
+                <button type="button" className="ph-btn-secondary" onClick={() => setOpenFolderId(openFolderId === folder.taskId ? null : folder.taskId)} aria-expanded={openFolderId === folder.taskId}>{t('حالة الأعضاء', 'People status')}</button>
+              </div>
+              {openFolderId === folder.taskId && <ul className="ph-task-overview-status">{folder.assignments.map((item) => <li key={item.key}><span className="ph-task-person">{(item.memberName ?? '?').trim().slice(0,1).toLocaleUpperCase(locale)}</span><span>{item.memberName ?? t('عضو', 'Member')}</span><span className="ph-badge" data-tone={STATE_META[item.state]?.tone ?? 'primary'}>{locale === 'ar' ? (STATE_META[item.state]?.ar ?? item.state) : (STATE_META[item.state]?.en ?? item.state)}</span>{item.actionable && <Link href={taskHref(item)}>{t('فتح', 'Open')}</Link>}</li>)}</ul>}
+            </article>;
+          })}
+        </section>
       )}
 
       {viewMode === 'board' && filtered.length > 0 && (
