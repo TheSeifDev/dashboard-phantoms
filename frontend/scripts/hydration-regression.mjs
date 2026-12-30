@@ -2130,7 +2130,8 @@ try {
     assert.ok(res && res.status() < 400, `collaborator task detail HTTP ${res?.status()}`);
     await page.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
     assert.equal(await page.locator('[data-testid="task-collaborator-view"]').count(), 1, 'non-assignee collaborator sees an explicit read-only badge');
-    assert.equal(await page.locator('[data-testid="task-detail-people"]').getByText('Assigned to', { exact: true }).count(), 0, 'collaborator view hides assignment-role identity');
+    assert.equal(await page.locator('[data-testid="task-submission-roster"] [data-testid="task-submission-person"]').count(), 0, 'collaborator view hides assignee identities');
+    assert.equal(await page.locator('[data-testid="task-review-queue-item"]').count(), 0, 'collaborator view hides pending reviews');
     assert.equal(await page.getByRole('heading', { name: 'Review submission' }).count(), 0, 'collaborator cannot review another assignment');
     assert.equal(await page.getByRole('heading', { name: 'Start work' }).count(), 0, 'collaborator cannot start another assignment');
     assert.equal(await page.getByRole('button', { name: 'Edit task' }).count(), 0, 'collaborator cannot edit the task');
@@ -2247,6 +2248,9 @@ try {
     await adminPage.goto(`${baseUrl}/admin/tasks/${CANON_WORK[0].id}`, { waitUntil: 'load', timeout: 60_000 });
     await adminPage.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
     await adminPage.getByRole('heading', { name: 'Review & Scoring Controls' }).waitFor({ timeout: 20_000 });
+    assert.equal(await adminPage.locator('[data-testid="task-review-queue-item"]').count(), 1, 'submitted assignment enters the review queue automatically');
+    assert.match(await adminPage.locator('[data-testid="task-review-queue-item"]').innerText(), /Mona Member/, 'review queue identifies the submitter');
+    assert.match(await adminPage.locator('[data-testid="task-submission-entry"]').innerText(), /Mona Member/, 'submission history identifies the submitter');
     await adminPage.getByRole('button', { name: 'Approve' }).click();
     await adminPage.getByLabel('Approval note (optional)').fill('Approved after verifying the deliverable.');
     const reviewResponsePromise = adminPage.waitForResponse((response) => response.url().endsWith('/api/work/tasks') && response.request().method() === 'POST');
@@ -2286,7 +2290,7 @@ try {
     await adminPage.locator('[data-testid="task-reference"]').getByText('PHANTOMS repository', { exact: true }).waitFor({ timeout: 20_000 });
     await adminPage.getByRole('heading', { name: 'Edit audit' }).waitFor({ timeout: 20_000 });
     await adminPage.getByText('Version 2', { exact: true }).waitFor({ timeout: 20_000 });
-    const collaboratorRow = adminPage.locator('[data-testid="task-detail-people"] .ph-task-people-row').filter({ hasText: 'Collaborators' });
+    const collaboratorRow = adminPage.locator('[data-testid="task-collaborators"]');
     const collaboratorText = await collaboratorRow.innerText();
     assert.match(collaboratorText, /Monitor Three/, 'saved collaborator relationship is shown after refresh');
     assert.doesNotMatch(collaboratorText, /Head Two/, 'removed collaborator relationship is not retained');

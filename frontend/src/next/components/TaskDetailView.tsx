@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
+  UserRound,
   XCircle,
 } from 'lucide-react';
 import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input.ts';
@@ -29,7 +30,8 @@ import { useLocale } from '../../i18n/useLocale';
 import { safeExternalUrl } from '../lib/safe-url';
 import { clearTaskIdempotencyKey, taskIdempotencyKey } from '../tasks/idempotency';
 import { taskEditScopeForTask } from '../tasks/task-edit-scope';
-import type { CanonicalTaskDetail, TaskPerson, TaskPriority, TaskReferenceType, TaskState } from '../server/tasks-types';
+import { taskDetailQueue } from '../tasks/task-detail-queue';
+import type { CanonicalTaskDetail, TaskPriority, TaskReferenceType, TaskState } from '../server/tasks-types';
 
 type PickerTargets = {
   members: Array<{ id: number; name: string }>;
@@ -146,48 +148,10 @@ function auditValue(value: unknown): string {
   try { return JSON.stringify(value) ?? String(value); } catch { return String(value); }
 }
 
-function TaskPeopleDetail({ detail }: { detail: CanonicalTaskDetail }) {
-  const { t } = useLocale();
-  const groups: Array<{ label: string; people: TaskPerson[] }> = [
-    { label: t('مكلّفون', 'Assigned to'), people: detail.task.assignedMembers },
-    { label: t('متعاونون', 'Collaborators'), people: detail.task.collaborators },
-    { label: t('مراجعون', 'Reviewers'), people: detail.task.reviewers },
-  ].filter((group) => group.people.length > 0);
-  return (
-    <section className="ph-card" data-testid="task-detail-people">
-      <h2 className="ph-card-title">{t('الأشخاص المرتبطون', 'People')}</h2>
-      <div className="ph-task-people">
-        {groups.map((group) => (
-          <div key={group.label} className="ph-task-people-row">
-            <strong className="ph-task-people-label">{group.label}</strong>
-            <span className="ph-task-people-names" title={group.people.map((person) => person.name).join(', ')}>
-              {group.people.slice(0, 6).map((person) => (
-                <span key={person.id} className="ph-task-person" title={person.role ?? undefined}>
-                  {person.avatarUrl ? <img src={person.avatarUrl} alt="" loading="lazy" /> : <span aria-hidden="true">{person.name.slice(0, 1).toUpperCase()}</span>}
-                  {person.name}{person.role ? ` · ${person.role}` : ''}
-                </span>
-              ))}
-              {group.people.length > 6 && (
-                <span
-                  className="ph-badge"
-                  aria-label={t(`${group.people.length - 6} أعضاء إضافيون غير معروضين`, `${group.people.length - 6} additional people not shown`)}
-                  title={group.people.slice(6).map((person) => person.name).join(', ')}
-                >
-                  +{group.people.length - 6}
-                </span>
-              )}
-            </span>
-          </div>
-        ))}
-        {detail.task.createdByName && (
-          <div className="ph-task-people-row"><strong className="ph-task-people-label">{t('أنشأها', 'Created by')}</strong><span>{detail.task.createdByName}</span></div>
-        )}
-        {detail.task.teamName && (
-          <div className="ph-task-people-row"><strong className="ph-task-people-label">{t('الفريق', 'Team')}</strong><span>{detail.task.teamName}</span></div>
-        )}
-      </div>
-    </section>
-  );
+function TaskAvatar({ url }: { url: string | null }) {
+  return <span className="ph-task-record-avatar" aria-hidden="true">
+    {url ? <img src={url} alt="" loading="lazy" /> : <UserRound size={18} />}
+  </span>;
 }
 
 export function TaskDetailView({
@@ -502,6 +466,8 @@ export function TaskDetailView({
         : 'primary';
   const safeReferenceUrl = detail.task.reference ? safeExternalUrl(detail.task.reference.value) : null;
   const currentAssignment = detail.task.assignments.find((assignment) => assignment.assignmentId === detail.assignment.id);
+  const taskQueue = taskDetailQueue(detail.task.assignments, detail.submissions);
+  const assignmentById = new Map(detail.task.assignments.map((assignment) => [assignment.assignmentId, assignment]));
   const taskBaseHref = backHref.replace(/\/$/, '');
 
   return (
@@ -541,6 +507,8 @@ export function TaskDetailView({
             )}
             <span className="ph-badge">{detail.task.priority}</span>
             {detail.task.category && <span className="ph-badge">{detail.task.category}</span>}
+            {detail.task.teamName && <span className="ph-badge">{detail.task.teamName}</span>}
+            {detail.task.createdByName && <span className="ph-badge">{t('أنشأها', 'Created by')}: {detail.task.createdByName}</span>}
           </div>
         </div>
         {canEdit && (
@@ -574,35 +542,9 @@ export function TaskDetailView({
         </div>
       )}
 
-      {/* Multi-assignee switcher when manager inspects a shared task */}
-      {detail.task.assignments.length > 1 && kind !== 'member' && (
-        <section className="ph-card" data-testid="task-assignee-switcher" style={{ padding: '12px 16px' }}>
-          <div className="ph-assignment-pills">
-            <strong style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
-              {t('التكليفات على هذه المهمة:', 'Assignments on this task:')}
-            </strong>
-            {detail.task.assignments.map((item) => {
-              const active = item.assignmentId === detail.assignment.id;
-              return (
-                <Link
-                  key={item.key}
-                  href={`${taskBaseHref}/${encodeURIComponent(item.assignmentId)}`}
-                  className="ph-tab"
-                  data-active={active ? 'true' : 'false'}
-                  style={{ minHeight: 32, padding: '4px 10px', fontSize: 12.5 }}
-                >
-                  <span>{item.memberName ?? `#${item.memberId ?? ''}`}</span>
-                  <span className="ph-tab-count">{stateLabel(item.state, t)}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
       {/* Prominent Role-Aware Reviewer / Manager Action Panel */}
       {isAuthorizedReviewer && (
-        <section className="ph-card ph-action-bar" data-testid="task-review-controls">
+        <section id="task-review-controls" className="ph-card ph-action-bar" data-testid="task-review-controls">
           <div className="ph-card-head">
             <div>
               <h2 className="ph-card-title">{t('إجراءات المراجعة والنقاط', 'Review & Scoring Controls')}</h2>
@@ -1009,8 +951,6 @@ export function TaskDetailView({
         </form>
       )}
 
-      <TaskPeopleDetail detail={detail} />
-
       {detail.task.reference && (
         <section className="ph-card" data-testid="task-reference">
           <h2 className="ph-card-title">{t('مرجع المهمة', 'Task reference')}</h2>
@@ -1032,17 +972,50 @@ export function TaskDetailView({
         <div className="ph-task-detail-main">
           <section className="ph-card" data-testid="task-submissions-section">
             <div className="ph-card-head">
-              <h2 className="ph-card-title">{t('سجل التسليمات', 'Submission history')}</h2>
+              <div>
+                <h2 className="ph-card-title">{t('سجل التسليمات', 'Submission history')}</h2>
+                <p className="ph-task-history-meta">
+                  {t(`${taskQueue.submittedCount} سلّموا · ${taskQueue.waitingCount} لم يسلّموا بعد`, `${taskQueue.submittedCount} submitted · ${taskQueue.waitingCount} yet to submit`)}
+                </p>
+              </div>
               <span className="ph-badge">{detail.submissions.length}</span>
             </div>
+            {taskQueue.people.length > 0 && (
+              <ul className="ph-task-record-people" data-testid="task-submission-roster" aria-label={t('حالة تسليم كل عضو', 'Submission status by member')}>
+                {taskQueue.people.map(({ assignment, hasSubmitted, pendingReview }) => {
+                  const name = assignment.memberName ?? t('عضو غير معروف', 'Unknown member');
+                  const selected = assignment.assignmentId === detail.assignment.id;
+                  const status = assignment.state === 'cancelled'
+                    ? stateLabel(assignment.state, t)
+                    : pendingReview ? t('سلّم · ينتظر المراجعة', 'Submitted · awaiting review')
+                      : assignment.state === 'approved' ? t('سلّم · معتمد', 'Submitted · approved')
+                        : assignment.state === 'rejected' ? t('سلّم · مرفوض', 'Submitted · rejected')
+                          : assignment.state === 'changes_requested' ? t('سلّم · مطلوب تعديل', 'Submitted · changes requested')
+                            : hasSubmitted ? t('سلّم', 'Submitted') : t('لم يسلّم بعد', 'Not submitted yet');
+                  const content = <>
+                    <TaskAvatar url={assignment.memberAvatarUrl} />
+                    <span className="ph-task-record-person-copy"><strong>{name}</strong><small>{status}</small></span>
+                    <span className="ph-badge" data-tone={pendingReview ? 'warning' : hasSubmitted ? 'success' : undefined}>{stateLabel(assignment.state, t)}</span>
+                  </>;
+                  return <li key={assignment.key} data-testid="task-submission-person" data-state={assignment.state}>
+                    {kind !== 'member'
+                      ? <Link href={`${taskBaseHref}/${encodeURIComponent(assignment.assignmentId)}`} className="ph-task-record-person" aria-current={selected ? 'page' : undefined}>{content}</Link>
+                      : <div className="ph-task-record-person">{content}</div>}
+                  </li>;
+                })}
+              </ul>
+            )}
             {detail.submissions.length === 0 ? (
               <p className="ph-task-empty-label">{t('لم يتم إرسال أي تسليم بعد.', 'No submissions recorded yet.')}</p>
             ) : (
               <ul className="ph-list">
-                {detail.submissions.map((submission, index) => (
-                  <li key={submission.id} className="ph-list-row">
+                {[...detail.submissions].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).map((submission, index) => {
+                  const submitter = assignmentById.get(submission.assignmentId);
+                  return <li key={submission.id} className="ph-list-row" data-testid="task-submission-entry">
+                    <TaskAvatar url={submitter?.memberAvatarUrl ?? null} />
                     <div style={{ flex: 1 }}>
-                      <strong>{t(`تسليم #${index + 1}`, `Submission #${index + 1}`)}</strong>
+                      <strong>{submitter?.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
+                      <span className="ph-task-history-meta">{t(`تسليم #${index + 1}`, `Submission #${index + 1}`)}</span>
                       {submission.note && <p className="ph-task-history-text">{submission.note}</p>}
                       <span className="ph-task-history-meta">{formatCairoDateTime(submission.submittedAt, locale)}</span>
                     </div>
@@ -1052,17 +1025,34 @@ export function TaskDetailView({
                         {t('رابط التسليم', 'Open submission')}
                       </a>
                     )}
-                  </li>
-                ))}
+                  </li>;
+                })}
               </ul>
             )}
           </section>
 
           <section className="ph-card" data-testid="task-reviews-section">
             <div className="ph-card-head">
-              <h2 className="ph-card-title">{t('قرارات المراجعة', 'Review history')}</h2>
-              <span className="ph-badge">{detail.reviews.length}</span>
+              <h2 className="ph-card-title">{t('قرارات المراجعة', 'Review decisions')}</h2>
+              <span className="ph-badge" data-tone={taskQueue.pending.length ? 'warning' : undefined}>{taskQueue.pending.length} {t('بانتظار قرار', 'awaiting decision')}</span>
             </div>
+            {taskQueue.pending.length > 0 && kind !== 'member' && (
+              <ul className="ph-task-review-queue" data-testid="task-review-queue">
+                {taskQueue.pending.map(({ assignment, latestSubmission }) => {
+                  const selected = assignment.assignmentId === detail.assignment.id;
+                  return <li key={assignment.key} data-testid="task-review-queue-item">
+                    <TaskAvatar url={assignment.memberAvatarUrl} />
+                    <span className="ph-task-record-person-copy">
+                      <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
+                      <small>{latestSubmission ? formatCairoDateTime(latestSubmission.submittedAt, locale) : t('التسليم قيد المراجعة', 'Submission awaiting review')}</small>
+                    </span>
+                    {selected && canDecideReview
+                      ? <button type="button" className="ph-btn-primary" onClick={() => { setComposer('approve'); document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{t('راجع التسليم', 'Review submission')}</button>
+                      : <Link className="ph-btn-secondary" href={`${taskBaseHref}/${encodeURIComponent(assignment.assignmentId)}`}>{t('افتح التسليم', 'Open submission')}</Link>}
+                  </li>;
+                })}
+              </ul>
+            )}
             {detail.reviews.length === 0 ? (
               <p className="ph-task-empty-label">{t('لا توجد مراجعات بعد.', 'No reviews yet.')}</p>
             ) : (
@@ -1082,6 +1072,12 @@ export function TaskDetailView({
                   </li>
                 ))}
               </ul>
+            )}
+            {detail.task.collaborators.length > 0 && kind !== 'member' && (
+              <div className="ph-task-review-context" data-testid="task-collaborators">
+                <strong>{t('المتعاونون', 'Collaborators')}</strong>
+                {detail.task.collaborators.map((person) => <span key={person.id} className="ph-task-review-context-person"><TaskAvatar url={person.avatarUrl} />{person.name}</span>)}
+              </div>
             )}
           </section>
 
@@ -1292,16 +1288,6 @@ export function TaskDetailView({
             </section>
           )}
 
-          {currentAssignment && (
-            <section className="ph-card">
-              <h2 className="ph-card-title">{t('حالة التكليف الحالي', 'Current assignment')}</h2>
-              <div className="ph-task-assignment-status">
-                <span>{currentAssignment.memberName ?? `#${currentAssignment.memberId ?? ''}`}</span>
-                <span className="ph-badge" data-tone={statusTone}>{stateLabel(currentAssignment.state, t)}</span>
-              </div>
-              <small className="ph-task-history-meta">{t(`إصدار التكليف ${detail.assignment.version}`, `Assignment version ${detail.assignment.version}`)}</small>
-            </section>
-          )}
         </aside>
       </div>
 
