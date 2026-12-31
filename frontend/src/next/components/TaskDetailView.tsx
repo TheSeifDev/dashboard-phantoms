@@ -11,6 +11,7 @@ import {
   Award,
   CheckCircle2,
   Clock3,
+  Copy,
   ExternalLink,
   History,
   MessageSquarePlus,
@@ -22,6 +23,7 @@ import {
   Send,
   ShieldCheck,
   UserRound,
+  X,
   XCircle,
 } from 'lucide-react';
 import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input.ts';
@@ -184,6 +186,8 @@ export function TaskDetailView({
   const [reviewNoteText, setReviewNoteText] = useState('');
   const [scorePoints, setScorePoints] = useState('5');
   const [scoreReason, setScoreReason] = useState('');
+  const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
+  const [copiedSubmissionUrl, setCopiedSubmissionUrl] = useState(false);
 
   // Edit task draft state
   const [editTitle, setEditTitle] = useState(detail.task.title);
@@ -468,8 +472,7 @@ export function TaskDetailView({
   const safeReferenceUrl = detail.task.reference ? safeExternalUrl(detail.task.reference.value) : null;
   const currentAssignment = detail.task.assignments.find((assignment) => assignment.assignmentId === detail.assignment.id);
   const taskQueue = taskDetailQueue(detail.task.assignments, detail.submissions);
-  const assignmentById = new Map(detail.task.assignments.map((assignment) => [assignment.assignmentId, assignment]));
-  const taskBaseHref = backHref.replace(/\/$/, '');
+  const selectedReview = taskQueue.people.find(({ assignment }) => assignment.assignmentId === reviewSubmissionId) ?? null;
 
   return (
     <div className="ph-page" data-testid="task-detail" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
@@ -973,67 +976,6 @@ export function TaskDetailView({
 
       <div className="ph-grid-main-aside">
         <div className="ph-task-detail-main">
-          <section className="ph-card" data-testid="task-submissions-section">
-            <div className="ph-card-head">
-              <div>
-                <h2 className="ph-card-title">{t('سجل التسليمات', 'Submission history')}</h2>
-                <p className="ph-task-history-meta">
-                  {t(`${taskQueue.submittedCount} سلّموا · ${taskQueue.waitingCount} لم يسلّموا بعد`, `${taskQueue.submittedCount} submitted · ${taskQueue.waitingCount} yet to submit`)}
-                </p>
-              </div>
-              <span className="ph-badge">{detail.submissions.length}</span>
-            </div>
-            {taskQueue.people.length > 0 && (
-              <ul className="ph-task-record-people" data-testid="task-submission-roster" aria-label={t('حالة تسليم كل عضو', 'Submission status by member')}>
-                {taskQueue.people.map(({ assignment, hasSubmitted, pendingReview }) => {
-                  const name = assignment.memberName ?? t('عضو غير معروف', 'Unknown member');
-                  const selected = assignment.assignmentId === detail.assignment.id;
-                  const status = assignment.state === 'cancelled'
-                    ? stateLabel(assignment.state, t)
-                    : pendingReview ? t('سلّم · ينتظر المراجعة', 'Submitted · awaiting review')
-                      : assignment.state === 'approved' ? t('سلّم · معتمد', 'Submitted · approved')
-                        : assignment.state === 'rejected' ? t('سلّم · مرفوض', 'Submitted · rejected')
-                          : assignment.state === 'changes_requested' ? t('سلّم · مطلوب تعديل', 'Submitted · changes requested')
-                            : hasSubmitted ? t('سلّم', 'Submitted') : t('لم يسلّم بعد', 'Not submitted yet');
-                  const content = <>
-                    <TaskAvatar url={assignment.memberAvatarUrl} />
-                    <span className="ph-task-record-person-copy"><strong>{name}</strong><small>{status}</small></span>
-                    <span className="ph-badge" data-tone={pendingReview ? 'warning' : hasSubmitted ? 'success' : undefined}>{stateLabel(assignment.state, t)}</span>
-                  </>;
-                  return <li key={assignment.key} data-testid="task-submission-person" data-state={assignment.state}>
-                    {kind !== 'member'
-                      ? <Link href={`${taskBaseHref}/${encodeURIComponent(assignment.assignmentId)}`} className="ph-task-record-person" aria-current={selected ? 'page' : undefined}>{content}</Link>
-                      : <div className="ph-task-record-person">{content}</div>}
-                  </li>;
-                })}
-              </ul>
-            )}
-            {detail.submissions.length === 0 ? (
-              <p className="ph-task-empty-label">{t('لم يتم إرسال أي تسليم بعد.', 'No submissions recorded yet.')}</p>
-            ) : (
-              <ul className="ph-list">
-                {[...detail.submissions].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)).map((submission, index) => {
-                  const submitter = assignmentById.get(submission.assignmentId);
-                  return <li key={submission.id} className="ph-list-row" data-testid="task-submission-entry">
-                    <TaskAvatar url={submitter?.memberAvatarUrl ?? null} />
-                    <div style={{ flex: 1 }}>
-                      <strong>{submitter?.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
-                      <span className="ph-task-history-meta">{t(`تسليم #${index + 1}`, `Submission #${index + 1}`)}</span>
-                      {submission.note && <p className="ph-task-history-text">{submission.note}</p>}
-                      <span className="ph-task-history-meta">{formatCairoDateTime(submission.submittedAt, locale)}</span>
-                    </div>
-                    {safeExternalUrl(submission.url) && (
-                      <a href={safeExternalUrl(submission.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="ph-btn-secondary">
-                        <ExternalLink size={14} aria-hidden="true" />
-                        {t('رابط التسليم', 'Open submission')}
-                      </a>
-                    )}
-                  </li>;
-                })}
-              </ul>
-            )}
-          </section>
-
           <section className="ph-card" data-testid="task-reviews-section">
             <div className="ph-card-head">
               <h2 className="ph-card-title">{t('قرارات المراجعة', 'Review decisions')}</h2>
@@ -1049,9 +991,9 @@ export function TaskDetailView({
                       <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
                       <small>{latestSubmission ? formatCairoDateTime(latestSubmission.submittedAt, locale) : t('التسليم قيد المراجعة', 'Submission awaiting review')}</small>
                     </span>
-                    {selected && (canDecideReview || (detail.task.source === 'legacy' && detail.permissions.isManager))
-                      ? <button type="button" className="ph-btn-primary" onClick={() => { if (detail.task.source === 'work') setComposer('approve'); document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{t('راجع التسليم', 'Review submission')}</button>
-                      : <Link className="ph-btn-secondary" href={`${taskBaseHref}/${encodeURIComponent(assignment.assignmentId)}`}>{t('افتح التسليم', 'Open submission')}</Link>}
+                    <button type="button" className={selected ? 'ph-btn-primary' : 'ph-btn-secondary'} onClick={() => { setCopiedSubmissionUrl(false); setReviewSubmissionId(assignment.assignmentId); }}>
+                      {selected ? t('راجع التسليم', 'Review submission') : t('افتح التسليم', 'Open submission')}
+                    </button>
                   </li>;
                 })}
               </ul>
@@ -1083,6 +1025,59 @@ export function TaskDetailView({
               </div>
             )}
           </section>
+
+          {selectedReview && kind !== 'member' && (
+            <div className="ph-task-review-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewSubmissionId(null); }}>
+              <section className="ph-task-review-modal" role="dialog" aria-modal="true" aria-labelledby="task-review-modal-title" data-testid="task-review-modal">
+                <div className="ph-card-head">
+                  <div className="ph-task-review-modal-person">
+                    <TaskAvatar url={selectedReview.assignment.memberAvatarUrl} />
+                    <div>
+                      <h2 id="task-review-modal-title" className="ph-card-title">{selectedReview.assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</h2>
+                      <p className="ph-task-history-meta">{t('تفاصيل التسليم للمراجعة', 'Submission details for review')}</p>
+                    </div>
+                  </div>
+                  <button type="button" className="ph-icon-btn" aria-label={t('إغلاق تفاصيل التسليم', 'Close submission details')} onClick={() => setReviewSubmissionId(null)}><X size={18} /></button>
+                </div>
+                <div className="ph-task-review-modal-status">
+                  <span className="ph-badge" data-tone="warning">{stateLabel(selectedReview.assignment.state, t)}</span>
+                  {selectedReview.latestSubmission && <span className="ph-task-history-meta">{formatCairoDateTime(selectedReview.latestSubmission.submittedAt, locale)}</span>}
+                </div>
+                {selectedReview.latestSubmission ? (
+                  <div className="ph-task-review-modal-body">
+                    <div className="ph-task-review-detail-block">
+                      <span className="ph-label-text">{t('تفاصيل ما أرسله العضو', 'What the member submitted')}</span>
+                      <p className="ph-task-review-note">{selectedReview.latestSubmission.note || t('لم يرسل العضو ملاحظات نصية.', 'No text note was provided.')}</p>
+                    </div>
+                    {safeExternalUrl(selectedReview.latestSubmission.url) && (
+                      <div className="ph-task-review-link-row">
+                        <a href={safeExternalUrl(selectedReview.latestSubmission.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="ph-task-review-link" dir="ltr">
+                          <ExternalLink size={15} aria-hidden="true" />
+                          <span>{selectedReview.latestSubmission.url}</span>
+                        </a>
+                        <button type="button" className="ph-btn-secondary" onClick={async () => {
+                          const submissionUrl = safeExternalUrl(selectedReview.latestSubmission?.url);
+                          if (!submissionUrl) return;
+                          try { await navigator.clipboard.writeText(submissionUrl); setCopiedSubmissionUrl(true); } catch { setCopiedSubmissionUrl(false); }
+                        }}>
+                          <Copy size={15} aria-hidden="true" />
+                          {copiedSubmissionUrl ? t('تم النسخ', 'Copied') : t('نسخ الرابط', 'Copy link')}
+                        </button>
+                      </div>
+                    )}
+                    {!safeExternalUrl(selectedReview.latestSubmission.url) && <p className="ph-task-history-meta">{t('لا يوجد رابط مرفق بهذا التسليم.', 'No link was attached to this submission.')}</p>}
+                  </div>
+                ) : (
+                  <p className="ph-task-empty-label">{t('لا توجد تفاصيل تسليم متاحة بعد.', 'No submission details are available yet.')}</p>
+                )}
+                {(canDecideReview || (detail.task.source === 'legacy' && detail.permissions.isManager)) && (
+                  <div className="ph-task-review-modal-actions">
+                    <button type="button" className="ph-btn-primary" onClick={() => { setReviewSubmissionId(null); if (detail.task.source === 'work') setComposer('approve'); document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{t('ابدأ المراجعة', 'Start review')}</button>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
 
           <section className="ph-card" data-testid="task-timeline-section">
             <div className="ph-card-head">

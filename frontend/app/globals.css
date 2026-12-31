@@ -2400,6 +2400,18 @@
 .ph-task-legacy-actions, .ph-task-legacy-form { display: grid; gap: 16px; min-width: 0; }
 .ph-task-legacy-form .ph-textarea { min-height: 96px; }
 .ph-task-legacy-actions .ph-card-head { gap: 16px; flex-wrap: wrap; }
+.ph-task-review-modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgb(4 7 16 / 72%); backdrop-filter: blur(8px); }
+.ph-task-review-modal { width: min(620px, 100%); max-height: min(720px, calc(100dvh - 40px)); overflow: auto; display: grid; gap: 18px; padding: 22px; border: 1px solid var(--glass-border); border-radius: 22px; background: var(--surface, #111522); box-shadow: var(--shadow-lg); }
+.ph-task-review-modal-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ph-task-review-modal-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--glass-hairline); }
+.ph-task-review-modal-body { display: grid; gap: 16px; }
+.ph-task-review-detail-block { display: grid; gap: 8px; }
+.ph-label-text { color: var(--text-muted); font-size: 12px; font-weight: 800; }
+.ph-task-review-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; color: var(--text); }
+.ph-task-review-link-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ph-task-review-link { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; padding: 11px 12px; border: 1px solid var(--glass-border); border-radius: 12px; color: var(--primary); text-decoration: none; }
+.ph-task-review-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-task-review-modal-actions { display: flex; justify-content: flex-end; padding-top: 4px; }
 .ph-task-record-people, .ph-task-review-queue { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
 .ph-task-record-people { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ph-task-record-person, .ph-task-review-queue li { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 58px; padding: 9px 11px; border: 1px solid var(--glass-hairline); border-radius: 12px; background: var(--glass-bg-soft); color: var(--text); text-decoration: none; }
@@ -2416,6 +2428,7 @@ a.ph-task-record-person:hover, a.ph-task-record-person:focus-visible { border-co
 .ph-task-review-context-person .ph-task-record-avatar { width: 24px; height: 24px; flex-basis: 24px; }
 @media (max-width: 780px) { .ph-task-record-people { grid-template-columns: 1fr; } }
 @media (max-width: 460px) { .ph-task-review-queue li { flex-wrap: wrap; } .ph-task-review-queue li > .ph-btn-primary, .ph-task-review-queue li > .ph-btn-secondary { width: 100%; } }
+@media (max-width: 460px) { .ph-task-review-modal-backdrop { padding: 10px; align-items: end; } .ph-task-review-modal { max-height: calc(100dvh - 20px); padding: 18px; border-radius: 18px 18px 12px 12px; } .ph-task-review-link-row { align-items: stretch; flex-direction: column; } .ph-task-review-link { min-height: 44px; } .ph-task-review-link-row .ph-btn-secondary, .ph-task-review-modal-actions .ph-btn-primary { width: 100%; justify-content: center; } }
 .ph-task-timeline { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
 .ph-task-timeline li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 9px; padding: 8px 0; }
 .ph-task-timeline li + li { border-top: 1px solid var(--glass-hairline); }
