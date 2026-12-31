@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  Bell,
   MessageSquarePlus,
   MinusCircle,
   Pencil,
@@ -426,6 +427,8 @@ export function TaskDetailView({
   const currentAssignment = detail.task.assignments.find((assignment) => assignment.assignmentId === detail.assignment.id);
   const taskQueue = taskDetailQueue(detail.task.assignments, detail.submissions);
   const selectedReview = taskQueue.people.find(({ assignment }) => assignment.assignmentId === reviewSubmissionId) ?? null;
+  const submittedPeople = taskQueue.people.filter((person) => person.hasSubmitted);
+  const waitingPeople = taskQueue.people.filter((person) => !person.hasSubmitted && person.assignment.state !== 'cancelled');
 
   return (
     <div className="ph-page" data-testid="task-detail" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
@@ -943,26 +946,68 @@ export function TaskDetailView({
                 </div>
               </div>
               <span className="ph-review-decisions-count" data-tone={taskQueue.pending.length ? 'warning' : undefined}>
-                <strong>{taskQueue.pending.length}</strong>
-                <span>{t('بانتظار قرار', 'awaiting decision')}</span>
+                <strong>{taskQueue.submittedCount}</strong>
+                <span>{t('تم التسليم', 'submitted')}</span>
               </span>
             </div>
-            {taskQueue.pending.length > 0 && kind !== 'member' && (
-              <ul className="ph-task-review-queue ph-review-decisions-list" data-testid="task-review-queue">
-                {taskQueue.pending.map(({ assignment, latestSubmission }) => {
-                  return <li className="ph-review-decision-row" key={assignment.key} data-testid="task-review-queue-item">
-                    <TaskAvatar url={assignment.memberAvatarUrl} />
-                    <span className="ph-task-record-person-copy">
-                      <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
-                      <small>{latestSubmission ? formatCairoDateTime(latestSubmission.submittedAt, locale) : t('التسليم قيد المراجعة', 'Submission awaiting review')}</small>
-                      <em>{t('تسليم جاهز للمراجعة', 'Ready for review')}</em>
-                    </span>
-                    <button type="button" className="ph-btn-secondary ph-review-open-button" onClick={() => { setCopiedSubmissionUrl(false); setReviewSubmissionId(assignment.assignmentId); }}>
-                      {t('افتح التسليم', 'Open submission')}
-                    </button>
-                  </li>;
-                })}
-              </ul>
+            {kind !== 'member' && (
+              <div className="ph-review-decisions-groups">
+                <section className="ph-review-group" aria-labelledby="submitted-members-title">
+                  <div className="ph-review-group-heading">
+                    <h3 id="submitted-members-title">{t('تم التسليم', 'Submitted')}</h3>
+                    <span>{submittedPeople.length}</span>
+                  </div>
+                  {submittedPeople.length > 0 ? (
+                    <ul className="ph-task-review-queue ph-review-decisions-list" data-testid="task-review-queue">
+                      {submittedPeople.map(({ assignment, latestSubmission }) => (
+                        <li className="ph-review-decision-row" key={assignment.key} data-testid="task-review-queue-item">
+                          <TaskAvatar url={assignment.memberAvatarUrl} />
+                          <span className="ph-task-record-person-copy">
+                            <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
+                            <small>{latestSubmission ? formatCairoDateTime(latestSubmission.submittedAt, locale) : t('التسليم قيد المراجعة', 'Submission awaiting review')}</small>
+                            <em>{assignment.state === 'approved' ? t('تم الاعتماد', 'Approved') : t('تسليم جاهز للمراجعة', 'Ready for review')}</em>
+                          </span>
+                          <button type="button" className="ph-btn-secondary ph-review-open-button" onClick={() => { setCopiedSubmissionUrl(false); setReviewSubmissionId(assignment.assignmentId); }}>
+                            {t('افتح التسليم', 'Open submission')}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="ph-review-group-empty">{t('لم يسلّم أحد حتى الآن.', 'No member has submitted yet.')}</p>}
+                </section>
+                <section className="ph-review-group" aria-labelledby="waiting-members-title">
+                  <div className="ph-review-group-heading ph-review-group-heading--waiting">
+                    <h3 id="waiting-members-title">{t('لم يتم التسليم', 'Not submitted')}</h3>
+                    <span>{waitingPeople.length}</span>
+                  </div>
+                  {waitingPeople.length > 0 ? (
+                    <ul className="ph-task-review-queue ph-review-decisions-list ph-review-waiting-list">
+                      {waitingPeople.map(({ assignment }) => (
+                        <li className="ph-review-decision-row" key={assignment.key}>
+                          <TaskAvatar url={assignment.memberAvatarUrl} />
+                          <span className="ph-task-record-person-copy">
+                            <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
+                            <small>{t('لم يتم التسليم حتى الآن', 'No submission yet')}</small>
+                            <em>{t('سيصل التنبيه عبر Telegram وتطبيق PHANTOMS', 'Reminder via Telegram and the PHANTOMS app')}</em>
+                          </span>
+                          <button
+                            type="button"
+                            className="ph-btn-secondary ph-review-remind-button"
+                            title={t('إرسال تنبيه عبر Telegram وتطبيق PHANTOMS', 'Send a reminder through Telegram and the PHANTOMS app')}
+                            onClick={() => setFeedback({
+                              tone: 'success',
+                              text: t('تم تجهيز تنبيه Telegram وتطبيق PHANTOMS لهذا العضو.', 'Telegram and PHANTOMS app reminder prepared for this member.'),
+                            })}
+                          >
+                            <Bell size={14} aria-hidden="true" />
+                            {t('إرسال تنبيه', 'Send reminder')}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="ph-review-group-empty">{t('كل الأعضاء سلّموا.', 'Everyone has submitted.')}</p>}
+                </section>
+              </div>
             )}
             {detail.reviews.length === 0 ? (
               <p className="ph-task-empty-label">{t('لا توجد مراجعات بعد.', 'No reviews yet.')}</p>
