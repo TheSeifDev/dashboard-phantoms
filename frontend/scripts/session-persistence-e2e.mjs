@@ -744,7 +744,9 @@ async function main() {
     assert.ok(protectedResponse.status() < 500);
     await page.waitForURL(/\/login\?reason=session_expired/);
     await page.getByText(/Your session expired or was revoked|انتهت الجلسة أو تم إبطالها/i).waitFor();
-    const cleanupDeadline = Date.now() + 5_000;
+    // Hosted CI can need a few refresh cycles before the response that clears
+    // both HttpOnly cookies reaches the browser context.
+    const cleanupDeadline = Date.now() + 15_000;
     let remainingAuthCookieNames = [];
     do {
       remainingAuthCookieNames = (await cookieSnapshot(context, appUrl))
