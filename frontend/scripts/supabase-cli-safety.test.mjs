@@ -36,7 +36,7 @@ test('local inventory confirms the production-applied task v2 and keeps the new 
   const pendingEntries = entries.filter((entry) => entry.production_status === 'not_applied');
   const pending = pendingEntries.length;
   const applied = entries.length - pending;
-  assert.equal(pending, 1);
+  assert.equal(pending, 2);
   assert.equal(applied, 87);
   const taskModelV2 = entries.find((entry) => entry.version === '20261227190000');
   assert.equal(taskModelV2?.name, 'work_task_model_v2');
@@ -47,6 +47,9 @@ test('local inventory confirms the production-applied task v2 and keeps the new 
   assert.equal(taskProjection?.remote_applied_timestamp, null);
   assert.equal(taskProjection?.canonical_repository_filename,
     'backend/supabase/migrations/20261227230000_work_canonical_task_projection.sql');
+  const legacyTaskCommands = pendingEntries.find((entry) => entry.version === '20261230190000');
+  assert.equal(legacyTaskCommands?.name, 'work_legacy_task_commands');
+  assert.equal(legacyTaskCommands?.remote_applied_timestamp, null);
   const pendingScopeFix = entries.find((entry) => entry.version === '20261126130000');
   assert.equal(pendingScopeFix?.name, 'team_rpc_scope_isolation');
   assert.equal(pendingScopeFix?.production_status, 'applied');
