@@ -7,9 +7,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
   CheckCircle2,
-  Clock3,
   Copy,
   ExternalLink,
   MessageSquarePlus,
@@ -435,30 +433,9 @@ export function TaskDetailView({
           </Link>
           <h1 className="ph-page-title">{detail.task.title}</h1>
           {detail.task.description && <p className="ph-page-desc ph-task-detail-description">{detail.task.description}</p>}
-          <div className="ph-task-detail-badges">
-            {collaboratorOnlyView
-              ? <span className="ph-badge" data-tone="primary" data-testid="task-collaborator-view">{t('متعاون · عرض فقط', 'Collaborator · view only')}</span>
-              : <span className="ph-badge" data-tone={statusTone} data-testid="task-detail-status">{stateLabel(state, t)}</span>}
-            <span className="ph-badge" data-tone="primary" dir="ltr">+{detail.task.points} {t('نقطة أساسية', 'base pts')}</span>
-            {detail.task.bonus > 0 && <span className="ph-badge" data-tone="success" dir="ltr">+{detail.task.bonus} {t('مكافأة', 'bonus')}</span>}
-            {detail.task.minus > 0 && <span className="ph-badge" data-tone="danger" dir="ltr">−{detail.task.minus} {t('خصم', 'minus')}</span>}
-            <span className="ph-badge" data-tone={detail.task.scoreImpact < 0 ? 'danger' : 'success'} data-testid="task-detail-score-impact">
-              <Award size={13} aria-hidden="true" />
-              <span dir="ltr">{detail.task.scoreImpact > 0 ? '+' : ''}{detail.task.scoreImpact}</span> {t('أثر النقاط', 'score impact')}
-            </span>
-            {detail.task.deadline && (
-              <span className="ph-badge" data-tone={detail.task.overdue ? 'danger' : undefined}>
-                <Clock3 size={13} aria-hidden="true" />
-                {formatCairoDateTime(detail.task.deadline, locale)}
-              </span>
-            )}
-            {detail.task.taskUpdatedAt && (
-              <span className="ph-badge">{t('آخر تحديث', 'Updated')}: {formatCairoDateTime(detail.task.taskUpdatedAt, locale)}</span>
-            )}
-            {detail.task.category && <span className="ph-badge">{detail.task.category}</span>}
-            {detail.task.teamName && <span className="ph-badge">{detail.task.teamName}</span>}
-            {detail.task.createdByName && <span className="ph-badge">{t('أنشأها', 'Created by')}: {detail.task.createdByName}</span>}
-          </div>
+          <span className="sr-only" data-testid="task-detail-status">
+            {collaboratorOnlyView ? t('متعاون · عرض فقط', 'Collaborator · view only') : stateLabel(state, t)}
+          </span>
         </div>
         <div className="ph-task-detail-hero-side">
           <div className="ph-task-detail-summary" aria-label={t('ملخص المهمة', 'Task summary')}>
@@ -468,7 +445,7 @@ export function TaskDetailView({
             </div>
             <div className="ph-task-detail-summary-item">
               <span>{t('أثر النقاط', 'Score impact')}</span>
-              <strong dir="ltr" data-tone={detail.task.scoreImpact < 0 ? 'danger' : 'success'}>{detail.task.scoreImpact > 0 ? '+' : ''}{detail.task.scoreImpact}</strong>
+              <strong dir="ltr" data-tone={detail.task.scoreImpact < 0 ? 'danger' : 'success'} data-testid="task-detail-score-impact">{detail.task.scoreImpact > 0 ? '+' : ''}{detail.task.scoreImpact}</strong>
             </div>
             <div className="ph-task-detail-summary-item">
               <span>{t('الأعضاء', 'Members')}</span>
