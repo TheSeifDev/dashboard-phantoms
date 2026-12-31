@@ -76,7 +76,11 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
     const query = new URLSearchParams({ taskId, kind });
     if (teamId) query.set('teamId', teamId);
     const targetsQuery = new URLSearchParams({ kind });
-    if (detail.task.teamId) targetsQuery.set('team', detail.task.teamId);
+    // Admin/Owner editing is globally scoped. Passing the task's team here
+    // incorrectly turns the target lookup into a team-scoped authorization
+    // check and can reject a valid Owner session. Team workspace passes its
+    // already-authorized team id explicitly.
+    if (kind === 'team' && teamId) targetsQuery.set('team', teamId);
     try {
       const [snapshotResponse, targetsResponse] = await Promise.all([
         fetch(`/api/work/legacy-task?${query}`, { cache: 'no-store' }),
