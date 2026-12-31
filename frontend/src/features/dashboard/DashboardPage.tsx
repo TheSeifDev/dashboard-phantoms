@@ -24,7 +24,7 @@ import { resolveDashboardQueryState } from './dashboardqueryState';
 import { contributionCoverageDate, getCairoDate } from './taskContributions';
 import { useTaskContributions } from './useTaskContributions';
 import { buildTeamActivity, bucketSeries, cairoDayOf, cumulativeSeries, recordsOnDay } from './teamActivity';
-import { useGithubLinks, useGithubTeamCalendars } from './useGithubTeam';
+import { useGithubLinks, useGithubRoster, useGithubTeamCalendars } from './useGithubTeam';
 import { readGithubSyncPreference, writeGithubSyncPreference } from './github';
 import './dashboard.css';
 
@@ -69,6 +69,14 @@ export default function DashboardPage() {
   const [githubEnabled, setGithubEnabled] = useState(readGithubSyncPreference);
   const ready = dashboardState.status === 'ready' ? dashboardState.data : null;
   const availableMembers = useMemo(() => ready?.members ?? [], [ready]);
+  const githubRosterQuery = useGithubRoster(Boolean(ready));
+  const githubRoster = useMemo(() => {
+    const byMember = new Map((githubRosterQuery.data ?? []).map((entry) => [entry.memberId, entry.handle]));
+    return availableMembers.map((member) => ({
+      ...member,
+      github_handle: byMember.get(member.id) ?? member.github_handle ?? null,
+    }));
+  }, [availableMembers, githubRosterQuery.data]);
   const selectedMember = availableMembers.find((member) => member.id === selectedMemberId) ?? null;
   const effectiveMemberId = selectedMember?.id ?? null;
   const currentYear = Number(getCairoDate().slice(0, 4));
@@ -77,7 +85,7 @@ export default function DashboardPage() {
     [currentYear],
   );
   const contributionQuery = useTaskContributions(year, effectiveMemberId);
-  const githubLinks = useGithubLinks(availableMembers);
+  const githubLinks = useGithubLinks(githubRoster);
   const dataYear = contributionQuery.data?.year ?? year;
   const github = useGithubTeamCalendars(githubLinks, dataYear, currentYear, githubEnabled && githubLinks.length > 0);
   const metrics = useMemo(
@@ -87,9 +95,9 @@ export default function DashboardPage() {
   const people = useMemo(() => {
     const map = new Map<number, PersonInfo>();
     const handles = new Map(githubLinks.map((link) => [link.memberId, link.handle]));
-    for (const member of availableMembers) map.set(member.id, { name: member.full_name, handle: handles.get(member.id) ?? null });
+    for (const member of githubRoster) map.set(member.id, { name: member.full_name, handle: handles.get(member.id) ?? null });
     return map;
-  }, [availableMembers, githubLinks]);
+  }, [githubRoster, githubLinks]);
   const activity = useMemo(() => {
     if (!ready || !contributionQuery.data) return null;
     return buildTeamActivity({

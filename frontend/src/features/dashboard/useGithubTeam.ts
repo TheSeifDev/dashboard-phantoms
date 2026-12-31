@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import type { Member } from '../../types/db';
+import { supabase } from '../../lib/supabase/client';
 import { fetchGithubCalendar, fetchGithubEvents, resolveGithubHandle, type GithubCalendar, type GithubEvent } from './github';
 import type { GithubLink } from './teamActivity';
+import { getCairoDate } from './taskContributions';
 
 export interface GithubTeamState {
   links: GithubLink[];
@@ -11,6 +13,45 @@ export interface GithubTeamState {
   failed: number;
   loading: number;
   isFetching: boolean;
+}
+
+export interface GithubRosterEntry {
+  memberId: number;
+  handle: string;
+}
+
+/**
+ * The dashboard member list is intentionally permission-scoped and does not
+ * always carry custom_fields. The canonical team-insights RPC exposes only
+ * the safe member id/handle projection, so use it to complete the avatar and
+ * contribution roster without exposing tokens or broadening member access.
+ */
+export function useGithubRoster(enabled = true) {
+  const year = Number(getCairoDate().slice(0, 4));
+  return useQuery({
+    queryKey: ['github-roster', year],
+    enabled,
+    staleTime: 10 * 60_000,
+    retry: false,
+    queryFn: async (): Promise<GithubRosterEntry[]> => {
+      const rpc = supabase.rpc as unknown as (
+        name: string,
+        args: Record<string, unknown>,
+      ) => Promise<{ data: unknown; error: { message: string } | null }>;
+      const { data, error } = await rpc('get_member_team_insights', { p_year: year });
+      if (error) throw error;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
+      const roster = (data as { roster?: unknown }).roster;
+      if (!Array.isArray(roster)) return [];
+      return roster.flatMap((entry) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+        const raw = entry as { member_id?: unknown; github_handle?: unknown };
+        if (!Number.isSafeInteger(raw.member_id) || typeof raw.github_handle !== 'string') return [];
+        const handle = resolveGithubHandle({ github_handle: raw.github_handle, custom_fields: {}, portfolio_url: null });
+        return handle ? [{ memberId: raw.member_id as number, handle }] : [];
+      });
+    },
+  });
 }
 
 /** Members whose profile already carries a GitHub handle (custom field or github.com portfolio). */
