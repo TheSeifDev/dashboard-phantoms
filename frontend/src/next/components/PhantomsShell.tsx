@@ -946,7 +946,7 @@ export function PhantomsShell({
             </div>
           </div>
 
-          <div className="ph-topbar-right">
+          <div className="ph-topbar-search">
             <button
               type="button"
               className="ph-search-btn"
@@ -962,7 +962,9 @@ export function PhantomsShell({
               <span className="ph-search-btn-text">{t('بحث…', 'Search…')}</span>
               <kbd className="ph-kbd ph-hide-md">⌘K</kbd>
             </button>
+          </div>
 
+          <div className="ph-topbar-right">
             {createActions.length > 0 && createMenu}
 
             {bellHref && (
