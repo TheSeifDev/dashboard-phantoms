@@ -425,7 +425,7 @@ export function TaskDetailView({
 
   return (
     <div className="ph-page" data-testid="task-detail" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <div className={`ph-task-detail-top${detail.task.source === 'legacy' ? ' has-management' : ''}`}>
+      <div className="ph-task-detail-top">
         <section className="ph-page-header ph-task-detail-hero">
           <div className="ph-task-detail-hero-copy">
           <Link href={backHref} onClick={handleBackNavigation} className="ph-page-kicker" style={{ textDecoration: 'none', marginBottom: 8 }}>
@@ -457,6 +457,7 @@ export function TaskDetailView({
               <strong>{detail.reviews.length}</strong>
             </div>
           </div>
+          {detail.task.source === 'legacy' && <LegacyTaskActions detail={detail} kind={kind} teamId={teamId} />}
           {canEdit && (
             <button
               type="button"
@@ -470,11 +471,6 @@ export function TaskDetailView({
           )}
           </div>
         </section>
-        {detail.task.source === 'legacy' && (
-          <div className="ph-task-detail-top-management">
-            <LegacyTaskActions detail={detail} kind={kind} teamId={teamId} />
-          </div>
-        )}
       </div>
 
       {feedback && (
