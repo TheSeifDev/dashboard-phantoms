@@ -144,8 +144,8 @@
   --sidebar-focus-ring: #79818F;
   /* Type */
   --font-arabic: "IBM Plex Sans Arabic", "Inter", system-ui, sans-serif;
-  --font-english: "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Inter", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-english: "Montserrat", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display: "Montserrat", "IBM Plex Sans Arabic", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   /* Layout */
   --touch: 44px;

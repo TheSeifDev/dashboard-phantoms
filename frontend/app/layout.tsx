@@ -1,21 +1,21 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { Cairo, JetBrains_Mono, Plus_Jakarta_Sans } from 'next/font/google';
+import { IBM_Plex_Sans_Arabic, JetBrains_Mono, Montserrat } from 'next/font/google';
 import { ClientBootstrap } from '../src/next/components/ClientBootstrap';
 import './globals.css';
 
-const cairo = Cairo({
+const arabic = IBM_Plex_Sans_Arabic({
   subsets: ['arabic', 'latin'],
-  weight: ['400', '500', '600', '700', '800'],
+  weight: ['400', '500', '600', '700'],
   display: 'swap',
-  variable: '--font-cairo',
+  variable: '--font-arabic',
 });
 
-const plusJakarta = Plus_Jakarta_Sans({
+const english = Montserrat({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700', '800'],
+  weight: ['400', '500', '600', '700', '800', '900'],
   display: 'swap',
-  variable: '--font-jakarta',
+  variable: '--font-english',
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -49,7 +49,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html
       lang="ar"
       dir="rtl"
-      className={`${cairo.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
+      className={`${arabic.variable} ${english.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>
