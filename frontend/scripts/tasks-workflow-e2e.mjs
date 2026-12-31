@@ -1311,10 +1311,9 @@ async function main() {
     // Open a legacy task detail via encoded ID (legacy%3A101%3A41) — must NOT 404
     await page.locator('[data-source="legacy"]').filter({ hasText: 'Legacy API Audit' }).first().click();
     await page.getByTestId('task-detail').waitFor({ timeout: 15_000 });
-    await page.getByTestId('legacy-task-info').waitFor();
     await page.getByTestId('legacy-task-actions').waitFor();
-    await page.getByTestId('task-detail-source-legacy').waitFor();
-    assert.ok(await page.getByText('legacy:101').isVisible(), 'Original legacy task ID must be preserved.');
+    assert.equal(await page.getByTestId('legacy-task-info').count(), 0, 'The legacy warning banner must not be shown.');
+    assert.equal(await page.getByTestId('task-detail-source-legacy').count(), 0, 'Legacy/source tags must not be shown in task details.');
     await page.getByTestId('action-edit-legacy-task').click();
     await page.getByTestId('legacy-task-edit-form').waitFor();
     await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Legacy API Audit Updated');
@@ -1518,16 +1517,12 @@ async function main() {
     await page.getByTestId('confirm-review-submit').click();
     await page.getByTestId('task-detail-status').filter({ hasText: /Approved/i }).waitFor({ timeout: 15_000 });
 
-    // Verify score impact = +13 (10 base + 5 bonus - 2 minus) and full timeline
+    // Verify score impact = +13 (10 base + 5 bonus - 2 minus); task timeline is intentionally hidden.
     const scoreImpactText = await page.getByTestId('task-detail-score-impact').textContent();
     assert.ok(scoreImpactText?.includes('+13'), `Expected +13 score impact, got: ${scoreImpactText}`);
-    await page.getByTestId('task-timeline-section').waitFor();
-    const timelineText = await page.getByTestId('task-timeline-section').textContent();
-    assert.ok(timelineText?.includes('Review started'), 'Timeline must show review_started transition.');
-    assert.ok(timelineText?.includes('Changes requested'), 'Timeline must show changes_requested transition.');
-    assert.ok(timelineText?.includes('Task approved'), 'Timeline must show approval transition.');
-    await saveShot(page, '05-approved-task-detail-timeline-ledger.png');
-    say('Steps 10, 14 & 15: Monitor added bonus (+5), minus (-2), approved (+10 -> net +13), and full timeline verified.');
+    assert.equal(await page.getByTestId('task-timeline-section').count(), 0, 'The full task timeline must not be shown.');
+    await saveShot(page, '05-approved-task-detail-ledger.png');
+    say('Steps 10, 14 & 15: Monitor added bonus (+5), minus (-2), approved (+10 -> net +13), and the task timeline remained hidden.');
 
     // =========================================================================
     // 13 & Task Edit Audit: Owner creates Task #2 (minus: 3), edits metadata, Member submits, Owner rejects with reason

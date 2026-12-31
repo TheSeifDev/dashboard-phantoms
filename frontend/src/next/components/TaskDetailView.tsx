@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import {
-  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Award,
@@ -13,7 +12,6 @@ import {
   Clock3,
   Copy,
   ExternalLink,
-  History,
   MessageSquarePlus,
   MinusCircle,
   Pencil,
@@ -80,53 +78,6 @@ function roleLabel(role: string | null | undefined, t: (ar: string, en: string) 
   };
   const match = labels[role];
   return match ? t(match[0], match[1]) : role;
-}
-
-function deadlineStateLabel(state: string | null | undefined, t: (ar: string, en: string) => string): string | null {
-  if (!state) return null;
-  const labels: Record<string, [string, string]> = {
-    on_time: ['في الوقت', 'On time'],
-    overdue: ['متأخرة', 'Overdue'],
-    completed: ['مكتملة', 'Completed'],
-    no_deadline: ['بدون موعد نهائي', 'No deadline'],
-  };
-  const match = labels[state];
-  return match ? t(match[0], match[1]) : state;
-}
-
-function timelineEventLabel(type: string, t: (ar: string, en: string) => string): string {
-  const labels: Record<string, [string, string]> = {
-    created: ['تم إنشاء المهمة', 'Task created'],
-    task_created: ['تم إنشاء المهمة', 'Task created'],
-    edited: ['تم تعديل المهمة', 'Task edited'],
-    updated: ['تم تحديث المهمة', 'Task updated'],
-    task_updated: ['تم تحديث المهمة', 'Task updated'],
-    assigned: ['تم إسناد المهمة', 'Task assigned'],
-    task_assigned: ['تم إسناد المهمة', 'Task assigned'],
-    task_reassigned: ['تحديث قائمة المكلفين', 'Assignment updated'],
-    started: ['بدأ العمل', 'Work started'],
-    task_started: ['بدأ العمل', 'Work started'],
-    submitted: ['تم التسليم للمراجعة', 'Submitted for review'],
-    task_submitted: ['تم التسليم للمراجعة', 'Submitted for review'],
-    review_started: ['بدأت المراجعة', 'Review started'],
-    task_review_started: ['بدأت المراجعة', 'Review started'],
-    review_note_added: ['أُضيفت ملاحظة مراجعة', 'Review note added'],
-    task_review_note: ['أُضيفت ملاحظة مراجعة', 'Review note added'],
-    score_adjusted: ['تعديل نقاط (مكافأة / خصم)', 'Score adjusted (bonus / minus)'],
-    task_score_adjusted: ['تعديل نقاط (مكافأة / خصم)', 'Score adjusted (bonus / minus)'],
-    assignment_reviewed: ['قرار مراجعة', 'Review decision'],
-    reviewed: ['تمت مراجعة التسليم', 'Submission reviewed'],
-    approved: ['تم اعتماد المهمة', 'Task approved'],
-    task_approved: ['تم اعتماد المهمة', 'Task approved'],
-    rejected: ['تم رفض التسليم', 'Submission rejected'],
-    task_rejected: ['تم رفض التسليم', 'Submission rejected'],
-    revision_requested: ['طُلب تعديل التسليم', 'Changes requested'],
-    task_revision_requested: ['طُلب تعديل التسليم', 'Changes requested'],
-    changes_requested: ['طُلب تعديل التسليم', 'Changes requested'],
-    cancelled: ['تم إلغاء المهمة', 'Task cancelled'],
-  };
-  const label = labels[type];
-  return label ? t(label[0], label[1]) : t('حدث في سجل المهمة', type.replaceAll('_', ' '));
 }
 
 function auditFieldLabel(key: string, t: (ar: string, en: string) => string): string {
@@ -476,7 +427,7 @@ export function TaskDetailView({
 
   return (
     <div className="ph-page" data-testid="task-detail" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <section className="ph-page-header">
+      <section className="ph-page-header ph-task-detail-hero">
         <div>
           <Link href={backHref} onClick={handleBackNavigation} className="ph-page-kicker" style={{ textDecoration: 'none', marginBottom: 8 }}>
             {locale === 'ar' ? <ArrowRight size={14} aria-hidden="true" /> : <ArrowLeft size={14} aria-hidden="true" />}
@@ -488,11 +439,6 @@ export function TaskDetailView({
             {collaboratorOnlyView
               ? <span className="ph-badge" data-tone="primary" data-testid="task-collaborator-view">{t('متعاون · عرض فقط', 'Collaborator · view only')}</span>
               : <span className="ph-badge" data-tone={statusTone} data-testid="task-detail-status">{stateLabel(state, t)}</span>}
-            {detail.task.source === 'legacy' && (
-              <span className="ph-badge" data-tone="info" data-testid="task-detail-source-legacy">
-                {t('سجل سابق', 'Legacy')} · {detail.task.taskId}
-              </span>
-            )}
             <span className="ph-badge" data-tone="primary" dir="ltr">+{detail.task.points} {t('نقطة أساسية', 'base pts')}</span>
             {detail.task.bonus > 0 && <span className="ph-badge" data-tone="success" dir="ltr">+{detail.task.bonus} {t('مكافأة', 'bonus')}</span>}
             {detail.task.minus > 0 && <span className="ph-badge" data-tone="danger" dir="ltr">−{detail.task.minus} {t('خصم', 'minus')}</span>}
@@ -509,7 +455,6 @@ export function TaskDetailView({
             {detail.task.taskUpdatedAt && (
               <span className="ph-badge">{t('آخر تحديث', 'Updated')}: {formatCairoDateTime(detail.task.taskUpdatedAt, locale)}</span>
             )}
-            <span className="ph-badge">{detail.task.priority}</span>
             {detail.task.category && <span className="ph-badge">{detail.task.category}</span>}
             {detail.task.teamName && <span className="ph-badge">{detail.task.teamName}</span>}
             {detail.task.createdByName && <span className="ph-badge">{t('أنشأها', 'Created by')}: {detail.task.createdByName}</span>}
@@ -531,18 +476,6 @@ export function TaskDetailView({
       {feedback && (
         <div className="ph-alert" data-tone={feedback.tone} role="status" data-testid="task-action-feedback">
           {feedback.text}
-        </div>
-      )}
-
-      {!detail.task.actionable && detail.task.source === 'legacy' && (
-        <div className="ph-alert" data-tone="info" data-testid="legacy-task-info">
-          <AlertCircle size={16} aria-hidden="true" />
-          <span>
-            {t(
-              'هذه مهمة من السجل السابق. تُحفظ هويتها وسجلها ونقاطها التاريخية، وتُراجع التعديلات والتسليمات عبر صلاحيات الخادم.',
-              'This legacy task retains its identity, history, and historical scores. Edits and submissions are checked by the server.',
-            )}
-          </span>
         </div>
       )}
 
@@ -1087,49 +1020,6 @@ export function TaskDetailView({
               </section>
             </div>
           )}
-
-          <section className="ph-card" data-testid="task-timeline-section">
-            <div className="ph-card-head">
-              <h2 className="ph-card-title">{t('سجل المهمة الكامل (بتوقيت القاهرة)', 'Task timeline (Africa/Cairo)')}</h2>
-              <History size={15} aria-hidden="true" />
-            </div>
-            {detail.events.length === 0 ? (
-              <p className="ph-task-empty-label">{t('لا توجد أحداث بعد.', 'No events recorded yet.')}</p>
-            ) : (
-              <ol className="ph-task-timeline">
-                {detail.events.map((event) => {
-                  const actorRoleText = roleLabel(event.actorRole, t);
-                  const deadlineText = deadlineStateLabel(event.deadlineState, t);
-                  return (
-                    <li key={`${event.id}:${event.type}`}>
-                      <span className="ph-task-timeline-dot" />
-                      <div>
-                        <div className="ph-timeline-meta-row">
-                          <strong>{timelineEventLabel(event.type, t)}</strong>
-                          {event.previousStatus && event.nextStatus && event.previousStatus !== event.nextStatus && (
-                            <span className="ph-badge" style={{ fontSize: 11 }}>
-                              {stateLabel(event.previousStatus, t)} → {stateLabel(event.nextStatus, t)}
-                            </span>
-                          )}
-                          {actorRoleText && <span className="ph-badge" data-tone="primary" style={{ fontSize: 11 }}>{actorRoleText}</span>}
-                          {(event.bonus ?? 0) > 0 && <span className="ph-badge" data-tone="success" style={{ fontSize: 11 }} dir="ltr">+{event.bonus}</span>}
-                          {(event.minus ?? 0) > 0 && <span className="ph-badge" data-tone="danger" style={{ fontSize: 11 }} dir="ltr">−{event.minus}</span>}
-                          {deadlineText && <span className="ph-badge" style={{ fontSize: 11 }}>{deadlineText}</span>}
-                        </div>
-                        {event.detail && <p>{event.detail}</p>}
-                        <small>
-                          {event.actorName ?? t('الفاعل التاريخي غير مسجل', 'Historical actor not recorded')}
-                          {event.memberName ? ` · ${t(`العضو: ${event.memberName}`, `Member: ${event.memberName}`)}` : ''}
-                          {' · '}
-                          {formatCairoDateTime(event.at, locale)}
-                        </small>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </section>
 
           {detail.edits.length > 0 && (
             <section className="ph-card">
