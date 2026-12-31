@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
+import { toast } from '../store/toast';
 
 export type NotificationCategory = 'task' | 'evaluation' | 'announcement' | 'review' | 'system';
 export type NotificationTargetTab = 'ALL' | 'TASKS' | 'EVALUATIONS' | 'ANNOUNCEMENTS';
@@ -401,6 +402,22 @@ export async function dispatchPhoneSystemNotification(item: {
 
 let bannerTimeoutId: number | null = null;
 
+function toastKindForCategory(category: NotificationCategory): 'success' | 'info' | 'warning' {
+  if (category === 'evaluation' || category === 'review') return 'warning';
+  if (category === 'announcement') return 'success';
+  return 'info';
+}
+
+function openNotificationHistory(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('phantoms:open-notification-history'));
+  // The legacy portal handles the event by opening its drawer. Next uses the
+  // canonical inbox route, so keep the action useful in both shells.
+  if (!window.location.pathname.startsWith('/portal')) {
+    window.location.assign('/member/notifications');
+  }
+}
+
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   items: [],
   activeBanner: null,
@@ -447,6 +464,17 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       items: nextItems,
       activeBanner: showBanner ? newItem : get().activeBanner,
     });
+
+    if (showBanner) {
+      toast[toastKindForCategory(newItem.category)](newItem.body, {
+        title: newItem.title,
+        detail: newItem.senderName,
+        action: {
+          label: 'سجل الإشعارات',
+          onClick: openNotificationHistory,
+        },
+      });
+    }
 
     if (showBanner && typeof window !== 'undefined') {
       bannerTimeoutId = window.setTimeout(() => {

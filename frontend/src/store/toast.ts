@@ -53,7 +53,9 @@ interface ToastTimer {
 type ToastSet = (updater: (state: ToastState) => Partial<ToastState>) => void;
 
 let nextId = 1;
-const DEFAULT_DURATION_MS = 4200;
+// Dashboard notifications are intentionally brief: they remain visible long
+// enough to read, then stay available in the notification history.
+const DEFAULT_DURATION_MS = 5000;
 const MAX_VISIBLE_TOASTS = 4;
 const timers = new Map<number, ToastTimer>();
 const timerTokens = new Map<number, number>();

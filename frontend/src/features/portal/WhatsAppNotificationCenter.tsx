@@ -120,7 +120,6 @@ export function WhatsAppNotificationCenter({
 }) {
   const { t, dir, locale, number } = useLocale();
   const items = useNotificationStore((s) => s.items);
-  const activeBanner = useNotificationStore((s) => s.activeBanner);
   const soundEnabled = useNotificationStore((s) => s.soundEnabled);
   const drawerOpen = useNotificationStore((s) => s.drawerOpen);
   const hydrateForMember = useNotificationStore((s) => s.hydrateForMember);
@@ -179,6 +178,12 @@ export function WhatsAppNotificationCenter({
     unlockNotificationAudio();
     hydrateForMember(memberId);
   }, [memberId, hydrateForMember]);
+
+  useEffect(() => {
+    const openHistory = () => setDrawerOpen(true);
+    window.addEventListener('phantoms:open-notification-history', openHistory);
+    return () => window.removeEventListener('phantoms:open-notification-history', openHistory);
+  }, [setDrawerOpen]);
 
   // الاستماع لرسائل الـ Service Worker في وضع PWA وعند الضغط على إشعار الأندرويد في وضع APK
   useEffect(() => {
@@ -410,73 +415,6 @@ export function WhatsAppNotificationCenter({
 
   return (
     <>
-      {/* شريط الإشعار العائم بأسلوب واتساب في أعلى شاشة الهاتف أو المتصفح */}
-      {activeBanner && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          dir={dir}
-          className="fixed inset-x-0 top-0 z-[130] mx-auto w-full max-w-xl px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4"
-        >
-          <div className="overflow-hidden rounded-2xl border border-[var(--success-border)] border-s-4 border-s-[var(--success)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-lg)]">
-            <div className="flex items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--success)] text-[var(--on-success)]">
-                <BellRing size={20} aria-hidden="true" />
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span dir="auto" className="text-xs font-black text-[var(--success-text)] dark:text-[var(--success-text)]">
-                      {activeBanner.senderName || t('PHANTOMS — الإدارة', 'PHANTOMS — Administration')}
-                    </span>
-                    <span className="rounded-md bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--success-text)] dark:text-[var(--success-text)]">
-                      {categoryLabel(activeBanner.category, locale)}
-                    </span>
-                  </div>
-                  <span className="shrink-0 text-[11px] font-bold text-[var(--text-muted)]">{t('الآن', 'Now')}</span>
-                </div>
-
-                <p dir="auto" className="mt-1 truncate text-sm font-black text-[var(--text)]">
-                  {activeBanner.title}
-                </p>
-                <p dir="auto" className="mt-0.5 line-clamp-2 text-xs leading-5 text-[var(--text-2)]">
-                  {activeBanner.body}
-                </p>
-
-                <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenItem(activeBanner)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-[var(--success)] px-3 text-xs font-black text-[var(--on-success)] transition-colors hover:bg-[var(--success)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-offset-2"
-                  >
-                    <CheckCheck size={14} aria-hidden="true" />
-                    <span>{t('عرض التفاصيل الآن', 'View details now')}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={dismissBanner}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2.5 text-xs font-bold text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-                  >
-                    <span>{t('إخفاء', 'Dismiss')}</span>
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={dismissBanner}
-                aria-label={t('إغلاق الإشعار', 'Close notification')}
-                className="grid size-11 shrink-0 place-items-center rounded-lg text-[var(--text-muted)] hover:bg-[var(--surface-2)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-              >
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* نافذة مركز الإشعارات بأسلوب محادثات واتساب */}
       {drawerOpen && (
         <div
