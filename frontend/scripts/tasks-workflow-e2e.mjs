@@ -1684,6 +1684,18 @@ async function main() {
     await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent(aminaAssignmentId)}`, { waitUntil: 'networkidle' });
     await assertNoHorizontalOverflow(page, 'Task Detail (Mobile 390x844 English LTR)');
     await saveShot(page, '10-task-detail-mobile-390.png');
+    await signInAs(page, context, appUrl, 'member', 'en');
+    await page.goto(`${appUrl}/member/tasks/${encodeURIComponent('legacy:102:41')}`, { waitUntil: 'networkidle' });
+    await page.getByTestId('legacy-submit-form').waitFor();
+    await page.getByRole('textbox', { name: 'Submission note' }).fill('Synthetic legacy delivery for review');
+    await page.getByRole('button', { name: 'Submit for review' }).click();
+    await page.getByText('Submitted for review.').waitFor();
+    await signInAs(page, context, appUrl, 'admin', 'en');
+    await page.goto(`${appUrl}/admin/tasks/${encodeURIComponent('legacy:102:41')}`, { waitUntil: 'networkidle' });
+    await page.getByTestId('task-review-queue').getByText('Amina Hassan').waitFor();
+    await page.getByTestId('legacy-review-controls').waitFor();
+    await assertNoHorizontalOverflow(page, 'Legacy review queue (Mobile 390x844)');
+    say('Legacy member submission automatically appears in the manager review queue on mobile.');
     say(`PASS: Complete 17-step Next.js Tasks Playwright E2E suite passed! Screenshots saved to ${SCREENSHOT_DIR}`);
 
     await context.close();
