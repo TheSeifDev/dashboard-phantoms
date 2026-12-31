@@ -549,7 +549,7 @@ export function TaskStreakHeatmap({
           {[1, 2, 3, 4].map((crew) => (
             <span key={crew} className="hex-legend-crew-item">
               <span className="hex-legend-cell" data-level={4} data-crew={crew} />
-              <small>{crewLegendLabel(crew)}</small>
+              <small dir="ltr">{crewLegendLabel(crew)}</small>
             </span>
           ))}
         </div>
