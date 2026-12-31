@@ -9,6 +9,8 @@ import {
   ArrowRight,
   CheckCircle2,
   Copy,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   MessageSquarePlus,
   MinusCircle,
@@ -451,7 +453,8 @@ export function TaskDetailView({
                   aria-expanded={descriptionExpanded}
                   onClick={() => setDescriptionExpanded((expanded) => !expanded)}
                 >
-                  {descriptionExpanded ? t('عرض أقل', 'Show less') : t('عرض المزيد', 'Show more')}
+                  <span>{descriptionExpanded ? t('عرض أقل', 'Show less') : t('عرض المزيد', 'Show more')}</span>
+                  {descriptionExpanded ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
                 </button>
               )}
             </div>
