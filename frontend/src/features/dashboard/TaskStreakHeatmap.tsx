@@ -357,10 +357,9 @@ export function TaskStreakHeatmap({
   const tipDay = tip ? activity.byDate.get(tip.date) : undefined;
   const tipCell = tip ? cells.find((cell) => cell.day.date === tip.date) : undefined;
   const totals = activity.totals;
-  const hot = activity.crewScale.hot;
   const crewLegendLabel = (crew: number) => {
-    if (crew === 4) return `${number(hot)}+`;
-    if (crew === 3) return hot > 4 ? `${number(3)}–${number(hot - 1)}` : number(3);
+    if (crew === 4) return `${number(9)}+`;
+    if (crew === 3) return `${number(4)}–${number(8)}`;
     return number(crew);
   };
 
