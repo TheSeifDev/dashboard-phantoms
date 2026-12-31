@@ -2383,6 +2383,15 @@
 }
 .ph-task-picker-fieldset input { accent-color: var(--primary); }
 .ph-task-picker-fieldset small { color: var(--text-muted); }
+.ph-task-detail-top { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.85fr); align-items: stretch; gap: 18px; }
+.ph-task-detail-top:not(.has-management) { grid-template-columns: minmax(0, 1fr); }
+.ph-task-detail-top > .ph-task-detail-hero { height: 100%; }
+.ph-task-detail-top-management { min-width: 0; display: flex; align-items: stretch; }
+.ph-task-detail-top-management > .ph-task-legacy-actions { width: 100%; }
+.ph-task-detail-top-management .ph-task-legacy-actions { gap: 12px; }
+.ph-task-detail-top-management .ph-task-legacy-actions .ph-card { height: 100%; padding: 18px; }
+.ph-task-detail-top-management .ph-task-legacy-actions .ph-card-head { align-items: stretch; flex-direction: column; gap: 14px; }
+.ph-task-detail-top-management .ph-task-legacy-actions .ph-card-head .ph-btn-secondary { width: 100%; justify-content: center; }
 .ph-task-detail-hero {
   position: relative;
   overflow: hidden;
@@ -2426,10 +2435,6 @@
 .ph-task-legacy-actions, .ph-task-legacy-form { display: grid; gap: 16px; min-width: 0; }
 .ph-task-legacy-form .ph-textarea { min-height: 96px; }
 .ph-task-legacy-actions .ph-card-head { gap: 16px; flex-wrap: wrap; }
-.ph-task-detail-aside .ph-task-legacy-actions { gap: 12px; }
-.ph-task-detail-aside .ph-task-legacy-actions .ph-card { padding: 16px; }
-.ph-task-detail-aside .ph-task-legacy-actions .ph-card-head { align-items: stretch; flex-direction: column; }
-.ph-task-detail-aside .ph-task-legacy-actions .ph-card-head .ph-btn-secondary { width: 100%; justify-content: center; }
 .ph-task-review-modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgb(4 7 16 / 72%); backdrop-filter: blur(8px); }
 .ph-task-review-modal { width: min(620px, 100%); max-height: min(720px, calc(100dvh - 40px)); overflow: auto; display: grid; gap: 18px; padding: 22px; border: 1px solid var(--glass-border); border-radius: 22px; background: var(--surface, #111522); box-shadow: var(--shadow-lg); }
 .ph-task-review-modal-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -2548,6 +2553,7 @@ a.ph-task-record-person:hover, a.ph-task-record-person:focus-visible { border-co
 .ph-member-active-task-row .ph-badge { max-width: 135px; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 900px) {
+  .ph-task-detail-top { grid-template-columns: minmax(0, 1fr); }
   .ph-task-detail-hero { grid-template-columns: minmax(0, 1fr); }
   .ph-task-detail-hero-side { padding-inline-start: 0; padding-top: 16px; border-inline-start: 0; border-top: 1px solid var(--glass-hairline); }
   .ph-grid-main-aside { grid-template-columns: minmax(0, 1fr); }

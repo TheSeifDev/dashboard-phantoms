@@ -425,8 +425,9 @@ export function TaskDetailView({
 
   return (
     <div className="ph-page" data-testid="task-detail" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <section className="ph-page-header ph-task-detail-hero">
-        <div className="ph-task-detail-hero-copy">
+      <div className={`ph-task-detail-top${detail.task.source === 'legacy' ? ' has-management' : ''}`}>
+        <section className="ph-page-header ph-task-detail-hero">
+          <div className="ph-task-detail-hero-copy">
           <Link href={backHref} onClick={handleBackNavigation} className="ph-page-kicker" style={{ textDecoration: 'none', marginBottom: 8 }}>
             {locale === 'ar' ? <ArrowRight size={14} aria-hidden="true" /> : <ArrowLeft size={14} aria-hidden="true" />}
             <span>{t('العودة إلى قائمة المهام', 'Back to tasks')}</span>
@@ -436,8 +437,8 @@ export function TaskDetailView({
           <span className="sr-only" data-testid="task-detail-status">
             {collaboratorOnlyView ? t('متعاون · عرض فقط', 'Collaborator · view only') : stateLabel(state, t)}
           </span>
-        </div>
-        <div className="ph-task-detail-hero-side">
+          </div>
+          <div className="ph-task-detail-hero-side">
           <div className="ph-task-detail-summary" aria-label={t('ملخص المهمة', 'Task summary')}>
             <div className="ph-task-detail-summary-item">
               <span>{t('النقاط الأساسية', 'Base points')}</span>
@@ -467,8 +468,14 @@ export function TaskDetailView({
               {editing ? t('إغلاق التحرير', 'Close editor') : t('تعديل المهمة', 'Edit task')}
             </button>
           )}
-        </div>
-      </section>
+          </div>
+        </section>
+        {detail.task.source === 'legacy' && (
+          <div className="ph-task-detail-top-management">
+            <LegacyTaskActions detail={detail} kind={kind} teamId={teamId} />
+          </div>
+        )}
+      </div>
 
       {feedback && (
         <div className="ph-alert" data-tone={feedback.tone} role="status" data-testid="task-action-feedback">
@@ -1081,8 +1088,6 @@ export function TaskDetailView({
         </div>
 
         <aside className="ph-task-detail-aside">
-          {detail.task.source === 'legacy' && <LegacyTaskActions detail={detail} kind={kind} teamId={teamId} />}
-
           {canStartOrResume && (
             <section className="ph-card" data-testid="member-start-card">
               <h2 className="ph-card-title">
