@@ -988,6 +988,51 @@ async function startMockSupabase() {
           });
         }
 
+        if (name === 'work_legacy_task_snapshot_v1') {
+          if (user.role === 'member' || (user.role === 'head' || user.role === 'monitor') &&
+            (args.p_workspace !== 'team' || args.p_team !== user.teamId)) {
+            return json(response, 403, { code: '42501', message: 'WORK_FORBIDDEN' });
+          }
+          const row = legacyAssignments.find((entry) => entry.taskId === `legacy:${args.p_task}`);
+          if (!row) return json(response, 404, { code: 'P0002', message: 'WORK_NOT_FOUND' });
+          return json(response, 200, {
+            taskId: args.p_task, title: row.title, description: row.description,
+            deadline: row.deadline, bonusPoints: row.points,
+            assignedTo: legacyAssignments.filter((entry) => entry.taskId === row.taskId).map((entry) => String(entry.memberId)),
+            editToken: 'a'.repeat(32),
+          });
+        }
+
+        if (name === 'work_legacy_task_action_v1') {
+          const row = legacyAssignments.find((entry) => entry.taskId === `legacy:${args.p_payload?.taskId}`);
+          if (!row) return json(response, 404, { code: 'P0002', message: 'WORK_NOT_FOUND' });
+          const action = args.p_payload?.action;
+          const manager = user.role === 'owner' || user.role === 'admin' ||
+            (['head', 'monitor'].includes(user.role) && args.p_workspace === 'team' && args.p_team === user.teamId);
+          if (action === 'edit' && manager) {
+            if (args.p_payload.editToken !== 'a'.repeat(32)) return json(response, 409, { code: '40001', message: 'WORK_VERSION_CONFLICT' });
+            for (const entry of legacyAssignments.filter((item) => item.taskId === row.taskId)) {
+              entry.title = args.p_payload.title;
+              entry.description = args.p_payload.description;
+              entry.points = args.p_payload.bonusPoints;
+            }
+            return json(response, 200, { ok: true, action });
+          }
+          if (['approve', 'revision'].includes(action) && manager) {
+            const entry = legacyAssignments.find((item) => item.taskId === row.taskId && item.memberId === args.p_payload.memberId);
+            if (!entry || entry.legacyStatus !== 'under_review') return json(response, 409, { code: '40001', message: 'WORK_VERSION_CONFLICT' });
+            entry.legacyStatus = action === 'approve' ? 'approved' : 'revision_requested';
+            return json(response, 200, { ok: true, action });
+          }
+          if (action === 'submit' && args.p_workspace === 'member' && row.memberId === user.memberId) {
+            row.legacyStatus = 'under_review';
+            row.note = args.p_payload.note;
+            row.submissionUrl = args.p_payload.url;
+            return json(response, 200, { ok: true, action });
+          }
+          return json(response, 403, { code: '42501', message: 'WORK_FORBIDDEN' });
+        }
+
         if (name === 'work_task_action_v2') {
           const outcome = handleTaskAction(session, args);
           return json(response, outcome.status, outcome.body);
@@ -1266,10 +1311,19 @@ async function main() {
     // Open a legacy task detail via encoded ID (legacy%3A101%3A41) — must NOT 404
     await page.locator('[data-source="legacy"]').filter({ hasText: 'Legacy API Audit' }).first().click();
     await page.getByTestId('task-detail').waitFor({ timeout: 15_000 });
-    await page.getByTestId('legacy-task-readonly').waitFor();
+    await page.getByTestId('legacy-task-info').waitFor();
+    await page.getByTestId('legacy-task-actions').waitFor();
     await page.getByTestId('task-detail-source-legacy').waitFor();
     assert.ok(await page.getByText('legacy:101').isVisible(), 'Original legacy task ID must be preserved.');
-    say('Step 1c: Legacy task detail opens cleanly with preserved ID and read-only notice.');
+    await page.getByTestId('action-edit-legacy-task').click();
+    await page.getByTestId('legacy-task-edit-form').waitFor();
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Legacy API Audit Updated');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await page.getByText('Task saved.').waitFor();
+    await page.getByTestId('legacy-review-controls').getByRole('button', { name: 'Approve' }).click();
+    await page.getByRole('button', { name: 'Confirm approval' }).click();
+    await page.getByText('Submission approved.').waitFor();
+    say('Step 1c: Legacy task edit and review controls preserve the original task identity.');
 
     // =========================================================================
     // 2. Admin creates Task #1 with 4 assignees (+1 avatar overflow), collaborator, reviewer, optional Figma reference

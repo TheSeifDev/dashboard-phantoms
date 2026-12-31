@@ -31,6 +31,7 @@ import { safeExternalUrl } from '../lib/safe-url';
 import { clearTaskIdempotencyKey, taskIdempotencyKey } from '../tasks/idempotency';
 import { taskEditScopeForTask } from '../tasks/task-edit-scope';
 import { taskDetailQueue } from '../tasks/task-detail-queue';
+import { LegacyTaskActions } from './LegacyTaskActions';
 import type { CanonicalTaskDetail, TaskPriority, TaskReferenceType, TaskState } from '../server/tasks-types';
 
 type PickerTargets = {
@@ -531,16 +532,18 @@ export function TaskDetailView({
       )}
 
       {!detail.task.actionable && detail.task.source === 'legacy' && (
-        <div className="ph-alert" data-tone="info" data-testid="legacy-task-readonly">
+        <div className="ph-alert" data-tone="info" data-testid="legacy-task-info">
           <AlertCircle size={16} aria-hidden="true" />
           <span>
             {t(
-              'هذه مهمة محفوظة من السجل السابق (public.tasks) للعرض والفحص فقط؛ تم الحفاظ على معرفها الأصلي وتاريخها دون تعديل النقاط التاريخية.',
-              'This preserved historical task from public.tasks is read-only. Its original task ID, assignees, deadline, and tracking history remain intact without altering historical scores.',
+              'هذه مهمة من السجل السابق. تُحفظ هويتها وسجلها ونقاطها التاريخية، وتُراجع التعديلات والتسليمات عبر صلاحيات الخادم.',
+              'This legacy task retains its identity, history, and historical scores. Edits and submissions are checked by the server.',
             )}
           </span>
         </div>
       )}
+
+      {detail.task.source === 'legacy' && <LegacyTaskActions detail={detail} kind={kind} teamId={teamId} />}
 
       {/* Prominent Role-Aware Reviewer / Manager Action Panel */}
       {isAuthorizedReviewer && (
@@ -1046,8 +1049,8 @@ export function TaskDetailView({
                       <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
                       <small>{latestSubmission ? formatCairoDateTime(latestSubmission.submittedAt, locale) : t('التسليم قيد المراجعة', 'Submission awaiting review')}</small>
                     </span>
-                    {selected && canDecideReview
-                      ? <button type="button" className="ph-btn-primary" onClick={() => { setComposer('approve'); document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{t('راجع التسليم', 'Review submission')}</button>
+                    {selected && (canDecideReview || (detail.task.source === 'legacy' && detail.permissions.isManager))
+                      ? <button type="button" className="ph-btn-primary" onClick={() => { if (detail.task.source === 'work') setComposer('approve'); document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{t('راجع التسليم', 'Review submission')}</button>
                       : <Link className="ph-btn-secondary" href={`${taskBaseHref}/${encodeURIComponent(assignment.assignmentId)}`}>{t('افتح التسليم', 'Open submission')}</Link>}
                   </li>;
                 })}

@@ -334,7 +334,7 @@ export async function taskDetail(
         isAssignee: workspace.kind === 'member' && sourceAssignment.memberId !== null,
         isCollaborator: false,
         isReviewer: false,
-        isManager: false,
+        isManager: workspace.kind !== 'member',
       },
       submissions: legacySubmissions,
       reviews: [],
