@@ -2412,12 +2412,13 @@
 .ph-task-reference-detail p { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
 .ph-grid-main-aside {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(270px, 0.8fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.85fr);
   align-items: start;
-  gap: 14px;
+  gap: 18px;
 }
 .ph-task-detail-main,
 .ph-task-detail-aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ph-task-detail-aside { position: sticky; top: 16px; align-self: start; }
 .ph-task-detail-main > .ph-card,
 .ph-task-detail-aside > .ph-card { box-shadow: 0 10px 28px rgb(0 0 0 / 10%); }
 .ph-task-history-text { margin: 5px 0; color: var(--text-muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -2425,6 +2426,10 @@
 .ph-task-legacy-actions, .ph-task-legacy-form { display: grid; gap: 16px; min-width: 0; }
 .ph-task-legacy-form .ph-textarea { min-height: 96px; }
 .ph-task-legacy-actions .ph-card-head { gap: 16px; flex-wrap: wrap; }
+.ph-task-detail-aside .ph-task-legacy-actions { gap: 12px; }
+.ph-task-detail-aside .ph-task-legacy-actions .ph-card { padding: 16px; }
+.ph-task-detail-aside .ph-task-legacy-actions .ph-card-head { align-items: stretch; flex-direction: column; }
+.ph-task-detail-aside .ph-task-legacy-actions .ph-card-head .ph-btn-secondary { width: 100%; justify-content: center; }
 .ph-task-review-modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgb(4 7 16 / 72%); backdrop-filter: blur(8px); }
 .ph-task-review-modal { width: min(620px, 100%); max-height: min(720px, calc(100dvh - 40px)); overflow: auto; display: grid; gap: 18px; padding: 22px; border: 1px solid var(--glass-border); border-radius: 22px; background: var(--surface, #111522); box-shadow: var(--shadow-lg); }
 .ph-task-review-modal-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -2546,7 +2551,7 @@ a.ph-task-record-person:hover, a.ph-task-record-person:focus-visible { border-co
   .ph-task-detail-hero { grid-template-columns: minmax(0, 1fr); }
   .ph-task-detail-hero-side { padding-inline-start: 0; padding-top: 16px; border-inline-start: 0; border-top: 1px solid var(--glass-hairline); }
   .ph-grid-main-aside { grid-template-columns: minmax(0, 1fr); }
-  .ph-task-detail-aside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .ph-task-detail-aside { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 
 @media (max-width: 680px) {

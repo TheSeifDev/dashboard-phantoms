@@ -476,8 +476,6 @@ export function TaskDetailView({
         </div>
       )}
 
-      {detail.task.source === 'legacy' && <LegacyTaskActions detail={detail} kind={kind} teamId={teamId} />}
-
       {/* Prominent Role-Aware Reviewer / Manager Action Panel */}
       {isAuthorizedReviewer && (
         <section id="task-review-controls" className="ph-card ph-action-bar" data-testid="task-review-controls">
@@ -1083,6 +1081,8 @@ export function TaskDetailView({
         </div>
 
         <aside className="ph-task-detail-aside">
+          {detail.task.source === 'legacy' && <LegacyTaskActions detail={detail} kind={kind} teamId={teamId} />}
+
           {canStartOrResume && (
             <section className="ph-card" data-testid="member-start-card">
               <h2 className="ph-card-title">
