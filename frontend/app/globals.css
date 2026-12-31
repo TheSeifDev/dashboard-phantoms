@@ -1008,9 +1008,9 @@
 .ph-profile-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 4px;
+  gap: 10px;
+  height: 42px;
+  padding: 0 12px 0 8px;
   margin-inline-start: 4px;
   border: none;
   border-radius: 999px;
@@ -1055,11 +1055,11 @@
 
 @media (min-width: 1100px) {
   .ph-profile-trigger {
-    padding: 0 8px 0 4px;
+    padding: 0 16px 0 10px;
   }
 
   [dir="rtl"] .ph-profile-trigger {
-    padding: 0 4px 0 8px;
+    padding: 0 10px 0 16px;
   }
 
   .ph-profile-trigger-text {

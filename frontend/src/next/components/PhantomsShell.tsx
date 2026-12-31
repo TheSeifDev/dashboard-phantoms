@@ -723,40 +723,6 @@ export function PhantomsShell({
 
         <div className="ph-sb-footer">
           {workspaceSwitcher(origin)}
-          <div className="ph-sb-user" ref={(node) => { accountRootRefs.current[origin] = node; }}>
-            <button
-              ref={(node) => { accountTriggerRefs.current[origin] = node; }}
-              type="button"
-              className="ph-user-card"
-              data-testid={isDrawer ? 'drawer-profile-trigger' : 'sidebar-profile-trigger'}
-              title={text ? undefined : identity.fullName}
-              aria-label={t(`قائمة الحساب: ${identity.fullName}`, `Account menu: ${identity.fullName}`)}
-              aria-haspopup="menu"
-              aria-controls={accountMenuId}
-              aria-expanded={accountMenuOrigin === origin}
-              onClick={() => openAccountMenu(origin)}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowDown') {
-                  event.preventDefault();
-                  if (accountMenuOrigin !== origin) openAccountMenu(origin);
-                  else accountMenuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-                }
-              }}
-            >
-              <AccountAvatar
-                fullName={identity.fullName}
-                profileAvatarUrl={identity.profileAvatarUrl}
-                githubAvatarUrl={identity.githubAvatarUrl}
-              />
-              {text && (
-                <span className="ph-user-card-text">
-                  <strong>{identity.fullName}</strong>
-                  <small>{roleLabel || t('حساب', 'Account')}</small>
-                </span>
-              )}
-            </button>
-            {accountMenuOrigin === origin && profileMenu(origin)}
-          </div>
         </div>
       </>
     );
