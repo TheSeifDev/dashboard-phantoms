@@ -428,13 +428,13 @@ export function TaskDetailView({
   return (
     <div className="ph-page" data-testid="task-detail" dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <section className="ph-page-header ph-task-detail-hero">
-        <div>
+        <div className="ph-task-detail-hero-copy">
           <Link href={backHref} onClick={handleBackNavigation} className="ph-page-kicker" style={{ textDecoration: 'none', marginBottom: 8 }}>
             {locale === 'ar' ? <ArrowRight size={14} aria-hidden="true" /> : <ArrowLeft size={14} aria-hidden="true" />}
             <span>{t('العودة إلى قائمة المهام', 'Back to tasks')}</span>
           </Link>
           <h1 className="ph-page-title">{detail.task.title}</h1>
-          {detail.task.description && <p className="ph-page-desc">{detail.task.description}</p>}
+          {detail.task.description && <p className="ph-page-desc ph-task-detail-description">{detail.task.description}</p>}
           <div className="ph-task-detail-badges">
             {collaboratorOnlyView
               ? <span className="ph-badge" data-tone="primary" data-testid="task-collaborator-view">{t('متعاون · عرض فقط', 'Collaborator · view only')}</span>
@@ -460,17 +460,37 @@ export function TaskDetailView({
             {detail.task.createdByName && <span className="ph-badge">{t('أنشأها', 'Created by')}: {detail.task.createdByName}</span>}
           </div>
         </div>
-        {canEdit && (
-          <button
-            type="button"
-            className="ph-btn-secondary"
-            data-testid="action-edit-task"
-            onClick={() => (editing ? closeEditor() : setEditing(true))}
-          >
-            <Pencil size={14} aria-hidden="true" />
-            {editing ? t('إغلاق التحرير', 'Close editor') : t('تعديل المهمة', 'Edit task')}
-          </button>
-        )}
+        <div className="ph-task-detail-hero-side">
+          <div className="ph-task-detail-summary" aria-label={t('ملخص المهمة', 'Task summary')}>
+            <div className="ph-task-detail-summary-item">
+              <span>{t('النقاط الأساسية', 'Base points')}</span>
+              <strong dir="ltr">+{detail.task.points}</strong>
+            </div>
+            <div className="ph-task-detail-summary-item">
+              <span>{t('أثر النقاط', 'Score impact')}</span>
+              <strong dir="ltr" data-tone={detail.task.scoreImpact < 0 ? 'danger' : 'success'}>{detail.task.scoreImpact > 0 ? '+' : ''}{detail.task.scoreImpact}</strong>
+            </div>
+            <div className="ph-task-detail-summary-item">
+              <span>{t('الأعضاء', 'Members')}</span>
+              <strong>{detail.task.assignedMembers.length}</strong>
+            </div>
+            <div className="ph-task-detail-summary-item">
+              <span>{t('قرارات المراجعة', 'Reviews')}</span>
+              <strong>{detail.reviews.length}</strong>
+            </div>
+          </div>
+          {canEdit && (
+            <button
+              type="button"
+              className="ph-btn-secondary ph-task-detail-edit-button"
+              data-testid="action-edit-task"
+              onClick={() => (editing ? closeEditor() : setEditing(true))}
+            >
+              <Pencil size={14} aria-hidden="true" />
+              {editing ? t('إغلاق التحرير', 'Close editor') : t('تعديل المهمة', 'Edit task')}
+            </button>
+          )}
+        </div>
       </section>
 
       {feedback && (

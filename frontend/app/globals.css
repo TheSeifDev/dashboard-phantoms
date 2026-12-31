@@ -2387,16 +2387,28 @@
 .ph-task-detail-hero {
   position: relative;
   overflow: hidden;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 0.34fr);
+  align-items: stretch;
   padding: clamp(20px, 3vw, 30px);
   border-color: color-mix(in srgb, var(--primary) 24%, var(--glass-border));
-  background: radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 34%), var(--glass-bg);
+  background: radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 34%), linear-gradient(135deg, var(--glass-bg-strong), var(--glass-bg));
   box-shadow: 0 18px 50px rgb(0 0 0 / 16%);
 }
-.ph-task-detail-hero > div { min-width: 0; }
+.ph-task-detail-hero-copy,
+.ph-task-detail-hero-side { min-width: 0; }
+.ph-task-detail-hero-copy { display: flex; flex-direction: column; justify-content: center; }
 .ph-task-detail-hero .ph-page-title { max-width: 32ch; letter-spacing: -0.02em; }
-.ph-task-detail-hero .ph-page-desc { max-width: 72ch; line-height: 1.75; }
+.ph-task-detail-description { max-width: 76ch !important; line-height: 1.8; }
 .ph-task-detail-hero .ph-task-detail-badges { max-width: 900px; }
+.ph-task-detail-hero-side { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding-inline-start: 18px; border-inline-start: 1px solid var(--glass-hairline); }
+.ph-task-detail-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ph-task-detail-summary-item { display: grid; gap: 5px; min-width: 0; padding: 12px; border: 1px solid var(--glass-hairline); border-radius: 14px; background: color-mix(in srgb, var(--glass-bg-strong) 78%, transparent); }
+.ph-task-detail-summary-item span { color: var(--text-muted); font-size: 11px; font-weight: 700; line-height: 1.3; }
+.ph-task-detail-summary-item strong { color: var(--text); font-size: 22px; line-height: 1; }
+.ph-task-detail-summary-item strong[data-tone="success"] { color: var(--success-text, var(--success)); }
+.ph-task-detail-summary-item strong[data-tone="danger"] { color: var(--danger-text, var(--danger)); }
+.ph-task-detail-edit-button { width: 100%; justify-content: center; }
 .ph-task-reference-detail { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 9px; min-width: 0; }
 .ph-task-reference-detail a { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--primary); overflow-wrap: anywhere; }
 .ph-task-reference-detail p { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
@@ -2408,6 +2420,8 @@
 }
 .ph-task-detail-main,
 .ph-task-detail-aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ph-task-detail-main > .ph-card,
+.ph-task-detail-aside > .ph-card { box-shadow: 0 10px 28px rgb(0 0 0 / 10%); }
 .ph-task-history-text { margin: 5px 0; color: var(--text-muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
 .ph-task-history-meta { display: block; margin-top: 4px; color: var(--text-muted); font-size: 11.5px; overflow-wrap: anywhere; }
 .ph-task-legacy-actions, .ph-task-legacy-form { display: grid; gap: 16px; min-width: 0; }
@@ -2531,11 +2545,17 @@ a.ph-task-record-person:hover, a.ph-task-record-person:focus-visible { border-co
 .ph-member-active-task-row .ph-badge { max-width: 135px; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 900px) {
+  .ph-task-detail-hero { grid-template-columns: minmax(0, 1fr); }
+  .ph-task-detail-hero-side { padding-inline-start: 0; padding-top: 16px; border-inline-start: 0; border-top: 1px solid var(--glass-hairline); }
   .ph-grid-main-aside { grid-template-columns: minmax(0, 1fr); }
   .ph-task-detail-aside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 
 @media (max-width: 680px) {
+  .ph-task-detail-hero { padding: 18px; border-radius: 18px; }
+  .ph-task-detail-hero .ph-page-title { max-width: none; font-size: clamp(1.25rem, 7vw, 1.65rem); }
+  .ph-task-detail-summary-item { padding: 10px; }
+  .ph-task-detail-summary-item strong { font-size: 19px; }
   .ph-kanban-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .ph-kanban-col { padding: 10px; border-radius: 16px; }
   .ph-kanban-card { padding: 12px; }
