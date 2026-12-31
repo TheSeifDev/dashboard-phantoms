@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ClipboardCheck,
   Copy,
   ChevronDown,
   ChevronUp,
@@ -932,21 +933,31 @@ export function TaskDetailView({
 
       <div className="ph-grid-main-aside">
         <div className="ph-task-detail-main">
-          <section className="ph-card" data-testid="task-reviews-section">
-            <div className="ph-card-head">
-              <h2 className="ph-card-title">{t('قرارات المراجعة', 'Review decisions')}</h2>
-              <span className="ph-badge" data-tone={taskQueue.pending.length ? 'warning' : undefined}>{taskQueue.pending.length} {t('بانتظار قرار', 'awaiting decision')}</span>
+          <section className="ph-card ph-review-decisions-card" data-testid="task-reviews-section">
+            <div className="ph-card-head ph-review-decisions-head">
+              <div className="ph-review-decisions-title">
+                <span className="ph-review-decisions-icon" aria-hidden="true"><ClipboardCheck size={17} /></span>
+                <div>
+                  <h2 className="ph-card-title">{t('قرارات المراجعة', 'Review decisions')}</h2>
+                  <p>{t('راجع تسليم كل عضو واتخذ القرار المناسب.', 'Review each member delivery and take the right action.')}</p>
+                </div>
+              </div>
+              <span className="ph-review-decisions-count" data-tone={taskQueue.pending.length ? 'warning' : undefined}>
+                <strong>{taskQueue.pending.length}</strong>
+                <span>{t('بانتظار قرار', 'awaiting decision')}</span>
+              </span>
             </div>
             {taskQueue.pending.length > 0 && kind !== 'member' && (
-              <ul className="ph-task-review-queue" data-testid="task-review-queue">
+              <ul className="ph-task-review-queue ph-review-decisions-list" data-testid="task-review-queue">
                 {taskQueue.pending.map(({ assignment, latestSubmission }) => {
-                  return <li key={assignment.key} data-testid="task-review-queue-item">
+                  return <li className="ph-review-decision-row" key={assignment.key} data-testid="task-review-queue-item">
                     <TaskAvatar url={assignment.memberAvatarUrl} />
                     <span className="ph-task-record-person-copy">
                       <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
                       <small>{latestSubmission ? formatCairoDateTime(latestSubmission.submittedAt, locale) : t('التسليم قيد المراجعة', 'Submission awaiting review')}</small>
+                      <em>{t('تسليم جاهز للمراجعة', 'Ready for review')}</em>
                     </span>
-                    <button type="button" className="ph-btn-secondary" onClick={() => { setCopiedSubmissionUrl(false); setReviewSubmissionId(assignment.assignmentId); }}>
+                    <button type="button" className="ph-btn-secondary ph-review-open-button" onClick={() => { setCopiedSubmissionUrl(false); setReviewSubmissionId(assignment.assignmentId); }}>
                       {t('افتح التسليم', 'Open submission')}
                     </button>
                   </li>;
