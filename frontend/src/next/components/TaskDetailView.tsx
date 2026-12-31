@@ -121,6 +121,7 @@ export function TaskDetailView({
   const { locale, t } = useLocale();
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [feedback, setFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
   const [discardAction, setDiscardAction] = useState<'close' | 'navigate' | null>(null);
   const allowNavigationRef = useRef(false);
@@ -433,7 +434,21 @@ export function TaskDetailView({
             <span>{t('العودة إلى قائمة المهام', 'Back to tasks')}</span>
           </Link>
           <h1 className="ph-page-title">{detail.task.title}</h1>
-          {detail.task.description && <p className="ph-page-desc ph-task-detail-description">{detail.task.description}</p>}
+          {detail.task.description && (
+            <div className={`ph-task-detail-description-wrap${descriptionExpanded ? ' is-expanded' : ''}`}>
+              <p className="ph-page-desc ph-task-detail-description">{detail.task.description}</p>
+              {detail.task.description.length > 260 && (
+                <button
+                  type="button"
+                  className="ph-task-description-toggle"
+                  aria-expanded={descriptionExpanded}
+                  onClick={() => setDescriptionExpanded((expanded) => !expanded)}
+                >
+                  {descriptionExpanded ? t('عرض أقل', 'Show less') : t('عرض المزيد', 'Show more')}
+                </button>
+              )}
+            </div>
+          )}
           <span className="sr-only" data-testid="task-detail-status">
             {collaboratorOnlyView ? t('متعاون · عرض فقط', 'Collaborator · view only') : stateLabel(state, t)}
           </span>
