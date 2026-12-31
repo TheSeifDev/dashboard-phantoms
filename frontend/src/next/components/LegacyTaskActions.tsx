@@ -9,6 +9,7 @@ import { safeExternalUrl } from '../lib/safe-url';
 import { cairoEndOfDay } from '../tasks/canonical';
 import { clearTaskIdempotencyKey, taskIdempotencyKey } from '../tasks/idempotency';
 import type { CanonicalTaskDetail } from '../server/tasks-types';
+import { toast } from '../../store/toast';
 
 type Snapshot = {
   title: string;
@@ -51,8 +52,6 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
   const [members, setMembers] = useState<MemberTarget[]>([]);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [points, setPoints] = useState('0');
@@ -64,11 +63,16 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
   const [url, setUrl] = useState('');
   const [decision, setDecision] = useState<'approve' | 'revision' | null>(null);
   const [feedback, setFeedback] = useState('');
+  const notifyError = (message: string) => {
+    toast.error(message);
+  };
+  const notifySuccess = (message: string) => {
+    toast.success(message);
+  };
 
   async function openEditor() {
     if (!taskId) return;
     setBusy(true);
-    setError(null);
     const query = new URLSearchParams({ taskId, kind });
     if (teamId) query.set('teamId', teamId);
     const targetsQuery = new URLSearchParams({ kind });
@@ -94,7 +98,7 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
       setSelectedMembers(loaded.assignedTo === 'ALL' ? [] : loaded.assignedTo.map(Number));
       setEditing(true);
     } catch {
-      setError(t('تعذر فتح التحرير. تحقق من توفر ترقية قاعدة المهام وصلاحيتك.', 'Could not open editor. Check the legacy task database upgrade and your access.'));
+      notifyError(t('تعذر فتح التحرير. تحقق من توفر ترقية قاعدة المهام وصلاحيتك.', 'Could not open editor. Check the legacy task database upgrade and your access.'));
     } finally {
       setBusy(false);
     }
@@ -103,8 +107,6 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
   async function send(action: 'edit' | 'submit' | 'approve' | 'revision', payload: Record<string, unknown>) {
     if (!taskId) return;
     setBusy(true);
-    setError(null);
-    setSuccess(null);
     const requestBody = { workspace: { kind, ...(teamId ? { teamId } : {}) }, payload: { action, taskId, ...payload } };
     const intent = `legacy-task:${detail.assignment.id}:${action}:${snapshot?.editToken ?? detail.assignment.state}`;
     try {
@@ -114,13 +116,13 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
         body: JSON.stringify(requestBody),
       });
       if (!response.ok) {
-        setError(response.status === 409
+        notifyError(response.status === 409
           ? t('تغيرت المهمة أو حالة التسليم. حدّث الصفحة وأعد المحاولة.', 'Task or submission changed. Refresh and retry.')
           : t('تعذر تنفيذ الإجراء. تحقق من الصلاحيات وترقية قاعدة المهام.', 'Action failed. Check access and the legacy task database upgrade.'));
         return;
       }
       clearTaskIdempotencyKey(intent, requestBody);
-      setSuccess(action === 'edit' ? t('تم حفظ المهمة.', 'Task saved.')
+      notifySuccess(action === 'edit' ? t('تم حفظ المهمة.', 'Task saved.')
         : action === 'submit' ? t('تم التسليم للمراجعة.', 'Submitted for review.')
           : action === 'approve' ? t('تم اعتماد التسليم.', 'Submission approved.')
             : t('تم طلب التعديل.', 'Changes requested.'));
@@ -131,7 +133,7 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
       setFeedback('');
       router.refresh();
     } catch {
-      setError(t('تعذر الاتصال بالخادم. أعد المحاولة بنفس الطلب بأمان.', 'Connection failed. Retry the same request safely.'));
+      notifyError(t('تعذر الاتصال بالخادم. أعد المحاولة بنفس الطلب بأمان.', 'Connection failed. Retry the same request safely.'));
     } finally {
       setBusy(false);
     }
@@ -142,7 +144,7 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
     if (!snapshot || !title.trim() || title.length > 200 || description.length > 10000 ||
       !Number.isInteger(Number(points)) || Number(points) < 0 || Number(points) > 50 ||
       (!allMembers && selectedMembers.length === 0)) {
-      setError(t('تحقق من العنوان والنقاط والأعضاء.', 'Check title, points, and assignees.'));
+      notifyError(t('تحقق من العنوان والنقاط والأعضاء.', 'Check title, points, and assignees.'));
       return;
     }
     const unchangedDeadline = snapshot.deadline && /^\d{4}-\d{2}-\d{2}$/.test(snapshot.deadline)
@@ -160,8 +162,6 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
 
   if (!taskId) return null;
   return <div className="ph-task-legacy-actions" data-testid="legacy-task-actions">
-    {error && <div className="ph-alert" data-tone="danger" role="alert">{error}</div>}
-    {success && <div className="ph-alert" data-tone="success" role="status">{success}</div>}
     {manager && <section className="ph-card">
       <div className="ph-card-head">
         <div><h2 className="ph-card-title">{t('إدارة المهمة', 'Manage task')}</h2><p className="ph-task-history-meta">{t('السجل السابق محفوظ؛ التعديلات والصلاحيات تمر عبر الخادم.', 'Legacy history is preserved; edits and permissions are checked on the server.')}</p></div>
@@ -198,7 +198,7 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
     {canSubmit && <form className="ph-card ph-task-legacy-form" data-testid="legacy-submit-form" onSubmit={(event) => {
       event.preventDefault();
       if (!note.trim() && !url.trim()) return;
-      if (url.trim() && !safeExternalUrl(url)) { setError(t('رابط التسليم غير صالح.', 'Invalid submission URL.')); return; }
+      if (url.trim() && !safeExternalUrl(url)) { notifyError(t('رابط التسليم غير صالح.', 'Invalid submission URL.')); return; }
       void send('submit', { note: note.trim(), url: url.trim() });
     }}>
       <h2 className="ph-card-title">{t('تسليم المهمة للمراجعة', 'Submit for review')}</h2>

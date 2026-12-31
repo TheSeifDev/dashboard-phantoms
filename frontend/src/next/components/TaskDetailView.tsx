@@ -35,6 +35,7 @@ import { taskEditScopeForTask } from '../tasks/task-edit-scope';
 import { taskDetailQueue } from '../tasks/task-detail-queue';
 import { LegacyTaskActions } from './LegacyTaskActions';
 import type { CanonicalTaskDetail, TaskPriority, TaskReferenceType, TaskState } from '../server/tasks-types';
+import { toast } from '../../store/toast';
 
 type PickerTargets = {
   members: Array<{ id: number; name: string }>;
@@ -126,7 +127,10 @@ export function TaskDetailView({
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  const notifyFeedback = (next: { tone: 'success' | 'danger'; text: string }) => {
+    if (next.tone === 'danger') toast.error(next.text);
+    else toast.success(next.text);
+  };
   const [discardAction, setDiscardAction] = useState<'close' | 'navigate' | null>(null);
   const allowNavigationRef = useRef(false);
 
@@ -209,7 +213,7 @@ export function TaskDetailView({
       })
       .catch((cause: unknown) => {
         if (cause instanceof Error && cause.name === 'AbortError') return;
-        setFeedback({ tone: 'danger', text: locale === 'ar' ? 'تعذر تحميل أعضاء الفريق وخيارات المراجعة.' : 'Could not load team members and reviewer options.' });
+        notifyFeedback({ tone: 'danger', text: locale === 'ar' ? 'تعذر تحميل أعضاء الفريق وخيارات المراجعة.' : 'Could not load team members and reviewer options.' });
       });
     return () => controller.abort();
   }, [editing, canEdit, kind, teamId, editTeamId, locale]);
@@ -255,7 +259,6 @@ export function TaskDetailView({
 
   async function sendTaskCommand(payload: Record<string, unknown>, successText: string) {
     setBusy(true);
-    setFeedback(null);
     const requestBody = { workspace: { kind, ...(teamId ? { teamId } : {}) }, payload };
     const action = typeof payload.action === 'string' ? payload.action : 'unknown';
     const assignmentId = typeof payload.assignmentId === 'string' ? payload.assignmentId : 'none';
@@ -268,7 +271,7 @@ export function TaskDetailView({
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) {
-        setFeedback({
+        notifyFeedback({
           tone: 'danger',
           text: response.status === 409
             ? t('تم تحديث المهمة من جلسة أخرى. حدّث الصفحة وأعد المحاولة.', 'This task changed elsewhere. Refresh and retry.')
@@ -277,7 +280,7 @@ export function TaskDetailView({
         return;
       }
       clearTaskIdempotencyKey(intent, requestBody);
-      setFeedback({ tone: 'success', text: successText });
+      notifyFeedback({ tone: 'success', text: successText });
       setNote('');
       setUrl('');
       setReviewText('');
@@ -286,7 +289,7 @@ export function TaskDetailView({
       setComposer(null);
       router.refresh();
     } catch {
-      setFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. لم يُؤكّد الإرسال؛ أعد المحاولة بأمان.', 'Network error. The action was not confirmed; retry safely.') });
+      notifyFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. لم يُؤكّد الإرسال؛ أعد المحاولة بأمان.', 'Network error. The action was not confirmed; retry safely.') });
     } finally {
       setBusy(false);
     }
@@ -311,7 +314,7 @@ export function TaskDetailView({
       refValue.length > referenceMaxLength ||
       (editReferenceType && refValue && ['url', 'github', 'figma'].includes(editReferenceType) && !refUrl) ||
       (editReferenceType === 'file' && refValue && !refUrl && refValue !== detail.task.reference?.value)) {
-      setFeedback({ tone: 'danger', text: t('تحقق من العنوان والوصف والأعضاء والنقاط والمكافأة والخصم والتصنيف والمرجع.', 'Check title, description, assignees, points, bonus/minus, category, and reference values.') });
+      notifyFeedback({ tone: 'danger', text: t('تحقق من العنوان والوصف والأعضاء والنقاط والمكافأة والخصم والتصنيف والمرجع.', 'Check title, description, assignees, points, bonus/minus, category, and reference values.') });
       return;
     }
     const reference = !editReferenceType || !refValue ? null : {
@@ -343,7 +346,6 @@ export function TaskDetailView({
     };
     const intent = `task-edit:${detail.task.id}`;
     setBusy(true);
-    setFeedback(null);
     try {
       const response = await fetch('/api/work/task-edit', {
         method: 'POST',
@@ -352,7 +354,7 @@ export function TaskDetailView({
       });
       const body = await response.json().catch(() => ({})) as { error?: string };
       if (!response.ok) {
-        setFeedback({
+        notifyFeedback({
           tone: 'danger',
           text: response.status === 409
             ? t('تعارض إصدار — حُدّثت المهمة للتو. حدّث الصفحة.', 'Version conflict — refresh and try again.')
@@ -362,10 +364,10 @@ export function TaskDetailView({
       }
       clearTaskIdempotencyKey(intent, requestBody);
       setEditing(false);
-      setFeedback({ tone: 'success', text: t('تم حفظ التعديلات وسجلها.', 'Changes saved and audited.') });
+      notifyFeedback({ tone: 'success', text: t('تم حفظ التعديلات وسجلها.', 'Changes saved and audited.') });
       router.refresh();
     } catch {
-      setFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. لم يُؤكّد حفظ التعديلات؛ أعد المحاولة بأمان.', 'Network error. The edit was not confirmed; retry safely.') });
+      notifyFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. لم يُؤكّد حفظ التعديلات؛ أعد المحاولة بأمان.', 'Network error. The edit was not confirmed; retry safely.') });
     } finally {
       setBusy(false);
     }
@@ -501,12 +503,6 @@ export function TaskDetailView({
           </div>
         </section>
       </div>
-
-      {feedback && (
-        <div className="ph-alert" data-tone={feedback.tone} role="status" data-testid="task-action-feedback">
-          {feedback.text}
-        </div>
-      )}
 
       {/* Prominent Role-Aware Reviewer / Manager Action Panel */}
       {isAuthorizedReviewer && (
@@ -654,7 +650,7 @@ export function TaskDetailView({
               onSubmit={(event) => {
                 event.preventDefault();
                 if (composer !== 'approve' && !reviewText.trim()) {
-                  setFeedback({ tone: 'danger', text: t('السبب والملاحظات مطلوبة لهذا القرار.', 'A clear reason/feedback is required for this decision.') });
+                  notifyFeedback({ tone: 'danger', text: t('السبب والملاحظات مطلوبة لهذا القرار.', 'A clear reason/feedback is required for this decision.') });
                   return;
                 }
                 if (composer === 'reject') {
@@ -780,7 +776,7 @@ export function TaskDetailView({
                 event.preventDefault();
                 const pts = Number(scorePoints);
                 if (!Number.isInteger(pts) || pts < 1 || pts > 50 || !scoreReason.trim()) {
-                  setFeedback({ tone: 'danger', text: t('أدخل نقاطًا بين 1 و50 مع سبب واضح.', 'Enter 1–50 points and a clear reason.') });
+                  notifyFeedback({ tone: 'danger', text: t('أدخل نقاطًا بين 1 و50 مع سبب واضح.', 'Enter 1–50 points and a clear reason.') });
                   return;
                 }
                 sendTaskCommand(
@@ -994,7 +990,7 @@ export function TaskDetailView({
                             type="button"
                             className="ph-btn-secondary ph-review-remind-button"
                             title={t('إرسال تنبيه عبر Telegram وتطبيق PHANTOMS', 'Send a reminder through Telegram and the PHANTOMS app')}
-                            onClick={() => setFeedback({
+                            onClick={() => notifyFeedback({
                               tone: 'success',
                               text: t('تم تجهيز تنبيه Telegram وتطبيق PHANTOMS لهذا العضو.', 'Telegram and PHANTOMS app reminder prepared for this member.'),
                             })}
@@ -1200,7 +1196,7 @@ export function TaskDetailView({
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!note.trim() && !url.trim()) {
-                  setFeedback({ tone: 'danger', text: t('أضف ملخصًا أو رابطًا للتسليم.', 'Add submission notes or a deliverable URL.') });
+                  notifyFeedback({ tone: 'danger', text: t('أضف ملخصًا أو رابطًا للتسليم.', 'Add submission notes or a deliverable URL.') });
                   return;
                 }
                 sendTaskCommand(

@@ -299,9 +299,8 @@ export function navigationActions(workspace: ShellWorkspace): NavigationAction[]
 }
 
 /** Notifications destination for the navbar bell, always an authorized route. */
-export function notificationsHref(workspace: ShellWorkspace): string {
-  if (workspace.kind === 'member') return '/member/notifications';
-  const base = workspaceBase(workspace);
-  const allowed = navigationItems(workspace).map((item) => item.href);
-  return [ `${base}/communications`, `${base}/announcements` ].find((href) => allowed.includes(href)) ?? '/account/settings';
+export function notificationsHref(_workspace: ShellWorkspace): string {
+  // One destination keeps the bell consistent across Member, Team, and Admin
+  // workspaces and exposes the same notification history everywhere.
+  return '/notifications';
 }

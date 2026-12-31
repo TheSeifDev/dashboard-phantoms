@@ -414,7 +414,7 @@ function openNotificationHistory(): void {
   // The legacy portal handles the event by opening its drawer. Next uses the
   // canonical inbox route, so keep the action useful in both shells.
   if (!window.location.pathname.startsWith('/portal')) {
-    window.location.assign('/member/notifications');
+    window.location.assign('/notifications');
   }
 }
 
