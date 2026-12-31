@@ -429,8 +429,15 @@ export function TaskDetailView({
       <div className="ph-task-detail-top">
         <section className="ph-page-header ph-task-detail-hero">
           <div className="ph-task-detail-hero-copy">
-          <Link href={backHref} onClick={handleBackNavigation} className="ph-page-kicker" style={{ textDecoration: 'none', marginBottom: 8 }}>
-            {locale === 'ar' ? <ArrowRight size={14} aria-hidden="true" /> : <ArrowLeft size={14} aria-hidden="true" />}
+          <Link
+            href={backHref}
+            onClick={handleBackNavigation}
+            className="ph-task-back-button"
+            aria-label={t('العودة إلى قائمة المهام', 'Back to tasks')}
+          >
+            <span className="ph-task-back-icon" aria-hidden="true">
+              {locale === 'ar' ? <ArrowRight size={16} /> : <ArrowLeft size={16} />}
+            </span>
             <span>{t('العودة إلى قائمة المهام', 'Back to tasks')}</span>
           </Link>
           <h1 className="ph-page-title">{detail.task.title}</h1>
