@@ -874,8 +874,8 @@
     "name": "work_canonical_task_projection",
     "canonical_repository_filename": "backend/supabase/migrations/20261227230000_work_canonical_task_projection.sql",
     "sha256": "88f5764457281537c988c94ed71f4234332302260a714f087aae66caff2b34d6",
-    "production_status": "not_applied",
-    "remote_applied_timestamp": null,
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261227230000",
     "original_source_version": "20261227230000",
     "original_source_filename": "backend/supabase/migrations/20261227230000_work_canonical_task_projection.sql"
   },
@@ -884,9 +884,59 @@
     "name": "work_legacy_task_commands",
     "canonical_repository_filename": "backend/supabase/migrations/20261230190000_work_legacy_task_commands.sql",
     "sha256": "97e2e5e3a74075df384ce43dbf79e6ffadcc86cc23c1bf6a8684aa3f2336f6b0",
-    "production_status": "not_applied",
-    "remote_applied_timestamp": null,
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261230190000",
     "original_source_version": "20261230190000",
     "original_source_filename": "backend/supabase/migrations/20261230190000_work_legacy_task_commands.sql"
+  },
+  {
+    "version": "20261230193000",
+    "name": "work_task_github_avatars",
+    "canonical_repository_filename": "backend/supabase/migrations/20261230193000_work_task_github_avatars.sql",
+    "sha256": "89e58b4378d430d8b01e1775a017f210203b7445b7058deaebc377bf6a207fea",
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261230193000",
+    "original_source_version": "20261230193000",
+    "original_source_filename": "backend/supabase/migrations/20261230193000_work_task_github_avatars.sql"
+  },
+  {
+    "version": "20261230200000",
+    "name": "work_legacy_task_rejection",
+    "canonical_repository_filename": "backend/supabase/migrations/20261230200000_work_legacy_task_rejection.sql",
+    "sha256": "135c9dffa053dedb456a2bdc44723e4d16871fd06fbdae1d47265f20cbf5a17f",
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261230200000",
+    "original_source_version": "20261230200000",
+    "original_source_filename": "backend/supabase/migrations/20261230200000_work_legacy_task_rejection.sql"
+  },
+  {
+    "version": "20261230210000",
+    "name": "legacy_approval_telegram_outbox",
+    "canonical_repository_filename": "backend/supabase/migrations/20261230210000_legacy_approval_telegram_outbox.sql",
+    "sha256": "35e5f468a6574d0669661691e17099034b47e80d2bee380c7fe04faaeed87ac5",
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261230210000",
+    "original_source_version": "20261230210000",
+    "original_source_filename": "backend/supabase/migrations/20261230210000_legacy_approval_telegram_outbox.sql"
+  },
+  {
+    "version": "20261230220000",
+    "name": "legacy_task_approval_v2",
+    "canonical_repository_filename": "backend/supabase/migrations/20261230220000_legacy_task_approval_v2.sql",
+    "sha256": "5f2c821db22dc424739880a9569d0ce07e4da8329a135d940ab570b1bc8a448b",
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261230220000",
+    "original_source_version": "20261230220000",
+    "original_source_filename": "backend/supabase/migrations/20261230220000_legacy_task_approval_v2.sql"
+  },
+  {
+    "version": "20261230230000",
+    "name": "fix_groq_vault_update",
+    "canonical_repository_filename": "backend/supabase/migrations/20261230230000_fix_groq_vault_update.sql",
+    "sha256": "71a6af9cab89993791ef94c56d52e28703522713e112b68b67c8210cbab0fde4",
+    "production_status": "applied",
+    "remote_applied_timestamp": "20261230230000",
+    "original_source_version": "20261230230000",
+    "original_source_filename": "backend/supabase/migrations/20261230230000_fix_groq_vault_update.sql"
   }
 ]
