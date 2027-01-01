@@ -33,10 +33,10 @@ BEGIN
 END $$;
 
 -- Verify the complete current canonical migration chain.
-SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations), 113,
-  'local disposable migration history records all 113 canonical files');
-SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261230190000',
-  'local disposable migration history ends at the legacy task command migration');
+SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations), 118,
+  'local disposable migration history records all 118 canonical files');
+SELECT is((SELECT max(version) FROM supabase_migrations.schema_migrations), '20261230230000',
+  'local disposable migration history ends at the Groq Vault update migration');
 SELECT is((SELECT count(*)::int FROM supabase_migrations.schema_migrations
            WHERE version <= '20261114164006'), 24,
   'historical migration cohort remains exactly 24 migrations');

@@ -54,7 +54,7 @@ SELECT ok(
 RESET ROLE;
 SELECT phantoms_test.login_as('outsider_user');
 SELECT throws_ok(
-  $$ SELECT public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) $$,
+  $$ SELECT public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) $$,
   'P0001',
   'MEMBER_SCOPE_REQUIRED: ملخص مساهمات الفريق متاح لأعضاء الفريق المسجلين فقط.',
   'an authenticated user without an active member binding is rejected');
@@ -63,59 +63,59 @@ SELECT throws_ok(
 RESET ROLE;
 SELECT phantoms_test.login_as('member_user');
 SELECT is(
-  public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) ->> 'timezone',
+  public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) ->> 'timezone',
   'Africa/Cairo',
   'the summary reports the contract timezone');
 SELECT is(
-  (public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) ->> 'total_approvals')::BIGINT,
+  (public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) ->> 'total_approvals')::BIGINT,
   3::BIGINT,
   'approvals are counted for the whole team and reversals are excluded');
 SELECT is(
-  jsonb_array_length(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'days'),
+  jsonb_array_length(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'days'),
   2,
   'only days with approvals are returned');
 SELECT is(
   (SELECT (entry ->> 'crew')::BIGINT
-     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'days') AS entry
+     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'days') AS entry
     WHERE (entry ->> 'count')::BIGINT = 2
     LIMIT 1),
   2::BIGINT,
   'crew counts the distinct members active on the shared day');
 SELECT is(
-  jsonb_array_length(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'members'),
+  jsonb_array_length(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'members'),
   2,
   'members with approvals are ranked (a reversed-only member is excluded)');
 SELECT is(
   (SELECT (entry ->> 'approved')::BIGINT
-     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'members') AS entry
+     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'members') AS entry
     WHERE (entry ->> 'member_id')::BIGINT = phantoms_test.mid('member_a')),
   2::BIGINT,
   'each member carries their own approval count');
 SELECT ok(
   (SELECT (entry ->> 'full_name') <> ''
-     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'members') AS entry
+     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'members') AS entry
     WHERE (entry ->> 'member_id')::BIGINT = phantoms_test.mid('member_a')),
   'member names are resolved inside the definer function');
 SELECT cmp_ok(
-  (public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) ->> 'roster_size')::INTEGER,
+  (public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) ->> 'roster_size')::INTEGER,
   '>=',
   3,
   'the roster size covers the active members');
 SELECT is(
-  jsonb_typeof(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'roster'),
+  jsonb_typeof(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'roster'),
   'array',
   'the payload exposes a roster array for linked GitHub accounts');
 SELECT ok(
   (SELECT COALESCE(bool_and(entry ? 'github_handle' AND entry ? 'full_name' AND entry ? 'member_id'), TRUE)
-     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'roster') AS entry),
+     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'roster') AS entry),
   'every roster entry carries a member id, a name and a GitHub handle');
 SELECT ok(
   (SELECT COALESCE(bool_and(entry ? 'github_handle'), TRUE)
-     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'members') AS entry),
+     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'members') AS entry),
   'ranked members carry their GitHub handle field');
 SELECT is(
   (SELECT entry ->> 'github_handle'
-     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now()))::date)::INTEGER) -> 'roster') AS entry
+     FROM jsonb_array_elements(public.get_member_team_insights(EXTRACT(YEAR FROM (timezone('Africa/Cairo', now() - interval '9 days'))::date)::INTEGER) -> 'roster') AS entry
     WHERE (entry ->> 'member_id')::BIGINT = phantoms_test.mid('member_a')),
   'seif-dev',
   'a linked member exposes the GitHub handle from the portfolio link');

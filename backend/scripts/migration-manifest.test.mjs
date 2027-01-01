@@ -209,21 +209,21 @@ test('the forward manifest preserves provenance and records the applied Owner er
   assert.equal(taskModelV2.original_source_version, taskModelV2.version);
   assert.equal(taskModelV2.original_source_filename, taskModelV2.canonical_repository_filename);
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, taskModelV2.canonical_repository_filename))).digest('hex'), taskModelV2.sha256);
-  const canonicalTaskProjection = forward.at(-2);
+  const canonicalTaskProjection = forward.find((entry) => entry.version === '20261227230000');
   assert.equal(canonicalTaskProjection.version, '20261227230000');
   assert.equal(canonicalTaskProjection.name, 'work_canonical_task_projection');
-  assert.equal(canonicalTaskProjection.production_status, 'not_applied');
-  assert.equal(canonicalTaskProjection.remote_applied_timestamp, null);
+  assert.equal(canonicalTaskProjection.production_status, 'applied');
+  assert.equal(canonicalTaskProjection.remote_applied_timestamp, '20261227230000');
   assert.equal(canonicalTaskProjection.canonical_repository_filename,
     'backend/supabase/migrations/20261227230000_work_canonical_task_projection.sql');
   assert.equal(canonicalTaskProjection.original_source_version, canonicalTaskProjection.version);
   assert.equal(canonicalTaskProjection.original_source_filename, canonicalTaskProjection.canonical_repository_filename);
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, canonicalTaskProjection.canonical_repository_filename))).digest('hex'), canonicalTaskProjection.sha256);
-  const legacyTaskCommands = forward.at(-1);
+  const legacyTaskCommands = forward.find((entry) => entry.version === '20261230190000');
   assert.equal(legacyTaskCommands.version, '20261230190000');
   assert.equal(legacyTaskCommands.name, 'work_legacy_task_commands');
-  assert.equal(legacyTaskCommands.production_status, 'not_applied');
-  assert.equal(legacyTaskCommands.remote_applied_timestamp, null);
+  assert.equal(legacyTaskCommands.production_status, 'applied');
+  assert.equal(legacyTaskCommands.remote_applied_timestamp, '20261230190000');
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, legacyTaskCommands.canonical_repository_filename))).digest('hex'), legacyTaskCommands.sha256);
 });
 
