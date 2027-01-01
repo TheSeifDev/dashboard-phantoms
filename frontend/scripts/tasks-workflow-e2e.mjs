@@ -1521,8 +1521,6 @@ async function main() {
 
     // Approve (under_review -> approved)
     await page.getByTestId('action-approve').click();
-    await page.getByTestId('review-feedback-input').fill('Approved — great turnaround on the revision.');
-    await page.getByTestId('confirm-review-submit').click();
     await page.getByTestId('task-detail-status').filter({ hasText: /Approved/i }).waitFor({ timeout: 15_000 });
 
     // Verify score impact = +13 (10 base + 5 bonus - 2 minus); task timeline is intentionally hidden.
