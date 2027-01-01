@@ -939,6 +939,7 @@
   min-height: 38px;
   white-space: nowrap;
 }
+.ph-task-filter-active-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent); }
 
 .ph-task-filter-menu {
   position: absolute;
@@ -954,6 +955,8 @@
   background: var(--sh-bg);
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.25);
 }
+.ph-task-filter-heading { padding: 6px 9px 3px; color: var(--text-muted); font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.ph-task-filter-heading--teams { margin-top: 5px; padding-top: 10px; border-top: 1px solid var(--glass-hairline); }
 
 .ph-task-filter-option {
   display: flex;

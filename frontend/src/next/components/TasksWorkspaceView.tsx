@@ -784,15 +784,38 @@ export function TasksWorkspaceView({
               <button
                 type="button"
                 className="ph-btn-secondary ph-task-filter-trigger"
-                aria-label={t('فلترة الفرق', 'Filter teams')}
+                aria-label={t('فلترة المهام والفرق', 'Filter tasks and teams')}
                 aria-expanded={teamFilterOpen}
                 onClick={() => setTeamFilterOpen((open) => !open)}
               >
                 <SlidersHorizontal size={15} aria-hidden="true" />
-                <span>{t('الفرق', 'Teams')}</span>
+                <span>{t('فلترة', 'Filters')}</span>
+                {(filter !== 'all' || teamFilter !== 'all') && <span className="ph-task-filter-active-dot" aria-hidden="true" />}
               </button>
               {teamFilterOpen && (
-                <div className="ph-task-filter-menu" role="menu" aria-label={t('فلترة الفرق', 'Team filters')}>
+                <div className="ph-task-filter-menu" role="group" aria-label={t('فلترة المهام والفرق', 'Task and team filters')}>
+                  <div className="ph-task-filter-heading">{t('حالة المهمة', 'Task status')}</div>
+                  {([
+                    ['all', t('الكل', 'All')],
+                    ['overdue', t('متأخرة', 'Overdue')],
+                    ['assigned', t('مُكلَّفة', 'Assigned')],
+                    ['revision', t('مطلوب تعديل', 'Needs revision')],
+                    ['review', t('تحت المراجعة', 'Under review')],
+                    ['approved', t('معتمدة', 'Approved')],
+                    ['rejected', t('مرفوضة', 'Rejected')],
+                  ] as Array<[TaskFilter, string]>).map(([key, label]) => (
+                    <button
+                      key={`status-${key}`}
+                      type="button"
+                      className="ph-task-filter-option"
+                      data-active={filter === key ? 'true' : 'false'}
+                      onClick={() => { setFilter(key); setTeamFilterOpen(false); }}
+                    >
+                      <span>{label}</span>
+                      <span className="ph-tab-count" dir="ltr">{filterCounts[key]}</span>
+                    </button>
+                  ))}
+                  <div className="ph-task-filter-heading ph-task-filter-heading--teams">{t('الفريق', 'Team')}</div>
                   {([
                     ['all', t('كل الفرق', 'All teams')],
                     ['software', 'Software'],
@@ -800,10 +823,8 @@ export function TasksWorkspaceView({
                     ['ai', 'AI'],
                   ] as Array<[TeamFilter, string]>).map(([key, label]) => (
                     <button
-                      key={key}
+                      key={`team-${key}`}
                       type="button"
-                      role="menuitemradio"
-                      aria-checked={teamFilter === key}
                       className="ph-task-filter-option"
                       data-active={teamFilter === key ? 'true' : 'false'}
                       onClick={() => { setTeamFilter(key); setTeamFilterOpen(false); }}
@@ -815,36 +836,6 @@ export function TasksWorkspaceView({
                 </div>
               )}
             </div>
-          </div>
-          <div className="ph-tabs" role="tablist" aria-label={t('تصفية المهام', 'Filter tasks')}>
-            {(
-              [
-                ['all', t('الكل', 'All')],
-                ['overdue', t('متأخرة', 'Overdue')],
-                ['assigned', t('مُكلَّفة', 'Assigned')],
-                ['revision', t('مطلوب تعديل', 'Needs Revision')],
-                ['review', t('تحت المراجعة', 'Under review')],
-                ['approved', t('معتمدة', 'Approved')],
-                ['rejected', t('مرفوضة', 'Rejected')],
-              ] as Array<[TaskFilter, string]>
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={filter === key}
-                className="ph-tab"
-                data-filter={key}
-                data-tone={key === 'overdue' && filterCounts.overdue > 0 ? 'danger' : undefined}
-                data-active={filter === key ? 'true' : 'false'}
-                onClick={() => setFilter(key)}
-                style={{ minHeight: 34, padding: '5px 11px', fontSize: 12.5 }}
-              >
-                {key === 'overdue' && <AlertTriangle size={13} aria-hidden="true" />}
-                <span>{label}</span>
-                <span className="ph-tab-count" dir="ltr">{filterCounts[key]}</span>
-              </button>
-            ))}
           </div>
           {hasActiveFilters && (
             <button
