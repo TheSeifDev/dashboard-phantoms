@@ -443,6 +443,21 @@ export function TasksWorkspaceView({
     () => countTaskFilters(allGroups, viewMode === 'list', teamFilter),
     [allGroups, viewMode, teamFilter],
   );
+  const statusFilters = ([
+    ['all', t('الكل', 'All')],
+    ['overdue', t('متأخرة', 'Overdue')],
+    ['assigned', t('مُكلَّفة', 'Assigned')],
+    ['revision', t('مطلوب تعديل', 'Needs revision')],
+    ['review', t('تحت المراجعة', 'Under review')],
+    ['approved', t('معتمدة', 'Approved')],
+    ['rejected', t('مرفوضة', 'Rejected')],
+  ] as Array<[TaskFilter, string]>).filter(([key]) => key === 'all' || filter === key || filterCounts[key] > 0);
+  const teamFilters = ([
+    ['all', t('كل الفرق', 'All teams')],
+    ['software', 'Software'],
+    ['hardware', 'Hardware'],
+    ['ai', 'AI'],
+  ] as Array<[TeamFilter, string]>).filter(([key]) => key === 'all' || teamFilter === key || countTaskFilters(allGroups, viewMode === 'list', key).all > 0);
   const filteredGroups = useMemo(
     () => filterTaskGroups(allGroups, filter, query, false, teamFilter),
     [allGroups, query, filter, teamFilter],
@@ -795,15 +810,7 @@ export function TasksWorkspaceView({
               {teamFilterOpen && (
                 <div className="ph-task-filter-menu" role="group" aria-label={t('فلترة المهام والفرق', 'Task and team filters')}>
                   <div className="ph-task-filter-heading">{t('حالة المهمة', 'Task status')}</div>
-                  {([
-                    ['all', t('الكل', 'All')],
-                    ['overdue', t('متأخرة', 'Overdue')],
-                    ['assigned', t('مُكلَّفة', 'Assigned')],
-                    ['revision', t('مطلوب تعديل', 'Needs revision')],
-                    ['review', t('تحت المراجعة', 'Under review')],
-                    ['approved', t('معتمدة', 'Approved')],
-                    ['rejected', t('مرفوضة', 'Rejected')],
-                  ] as Array<[TaskFilter, string]>).map(([key, label]) => (
+                  {statusFilters.map(([key, label]) => (
                     <button
                       key={`status-${key}`}
                       type="button"
@@ -816,12 +823,7 @@ export function TasksWorkspaceView({
                     </button>
                   ))}
                   <div className="ph-task-filter-heading ph-task-filter-heading--teams">{t('الفريق', 'Team')}</div>
-                  {([
-                    ['all', t('كل الفرق', 'All teams')],
-                    ['software', 'Software'],
-                    ['hardware', 'Hardware'],
-                    ['ai', 'AI'],
-                  ] as Array<[TeamFilter, string]>).map(([key, label]) => (
+                  {teamFilters.map(([key, label]) => (
                     <button
                       key={`team-${key}`}
                       type="button"
