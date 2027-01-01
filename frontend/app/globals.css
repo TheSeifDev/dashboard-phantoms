@@ -67,6 +67,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 12px;
+  overflow: hidden;
   background: var(--sh-bg);
   border: 1px solid var(--sh-border);
   border-radius: 20px;
@@ -85,9 +86,9 @@
 }
 
 .ph-sb-top {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   min-height: 40px;
   padding-inline: 4px;
@@ -95,6 +96,7 @@
 
 .ph-brand-link {
   display: inline-flex;
+  flex: 1 1 auto;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -417,9 +419,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 36px;
+  min-height: 40px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border-radius: 8px;
   text-decoration: none;
   color: var(--sh-text);
