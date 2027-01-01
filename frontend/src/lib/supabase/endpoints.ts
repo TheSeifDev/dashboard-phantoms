@@ -55,7 +55,7 @@ export function resolveSupabaseProxyBase(params: ProxyBaseParams = {}): string |
 type SupabaseEnv = Record<string, string | undefined>;
 
 // لازم نقرأ import.meta.env بالشكل ده بالظبط عشان Vite يحقن القيم وقت البناء.
-const env = (import.meta.env ?? {}) as SupabaseEnv;
+const env = (import.meta.env ?? {}) as unknown as SupabaseEnv;
 
 function detectNativeShell(): boolean {
   if (typeof window === 'undefined') return false;

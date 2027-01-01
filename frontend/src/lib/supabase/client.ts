@@ -6,7 +6,8 @@ import { createSupabaseFetch } from './transport';
 // متغيرات env قد تكون غائبة — نمثلها بأمانة (string | undefined) ثم نفرق
 // العنوان الأساسي بقى بروكسي نفس الدومين (لو متاح) مع رجوع تلقائي للمباشر.
 const supabaseUrl = supabaseBaseUrl;
-const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)
+const viteEnv = (import.meta.env ?? {}) as unknown as Record<string, string | undefined>;
+const supabaseAnonKey = viteEnv.VITE_SUPABASE_ANON_KEY
   ?? 'placeholder-anon-key';
 
 const resilientSupabaseFetch = createSupabaseFetch({
@@ -14,7 +15,7 @@ const resilientSupabaseFetch = createSupabaseFetch({
   fallbackBase: supabaseDirectUrl,
 });
 
-if (!import.meta.env.VITE_SUPABASE_URL || !import.meta.env.VITE_SUPABASE_ANON_KEY) {
+if (!viteEnv.VITE_SUPABASE_URL || !viteEnv.VITE_SUPABASE_ANON_KEY) {
   // تنبيه واضح للمطور بدل فشل صامت
   console.warn(
     '[supabase] مفاتيح Supabase غير مضبوطة.\n' +
