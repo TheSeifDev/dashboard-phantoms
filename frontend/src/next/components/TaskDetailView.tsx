@@ -44,6 +44,7 @@ type PickerTargets = {
 };
 
 type ReviewerComposer = null | 'approve' | 'changes_requested' | 'reject' | 'review_note' | 'bonus' | 'minus';
+type ReviewTarget = { assignmentId: string; submissionId: string; version: number };
 
 function readTargetRows(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
@@ -151,6 +152,7 @@ export function TaskDetailView({
   const [scorePoints, setScorePoints] = useState('5');
   const [scoreReason, setScoreReason] = useState('');
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
   const [copiedSubmissionUrl, setCopiedSubmissionUrl] = useState(false);
 
   // Edit task draft state
@@ -293,6 +295,7 @@ export function TaskDetailView({
       setReviewNoteText('');
       setScoreReason('');
       setComposer(null);
+      setReviewTarget(null);
       router.refresh();
     } catch {
       notifyFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. لم يُؤكّد الإرسال؛ أعد المحاولة بأمان.', 'Network error. The action was not confirmed; retry safely.') });
@@ -435,6 +438,16 @@ export function TaskDetailView({
   const currentAssignment = detail.task.assignments.find((assignment) => assignment.assignmentId === detail.assignment.id);
   const taskQueue = taskDetailQueue(detail.task.assignments, detail.submissions);
   const selectedReview = taskQueue.people.find(({ assignment }) => assignment.assignmentId === reviewSubmissionId) ?? null;
+  const selectedReviewCanDecide = Boolean(
+    selectedReview &&
+    isAuthorizedReviewer &&
+    ['submitted', 'under_review'].includes(selectedReview.assignment.state) &&
+    selectedReview.latestSubmission?.id,
+  );
+  const activeReviewAssignmentId = reviewTarget?.assignmentId ?? detail.assignment.id;
+  const activeReviewSubmissionId = reviewTarget?.submissionId ?? detail.latestSubmissionId;
+  const activeReviewVersion = reviewTarget?.version ?? detail.assignment.version;
+  const canDecideActiveReview = reviewTarget ? isAuthorizedReviewer && Boolean(activeReviewSubmissionId) : canDecideReview;
   const submittedPeople = taskQueue.people.filter((person) => person.hasSubmitted);
   const waitingPeople = taskQueue.people.filter((person) => !person.hasSubmitted && person.assignment.state !== 'cancelled');
 
@@ -649,7 +662,7 @@ export function TaskDetailView({
           )}
 
           {/* Inline Approve / Request changes / Reject Composer */}
-          {(composer === 'approve' || composer === 'changes_requested' || composer === 'reject') && canDecideReview && (
+          {(composer === 'approve' || composer === 'changes_requested' || composer === 'reject') && canDecideActiveReview && (
             <form
               className="ph-action-composer"
               data-testid={`composer-${composer}`}
@@ -663,9 +676,9 @@ export function TaskDetailView({
                   sendTaskCommand(
                     {
                       action: 'reject',
-                      assignmentId: detail.assignment.id,
-                      submissionId: detail.latestSubmissionId,
-                      expectedVersion: detail.assignment.version,
+                      assignmentId: activeReviewAssignmentId,
+                      submissionId: activeReviewSubmissionId,
+                      expectedVersion: activeReviewVersion,
                       feedback: reviewText.trim(),
                     },
                     t('تم رفض التسليم وتسجيل السبب وأثر النقاط.', 'Submission rejected with reason and recorded score impact.'),
@@ -674,9 +687,9 @@ export function TaskDetailView({
                   sendTaskCommand(
                     {
                       action: 'review',
-                      assignmentId: detail.assignment.id,
-                      submissionId: detail.latestSubmissionId,
-                      expectedVersion: detail.assignment.version,
+                      assignmentId: activeReviewAssignmentId,
+                      submissionId: activeReviewSubmissionId,
+                      expectedVersion: activeReviewVersion,
                       decision: composer === 'approve' ? 'approved' : 'changes_requested',
                       feedback: reviewText.trim(),
                     },
@@ -1083,19 +1096,45 @@ export function TaskDetailView({
                 ) : (
                   <p className="ph-task-empty-label">{t('لا توجد تفاصيل تسليم متاحة بعد.', 'No submission details are available yet.')}</p>
                 )}
-                {(canDecideReview || (detail.task.source === 'legacy' && detail.permissions.isManager)) && (
+                {(selectedReviewCanDecide || (detail.task.source === 'legacy' && detail.permissions.isManager)) && (
                   <div className="ph-task-review-modal-actions">
-                    <button type="button" className="ph-btn-primary" onClick={() => {
-                      if (detail.task.source === 'work' && selectedReview.assignment.assignmentId === detail.assignment.id && canStartReview) {
-                        void sendTaskCommand(
-                          { action: 'start_review', assignmentId: selectedReview.assignment.assignmentId, expectedVersion: selectedReview.assignment.version },
-                          t('تم بدء المراجعة وتحديث الحالة.', 'Review started and status updated.'),
-                        );
-                      }
-                      setReviewSubmissionId(null);
-                      if (detail.task.source === 'work') setComposer('approve');
-                      document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }}>{t('ابدأ المراجعة', 'Start review')}</button>
+                    {selectedReviewCanDecide ? (
+                      <>
+                        <button type="button" className="ph-btn-success" data-testid="modal-approve" onClick={() => {
+                          setReviewTarget({ assignmentId: selectedReview.assignment.assignmentId, submissionId: selectedReview.latestSubmission!.id, version: selectedReview.assignment.version ?? detail.assignment.version });
+                          setReviewText('');
+                          setReviewSubmissionId(null);
+                          setComposer('approve');
+                          document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}><CheckCircle2 size={15} aria-hidden="true" />{t('اعتماد التسليم', 'Approve submission')}</button>
+                        <button type="button" className="ph-btn-warning" data-testid="modal-request-changes" onClick={() => {
+                          setReviewTarget({ assignmentId: selectedReview.assignment.assignmentId, submissionId: selectedReview.latestSubmission!.id, version: selectedReview.assignment.version ?? detail.assignment.version });
+                          setReviewText('');
+                          setReviewSubmissionId(null);
+                          setComposer('changes_requested');
+                          document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}><MessageSquarePlus size={15} aria-hidden="true" />{t('طلب تعديل', 'Request changes')}</button>
+                        <button type="button" className="ph-btn-danger" data-testid="modal-reject" onClick={() => {
+                          setReviewTarget({ assignmentId: selectedReview.assignment.assignmentId, submissionId: selectedReview.latestSubmission!.id, version: selectedReview.assignment.version ?? detail.assignment.version });
+                          setReviewText('');
+                          setReviewSubmissionId(null);
+                          setComposer('reject');
+                          document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}><XCircle size={15} aria-hidden="true" />{t('رفض التسليم', 'Reject submission')}</button>
+                      </>
+                    ) : (
+                      <button type="button" className="ph-btn-primary" onClick={() => {
+                        if (detail.task.source === 'work' && selectedReview.assignment.assignmentId === detail.assignment.id && canStartReview) {
+                          void sendTaskCommand(
+                            { action: 'start_review', assignmentId: selectedReview.assignment.assignmentId, expectedVersion: selectedReview.assignment.version },
+                            t('تم بدء المراجعة وتحديث الحالة.', 'Review started and status updated.'),
+                          );
+                        }
+                        setReviewSubmissionId(null);
+                        if (detail.task.source === 'work') setComposer('approve');
+                        document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}>{t('ابدأ المراجعة', 'Start review')}</button>
+                    )}
                   </div>
                 )}
               </section>
