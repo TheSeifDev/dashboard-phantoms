@@ -742,7 +742,7 @@ test.describe('disposable local dashboard', () => {
     expect((approvedRead.data?.[0]?.tracking as Record<string, { status?: string }> | null)?.[String(firstMember?.id)]?.status).toBe('approved');
     expect(gate.pushRequests).toEqual([]);
 
-    await page.goto('/admin/dashboard', { waitUntil: 'domcontentloaded' });
+    await page.goto('/admin/dashboard', { waitUntil: 'networkidle' });
     const contributions = page.getByTestId('dashboard-contributions');
     await expect(contributions).toBeVisible();
     // Honeycomb cells are responsive pointy-top hexagons. Keep this assertion
