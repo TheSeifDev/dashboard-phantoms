@@ -45,6 +45,7 @@ type PickerTargets = {
 
 type ReviewerComposer = null | 'approve' | 'changes_requested' | 'reject' | 'review_note' | 'bonus' | 'minus';
 type ReviewTarget = { assignmentId: string; submissionId: string; version: number };
+type LegacyReviewDecision = null | 'approve' | 'revision' | 'reject';
 
 function readTargetRows(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
@@ -153,6 +154,8 @@ export function TaskDetailView({
   const [scoreReason, setScoreReason] = useState('');
   const [reviewSubmissionId, setReviewSubmissionId] = useState<string | null>(null);
   const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
+  const [legacyReviewDecision, setLegacyReviewDecision] = useState<LegacyReviewDecision>(null);
+  const [legacyReviewFeedback, setLegacyReviewFeedback] = useState('');
   const [copiedSubmissionUrl, setCopiedSubmissionUrl] = useState(false);
 
   // Edit task draft state
@@ -382,6 +385,48 @@ export function TaskDetailView({
     }
   }
 
+  async function sendLegacyReviewDecision(decision: Exclude<LegacyReviewDecision, null>) {
+    if (!selectedReview || selectedReview.assignment.memberId === null) return;
+    const match = /^legacy:([1-9]\d*):[1-9]\d*$/.exec(selectedReview.assignment.assignmentId);
+    if (!match) return;
+    const feedback = legacyReviewFeedback.trim();
+    if (decision !== 'approve' && feedback.length < 3) {
+      notifyFeedback({ tone: 'danger', text: t('اكتب ملاحظة واضحة قبل طلب التعديل أو الرفض.', 'Add clear feedback before requesting changes or rejecting.') });
+      return;
+    }
+    const payload = {
+      action: decision,
+      taskId: match[1],
+      memberId: selectedReview.assignment.memberId,
+      feedback,
+    };
+    const requestBody = { workspace: { kind, ...(teamId ? { teamId } : {}) }, payload };
+    const intent = `legacy-review:${selectedReview.assignment.assignmentId}:${decision}:${selectedReview.assignment.version ?? 0}`;
+    setBusy(true);
+    try {
+      const response = await fetch('/api/work/legacy-task', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': taskIdempotencyKey(intent, requestBody) },
+        body: JSON.stringify(requestBody),
+      });
+      const body = await response.json().catch(() => ({})) as { error?: string };
+      if (!response.ok) {
+        notifyFeedback({ tone: 'danger', text: body.error || t('تعذر تنفيذ قرار المراجعة للمهمة القديمة.', 'Could not apply the legacy task review decision.') });
+        return;
+      }
+      clearTaskIdempotencyKey(intent, requestBody);
+      setReviewSubmissionId(null);
+      setLegacyReviewDecision(null);
+      setLegacyReviewFeedback('');
+      notifyFeedback({ tone: 'success', text: decision === 'approve' ? t('تم اعتماد التسليم.', 'Submission approved.') : decision === 'revision' ? t('تم طلب تعديل التسليم.', 'Changes requested.') : t('تم رفض التسليم.', 'Submission rejected.') });
+      router.refresh();
+    } catch {
+      notifyFeedback({ tone: 'danger', text: t('تعذر الاتصال بالخادم. أعد المحاولة بأمان.', 'Network error. Retry safely.') });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function resetEditDraft() {
     setEditTitle(detail.task.title);
     setEditDesc(detail.task.description ?? '');
@@ -443,6 +488,14 @@ export function TaskDetailView({
     isAuthorizedReviewer &&
     ['submitted', 'under_review'].includes(selectedReview.assignment.state) &&
     selectedReview.latestSubmission?.id,
+  );
+  const legacyModalReviewable = Boolean(
+    selectedReview &&
+    detail.task.source === 'legacy' &&
+    kind !== 'member' &&
+    detail.permissions.isManager &&
+    selectedReview.assignment.memberId !== null &&
+    ['submitted', 'under_review'].includes(selectedReview.assignment.state),
   );
   const activeReviewAssignmentId = reviewTarget?.assignmentId ?? detail.assignment.id;
   const activeReviewSubmissionId = reviewTarget?.submissionId ?? detail.latestSubmissionId;
@@ -1096,7 +1149,7 @@ export function TaskDetailView({
                 ) : (
                   <p className="ph-task-empty-label">{t('لا توجد تفاصيل تسليم متاحة بعد.', 'No submission details are available yet.')}</p>
                 )}
-                {(selectedReviewCanDecide || (detail.task.source === 'legacy' && detail.permissions.isManager)) && (
+                {(selectedReviewCanDecide || legacyModalReviewable) && (
                   <div className="ph-task-review-modal-actions">
                     {selectedReviewCanDecide ? (
                       <>
@@ -1122,18 +1175,21 @@ export function TaskDetailView({
                           document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}><XCircle size={15} aria-hidden="true" />{t('رفض التسليم', 'Reject submission')}</button>
                       </>
-                    ) : (
-                      <button type="button" className="ph-btn-primary" onClick={() => {
-                        if (detail.task.source === 'work' && selectedReview.assignment.assignmentId === detail.assignment.id && canStartReview) {
-                          void sendTaskCommand(
-                            { action: 'start_review', assignmentId: selectedReview.assignment.assignmentId, expectedVersion: selectedReview.assignment.version },
-                            t('تم بدء المراجعة وتحديث الحالة.', 'Review started and status updated.'),
-                          );
-                        }
-                        setReviewSubmissionId(null);
-                        if (detail.task.source === 'work') setComposer('approve');
-                        document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }}>{t('ابدأ المراجعة', 'Start review')}</button>
+                    ) : legacyModalReviewable ? (
+                      <>
+                        <button type="button" className="ph-btn-success" data-testid="legacy-modal-approve" onClick={() => { setLegacyReviewFeedback(''); setLegacyReviewDecision('approve'); }}><CheckCircle2 size={15} aria-hidden="true" />{t('اعتماد التسليم', 'Approve submission')}</button>
+                        <button type="button" className="ph-btn-warning" data-testid="legacy-modal-request-changes" onClick={() => { setLegacyReviewFeedback(''); setLegacyReviewDecision('revision'); }}><MessageSquarePlus size={15} aria-hidden="true" />{t('طلب تعديل', 'Request changes')}</button>
+                        <button type="button" className="ph-btn-danger" data-testid="legacy-modal-reject" onClick={() => { setLegacyReviewFeedback(''); setLegacyReviewDecision('reject'); }}><XCircle size={15} aria-hidden="true" />{t('رفض التسليم', 'Reject submission')}</button>
+                      </>
+                    ) : null}
+                    {legacyReviewDecision && legacyModalReviewable && (
+                      <form className="ph-action-composer ph-task-review-modal-composer" data-testid="legacy-modal-review-form" onSubmit={(event) => { event.preventDefault(); void sendLegacyReviewDecision(legacyReviewDecision); }}>
+                        <label className="ph-label"><span>{legacyReviewDecision === 'approve' ? t('ملاحظة الاعتماد (اختياري)', 'Approval note (optional)') : legacyReviewDecision === 'revision' ? t('ملاحظة التعديل المطلوبة (مطلوب)', 'Requested changes (required)') : t('سبب الرفض (مطلوب)', 'Rejection reason (required)')}</span><textarea className="ph-textarea" value={legacyReviewFeedback} maxLength={1000} required={legacyReviewDecision !== 'approve'} onChange={(event) => setLegacyReviewFeedback(event.target.value)} /></label>
+                        <div className="ph-action-buttons">
+                          <button type="submit" className={legacyReviewDecision === 'approve' ? 'ph-btn-success' : legacyReviewDecision === 'reject' ? 'ph-btn-danger' : 'ph-btn-warning'} disabled={busy || (legacyReviewDecision !== 'approve' && legacyReviewFeedback.trim().length < 3)}>{legacyReviewDecision === 'approve' ? t('تأكيد الاعتماد', 'Confirm approval') : legacyReviewDecision === 'revision' ? t('إرسال طلب التعديل', 'Send change request') : t('تأكيد الرفض', 'Confirm rejection')}</button>
+                          <button type="button" className="ph-btn-secondary" onClick={() => { setLegacyReviewDecision(null); setLegacyReviewFeedback(''); }}>{t('إلغاء', 'Cancel')}</button>
+                        </div>
+                      </form>
                     )}
                   </div>
                 )}

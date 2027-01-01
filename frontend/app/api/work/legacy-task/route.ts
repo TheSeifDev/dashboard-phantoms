@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     const taskId = input.payload?.taskId;
     const action = input.payload?.action;
     if (!input.workspace || typeof taskId !== 'string' || !LEGACY_ID.test(taskId) ||
-      !['edit', 'submit', 'approve', 'revision'].includes(String(action))) throw new GatewayError(400);
+      !['edit', 'submit', 'approve', 'revision', 'reject'].includes(String(action))) throw new GatewayError(400);
     const workspace = workspaceFromPath(input.workspace.kind, input.workspace.teamId);
     if ((action === 'submit') !== (workspace.kind === 'member')) throw new GatewayError(403);
     if (action === 'submit') {
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       if (typeof note !== 'string' || note.length > 2000 || typeof url !== 'string' || url.length > 2048 ||
         (!note.trim() && !url.trim()) || (url.trim() && !safeHttpUrl(url))) throw new GatewayError(400);
     }
-    if (action === 'approve' || action === 'revision') {
+    if (action === 'approve' || action === 'revision' || action === 'reject') {
       const memberId = input.payload?.memberId;
       const feedback = input.payload?.feedback;
       if (!Number.isSafeInteger(memberId) || Number(memberId) <= 0 || typeof feedback !== 'string' ||
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
         (payload.deadline !== null && (typeof payload.deadline !== 'string' ||
           !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(payload.deadline)))) throw new GatewayError(400);
     }
-    const result = await rpc('work_legacy_task_action_v1', {
+    const result = await rpc(action === 'reject' ? 'work_legacy_task_reject_v1' : 'work_legacy_task_action_v1', {
       p_request_id: key, p_workspace: workspace.kind, p_team: workspace.teamId ?? null,
       p_payload: input.payload,
     }, await sessionToken());
