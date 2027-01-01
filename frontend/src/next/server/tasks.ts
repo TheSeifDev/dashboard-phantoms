@@ -34,6 +34,12 @@ export type CanonicalTasks = {
 
 type GithubRosterEntry = { member_id?: unknown; github_handle?: unknown };
 
+function memberNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value) && Number.isSafeInteger(Number(value))) return Number(value);
+  return null;
+}
+
 function githubAvatar(handle: unknown): string | null {
   const normalized = normalizeGithubHandle(handle);
   return normalized ? `https://github.com/${encodeURIComponent(normalized)}.png?size=80` : null;
@@ -48,9 +54,7 @@ async function githubAvatarMap(token: string): Promise<Map<number, string>> {
     if (!Array.isArray(roster)) return new Map();
     const result = new Map<number, string>();
     for (const entry of roster as GithubRosterEntry[]) {
-      const memberId = typeof entry.member_id === 'number' && Number.isSafeInteger(entry.member_id)
-        ? entry.member_id
-        : null;
+      const memberId = memberNumber(entry.member_id);
       const avatar = githubAvatar(entry.github_handle);
       if (memberId !== null && avatar) result.set(memberId, avatar);
     }
@@ -67,7 +71,7 @@ function enrichTaskAvatars(raw: unknown[], avatars: Map<number, string>): unknow
     return value.map((person) => {
       if (!person || typeof person !== 'object' || Array.isArray(person)) return person;
       const row = person as Record<string, unknown>;
-      const memberId = typeof row.memberId === 'number' ? row.memberId : typeof row.member_id === 'number' ? row.member_id : typeof row.id === 'number' ? row.id : null;
+      const memberId = memberNumber(row.memberId ?? row.member_id ?? row.id);
       const avatar = memberId !== null ? avatars.get(memberId) : undefined;
       return avatar && !row.avatarUrl && !row.avatar_url ? { ...row, avatarUrl: avatar } : row;
     });
@@ -75,7 +79,7 @@ function enrichTaskAvatars(raw: unknown[], avatars: Map<number, string>): unknow
   return raw.map((value) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
     const row = value as Record<string, unknown>;
-    const memberId = typeof row.memberId === 'number' ? row.memberId : typeof row.member_id === 'number' ? row.member_id : null;
+    const memberId = memberNumber(row.memberId ?? row.member_id);
     const avatar = memberId !== null ? avatars.get(memberId) : undefined;
     return {
       ...row,
