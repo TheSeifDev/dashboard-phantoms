@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Building2,
   CalendarClock,
   CheckCircle2,
   ClipboardList,
@@ -21,7 +20,6 @@ import {
   Sparkles,
   FilePenLine,
   type LucideIcon,
-  UserRound,
   X,
 } from 'lucide-react';
 import { cairoInputToInstant } from '../../../../packages/domain/src/cairo-input.ts';
@@ -675,9 +673,6 @@ export function TasksWorkspaceView({
             </h1>
           </div>
         </section>
-        <div className="ph-badge" data-tone="primary" data-testid="tasks-scope-indicator">
-          <Building2 size={13} aria-hidden="true" /> {scopeLabel}
-        </div>
         <div className="ph-alert" data-tone="danger" role="alert" data-testid="tasks-load-error">
           <AlertTriangle size={16} aria-hidden="true" />
           <div style={{ flex: 1 }}>
@@ -764,16 +759,6 @@ export function TasksWorkspaceView({
           )}
         </div>
       </section>
-
-      <div
-        className="ph-badge"
-        data-tone="primary"
-        data-testid="tasks-scope-indicator"
-        style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}
-      >
-        {kind === 'member' ? <UserRound size={13} aria-hidden="true" /> : <Building2 size={13} aria-hidden="true" />}
-        {scopeLabel}
-      </div>
 
       <section className="ph-kpi-grid">
         <TaskKpiCard label={viewMode === 'list' ? t('إجمالي التكليفات', 'Total Assignments') : t('إجمالي المهام', 'Total Tasks')} value={filterCounts.all} tone="violet" icon={ClipboardList} testId="tasks-kpi-total" onClick={() => setFilter('all')} detail={t('كل التكليفات في النطاق الحالي', 'All assignments in the current scope')} />
