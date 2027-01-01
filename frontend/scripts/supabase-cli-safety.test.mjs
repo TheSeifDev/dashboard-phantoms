@@ -29,27 +29,29 @@ function runCheck() {
     encoding: 'utf8',
   });
 }
-test('local inventory confirms the production-applied task v2 and keeps the new projection forward pending', () => {
+test('local inventory confirms the production-applied task migrations', () => {
   const result = runCheck();
   assert.equal(result.status, 0, result.stderr);
   const entries = JSON.parse(readFileSync(resolve(repoRoot, 'backend/supabase/forward-migration-manifest.json'), 'utf8'));
   const pendingEntries = entries.filter((entry) => entry.production_status === 'not_applied');
   const pending = pendingEntries.length;
   const applied = entries.length - pending;
-  assert.equal(pending, 2);
-  assert.equal(applied, 87);
+  assert.equal(pending, 0);
+  assert.equal(applied, 94);
   const taskModelV2 = entries.find((entry) => entry.version === '20261227190000');
   assert.equal(taskModelV2?.name, 'work_task_model_v2');
   assert.equal(taskModelV2?.production_status, 'applied');
   assert.equal(taskModelV2?.remote_applied_timestamp, '20261227203316');
-  const taskProjection = pendingEntries.find((entry) => entry.version === '20261227230000');
+  const taskProjection = entries.find((entry) => entry.version === '20261227230000');
   assert.equal(taskProjection?.name, 'work_canonical_task_projection');
-  assert.equal(taskProjection?.remote_applied_timestamp, null);
+  assert.equal(taskProjection?.production_status, 'applied');
+  assert.equal(taskProjection?.remote_applied_timestamp, '20261227230000');
   assert.equal(taskProjection?.canonical_repository_filename,
     'backend/supabase/migrations/20261227230000_work_canonical_task_projection.sql');
-  const legacyTaskCommands = pendingEntries.find((entry) => entry.version === '20261230190000');
+  const legacyTaskCommands = entries.find((entry) => entry.version === '20261230190000');
   assert.equal(legacyTaskCommands?.name, 'work_legacy_task_commands');
-  assert.equal(legacyTaskCommands?.remote_applied_timestamp, null);
+  assert.equal(legacyTaskCommands?.production_status, 'applied');
+  assert.equal(legacyTaskCommands?.remote_applied_timestamp, '20261230190000');
   const pendingScopeFix = entries.find((entry) => entry.version === '20261126130000');
   assert.equal(pendingScopeFix?.name, 'team_rpc_scope_isolation');
   assert.equal(pendingScopeFix?.production_status, 'applied');
