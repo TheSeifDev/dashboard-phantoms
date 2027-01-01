@@ -195,6 +195,7 @@ export function WhatsAppNotificationCenter({
               id?: string;
               title?: string;
               body?: string;
+              senderName?: string;
               category?: NotificationCategory;
               targetTab?: NotificationTargetTab;
             };
@@ -210,6 +211,7 @@ export function WhatsAppNotificationCenter({
             id: data.payload.id || `push_${Date.now()}`,
             title: data.payload.title || localizedCopy(locale, 'PHANTOMS — إشعار جديد', 'PHANTOMS — New notification'),
             body: data.payload.body || localizedCopy(locale, 'وصلك تحديث جديد على البوابة', 'You have a new update in the portal.'),
+            senderName: data.payload.senderName || 'PHANTOMS — الإدارة',
             category: data.payload.category || 'announcement',
             targetTab: data.payload.targetTab || 'ANNOUNCEMENTS',
           },

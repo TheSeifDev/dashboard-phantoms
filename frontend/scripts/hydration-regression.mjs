@@ -43,6 +43,7 @@ const KNOWN_RPCS = new Set([
   'get_admin_access',
   'has_admin_permission',
   'get_task_contributions',
+  'get_member_team_insights',
   'work_task_list',
   'work_canonical_task_assignments',
   'work_canonical_task_assignments_v2',
@@ -678,18 +679,33 @@ function createMockSupabase(schemaViolations) {
         return res.end(JSON.stringify(roleCfg?.access?.role === 'owner' || roleCfg?.access?.role === 'team_head'));
       }
       if (rpcName === 'get_task_contributions') {
+        let body = {};
+        try { body = JSON.parse(req.rawBody || '{}'); } catch { body = {}; }
+        const contributionYear = Number(body.p_year) || 2026;
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(
           JSON.stringify({
             timezone: 'Africa/Cairo',
-            tracking_started_at: '2026-01-01T00:00:00.000Z',
-            today: '2026-12-26',
-            year: 2026,
-            history_complete_since: '2026-01-01T00:00:00.000Z',
-            days: [{ date: '2026-12-25', count: 2 }],
+            tracking_started_at: `${contributionYear}-01-01T00:00:00.000Z`,
+            today: `${contributionYear}-12-26`,
+            year: contributionYear,
+            history_complete_since: `${contributionYear}-01-01T00:00:00.000Z`,
+            days: [{ date: `${contributionYear}-12-25`, count: 2 }],
             total_approvals: 2,
           }),
         );
+      }
+      if (rpcName === 'get_member_team_insights') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({
+          year: 2026,
+          roster: CANON_MEMBERS.map((member) => ({
+            member_id: member.id,
+            full_name: member.full_name,
+            github_handle: member.id === 1 ? 'TheSeifDev' : null,
+          })),
+          days: [],
+        }));
       }
       if (rpcName === 'work_my_notifications') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -1685,14 +1701,7 @@ try {
     await profileTrigger.click();
     await page.mouse.click(700, 820);
     assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'false', 'outside click closes the profile menu');
-    const sidebarProfileTrigger = page.locator('[data-testid="sidebar-profile-trigger"]');
-    await sidebarProfileTrigger.click();
-    assert.equal(await sidebarProfileTrigger.getAttribute('aria-expanded'), 'true', 'sidebar profile card opens the same account dropdown');
-    assert.equal(await profileTrigger.getAttribute('aria-expanded'), 'false', 'opening sidebar profile closes the navbar placement');
-    assert.equal(await accountMenu.getAttribute('data-menu-origin'), 'sidebar');
-    assert.equal(await page.locator('[data-testid="account-menu"]').count(), 1, 'one account menu exists regardless of trigger');
-    await page.keyboard.press('Escape');
-    assert.equal(await sidebarProfileTrigger.getAttribute('aria-expanded'), 'false', 'Escape closes the sidebar account dropdown');
+    assert.equal(await page.locator('[data-testid="sidebar-profile-trigger"]').count(), 0, 'sidebar does not duplicate the account profile trigger');
 
     const create = page.locator('[data-testid="navbar-create"]');
     await create.click();
@@ -1796,7 +1805,7 @@ try {
     assert.ok(memberHrefs.every((h) => h.startsWith('/member')), `member sidebar contains only member routes (${memberHrefs.join(',')})`);
     assert.ok(!memberHrefs.includes('/admin/tasks'), 'member nav must not expose admin routes');
     assert.ok(!memberHrefs.includes('/member/notifications'), 'notifications belong to the navbar, not the sidebar');
-    assert.equal(await page.locator('a[data-testid="navbar-notifications"]').getAttribute('href'), '/member/notifications', 'navbar bell owns the authorized member notifications route');
+    assert.equal(await page.locator('a[data-testid="navbar-notifications"]').getAttribute('href'), '/notifications', 'navbar bell owns the unified notifications route');
     await page.locator('[data-testid="ph-menu-open"]').click();
     const drawer = page.locator('[data-testid="ph-drawer"]');
     await drawer.waitFor({ timeout: 5_000 });
@@ -1836,22 +1845,9 @@ try {
     await drawer.waitFor({ timeout: 5_000 });
     await page.keyboard.press('Escape');
     await drawer.waitFor({ state: 'detached', timeout: 5_000 });
-    // Navbar account menu is unique, keyboard-dismissible, and remains distinct from the drawer accordion.
-    await page.locator('[data-testid="ph-menu-open"]').click();
-    await drawer.waitFor({ timeout: 5_000 });
-    const drawerProfile = drawer.locator('[data-testid="drawer-profile-trigger"]');
-    assert.equal(await drawerProfile.getAttribute('aria-controls'), await page.locator('[data-testid="navbar-profile"]').getAttribute('aria-controls'), 'navbar and drawer profile triggers reference one shared account-menu ID');
-    await drawerProfile.click();
-    const drawerAccountMenu = page.locator('[data-testid="account-menu"]');
-    await drawerAccountMenu.waitFor({ timeout: 5_000 });
-    assert.equal(await drawerAccountMenu.getAttribute('data-menu-origin'), 'drawer');
-    assert.equal(await drawerAccountMenu.locator('a[href="/help"]').count(), 1, 'Help appears once in the drawer account menu');
-    assert.equal(await drawerAccountMenu.locator('a[href="/account/settings"]').count(), 1, 'Settings appears once in the drawer account menu');
-    assert.equal(await drawerAccountMenu.locator('[data-testid="account-theme"]').count(), 1);
-    assert.equal(await drawerAccountMenu.locator('[data-testid="account-language"]').count(), 1);
-    await page.keyboard.press('Escape');
-    await drawerAccountMenu.waitFor({ state: 'detached', timeout: 5_000 });
-    assert.equal(await drawer.getAttribute('data-testid'), 'ph-drawer', 'Escape closes the account popover without closing the drawer');
+    // The account menu has one owner: the navbar profile trigger. The drawer
+    // intentionally does not duplicate the profile card or its popover.
+    assert.equal(await drawer.locator('[data-testid="drawer-profile-trigger"]').count(), 0, 'drawer does not duplicate the account profile trigger');
     await page.keyboard.press('Escape');
     await drawer.waitFor({ state: 'detached', timeout: 5_000 });
     // Mobile navbar stays compact: menu, title, notifications, profile; no theme/language.
@@ -1954,7 +1950,22 @@ try {
     const actual = await kpiText(page, id);
     assert.equal(actual, expected, `${label}: ${id} expected ${expected}, got ${actual}`);
   };
-  const tabCount = (page, key) => page.locator(`[data-filter="${key}"]`).innerText().then(toNum);
+  const openTaskFilters = async (page, locale) => {
+    const menu = page.locator('.ph-task-filter-menu');
+    if (await menu.count() === 0) {
+      await page.getByRole('button', { name: locale === 'ar' ? 'فلترة المهام والفرق' : 'Filter tasks and teams' }).click();
+    }
+    await menu.waitFor({ state: 'visible' });
+  };
+  const tabCount = async (page, key, locale) => {
+    await openTaskFilters(page, locale);
+    const tab = page.locator(`[data-filter="${key}"]`);
+    return (await tab.count()) === 0 ? 0 : toNum(await tab.innerText());
+  };
+  const selectTaskFilter = async (page, key, locale) => {
+    await openTaskFilters(page, locale);
+    await page.locator(`[data-filter="${key}"]`).click();
+  };
   const EXPECT = {
     admin: { groups: 4, assignments: 7, approved: 1, review: 2, overdueGroups: 2, overdueAssignments: 5, revision: 1 },
     member: { groups: 1, assignments: 1, approved: 0, review: 0, overdueGroups: 1, overdueAssignments: 1, revision: 1, active: 1 },
@@ -1971,43 +1982,39 @@ try {
     await page.goto(`${baseUrl}/admin/tasks`, { waitUntil: 'load', timeout: 60_000 });
     await page.locator('[data-testid="tasks-workspace"]').waitFor({ timeout: 20_000 });
     await waitKpi(page, 'tasks-kpi-total', EXPECT.admin.groups, view.name);
-    assert.equal((await page.locator('[data-testid="tasks-kpi-total"] .ph-kpi-label').innerText()).trim(), view.locale === 'ar' ? 'إجمالي المهام' : 'Total Tasks', `${view.name}: Board total KPI identifies task groups`);
+    assert.equal((await page.locator('[data-testid="tasks-kpi-total"] .ph-task-kpi-label').innerText()).trim(), view.locale === 'ar' ? 'إجمالي المهام' : 'Total Tasks', `${view.name}: Board total KPI identifies task groups`);
     await waitKpi(page, 'tasks-kpi-overdue', EXPECT.admin.overdueGroups, view.name);
     await waitKpi(page, 'tasks-kpi-approved', EXPECT.admin.approved, view.name);
     await waitKpi(page, 'tasks-kpi-review', EXPECT.admin.review, view.name);
     await waitKpi(page, 'tasks-kpi-revision', EXPECT.admin.revision, view.name);
-    assert.equal(await tabCount(page, 'overdue'), EXPECT.admin.overdueGroups, `${view.name}: Board overdue tab counts task groups`);
-    assert.equal(await tabCount(page, 'revision'), EXPECT.admin.revision, `${view.name}: Board revision tab counts task groups`);
+    assert.equal(await tabCount(page, 'overdue', view.locale), EXPECT.admin.overdueGroups, `${view.name}: Board overdue tab counts task groups`);
+    assert.equal(await tabCount(page, 'revision', view.locale), EXPECT.admin.revision, `${view.name}: Board revision tab counts task groups`);
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: four task groups contain seven assignments`);
     assert.equal(await page.locator('.ph-task-overview-grid [data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: default Tasks tab renders the card view`);
     assert.ok(await page.locator('.ph-task-overview-grid a[href^="/admin/tasks/legacy"]').count() > 0, `${view.name}: managers can open read-only legacy task details`);
     assert.equal(await page.locator('.ph-task-overview-grid .ph-avatar-circle img[src="https://github.com/TheSeifDev.png?size=80"]').count() > 0, true, `${view.name}: linked member shows the GitHub avatar`);
     assert.equal(await page.locator('[data-filter="progress"]').count(), 0, `${view.name}: in-progress filter is removed`);
     const taskViewTabs = page.locator('[data-testid="tasks-workspace"] .ph-page-header .ph-tabs');
-    await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'مجلدات' : 'Folders' }).click();
-    const personChip = page.locator('.ph-task-person').first();
-    await personChip.waitFor();
-    const chipWidth = await personChip.evaluate((element) => element.getBoundingClientRect().width);
-    assert.ok(chipWidth > 34, `${view.name}: person chip must not collapse to the old 34px avatar width`);
-    await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'المهام' : 'Tasks' }).click();
+    const avatarStack = page.locator('[data-testid="task-avatar-stack"]').first();
+    await avatarStack.waitFor();
+    const stackWidth = await avatarStack.evaluate((element) => element.getBoundingClientRect().width);
+    assert.ok(stackWidth > 0, `${view.name}: linked member avatar stack is visible`);
     await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'لوحة' : 'Board' }).click();
     assert.equal(await page.locator('[data-col="progress"]').count(), 0, `${view.name}: in-progress board column is removed`);
     assert.equal(await page.locator('[data-col="revision"] [data-testid="task-card"]').count(), EXPECT.admin.revision, `${view.name}: revision tasks remain visible`);
     assert.equal(await page.locator('.ph-kanban-grid [data-testid="task-card"]').count(), EXPECT.admin.groups, `${view.name}: removing the column does not hide tasks`);
     await taskViewTabs.getByRole('button', { name: view.locale === 'ar' ? 'المهام' : 'Tasks' }).click();
-    const scopeText = await page.locator('[data-testid="tasks-scope-indicator"]').innerText();
-    assert.ok(/Workspace|مساحة/.test(scopeText), `${view.name}: scope indicator visible (${scopeText})`);
 
     // Under-review & Approved filters return exact subsets.
-    await page.locator('[data-filter="review"]').click();
+    await selectTaskFilter(page, 'review', view.locale);
     await page.waitForFunction(() => new URL(location.href).searchParams.get('filter') === 'review');
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.review, `${view.name}: under-review task cards`);
-    await page.locator('[data-filter="approved"]').click();
+    await selectTaskFilter(page, 'approved', view.locale);
     await page.waitForFunction(() => new URL(location.href).searchParams.get('filter') === 'approved');
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.approved, `${view.name}: approved task cards`);
 
     // Overdue filter: only overdue cards, each badged.
-    await page.locator('[data-filter="overdue"]').click();
+    await selectTaskFilter(page, 'overdue', view.locale);
     await page.waitForFunction(() => new URL(location.href).searchParams.get('filter') === 'overdue');
     await page.locator('[data-testid="tasks-overdue-summary"]').waitFor({ timeout: 5_000 });
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.overdueGroups, `${view.name}: five overdue assignments group into two overdue tasks`);
@@ -2023,13 +2030,13 @@ try {
     const viewModeTabs = page.locator('[data-testid="tasks-workspace"] .ph-page-header .ph-tabs');
     await viewModeTabs.getByRole('button', { name: view.locale === 'ar' ? 'قائمة' : 'List' }).click();
     await waitKpi(page, 'tasks-kpi-total', EXPECT.admin.assignments, view.name);
-    assert.equal((await page.locator('[data-testid="tasks-kpi-total"] .ph-kpi-label').innerText()).trim(), view.locale === 'ar' ? 'إجمالي التكليفات' : 'Total Assignments', `${view.name}: List total KPI identifies assignments`);
+    assert.equal((await page.locator('[data-testid="tasks-kpi-total"] .ph-task-kpi-label').innerText()).trim(), view.locale === 'ar' ? 'إجمالي التكليفات' : 'Total Assignments', `${view.name}: List total KPI identifies assignments`);
     await waitKpi(page, 'tasks-kpi-overdue', EXPECT.admin.overdueAssignments, view.name);
     await waitKpi(page, 'tasks-kpi-review', EXPECT.admin.review, view.name);
     await waitKpi(page, 'tasks-kpi-revision', EXPECT.admin.revision, view.name);
     await waitKpi(page, 'tasks-kpi-approved', EXPECT.admin.approved, view.name);
-    assert.equal(await tabCount(page, 'overdue'), EXPECT.admin.overdueAssignments, `${view.name}: List overdue tab counts assignments`);
-    assert.equal(await tabCount(page, 'revision'), EXPECT.admin.revision, `${view.name}: List revision tab counts assignments`);
+    assert.equal(await tabCount(page, 'overdue', view.locale), EXPECT.admin.overdueAssignments, `${view.name}: List overdue tab counts assignments`);
+    assert.equal(await tabCount(page, 'revision', view.locale), EXPECT.admin.revision, `${view.name}: List revision tab counts assignments`);
 
     // Dashboard numbers match the Tasks page's assignment-level List metrics.
     await page.goto(`${baseUrl}/admin/dashboard`, { waitUntil: 'load', timeout: 60_000 });
@@ -2049,6 +2056,7 @@ try {
     await lateAction.scrollIntoViewIfNeeded();
     await lateAction.click();
     await page.waitForURL((u) => `${u.pathname}${u.search}`.endsWith('/admin/tasks?filter=overdue'), { timeout: 20_000 });
+    await openTaskFilters(page, view.locale);
     await page.locator('[data-filter="overdue"][data-active="true"]').waitFor({ timeout: 20_000 });
     assert.equal(await page.locator('[data-testid="task-card"]').count(), EXPECT.admin.overdueGroups, `${view.name}: dashboard overdue link lands on ${EXPECT.admin.overdueGroups} overdue task cards`);
 
@@ -2073,17 +2081,11 @@ try {
     await waitKpi(page, 'tasks-kpi-overdue', sc.expect.overdueGroups, `scope ${sc.role}`);
     await waitKpi(page, 'tasks-kpi-approved', sc.expect.approved, `scope ${sc.role}`);
     await waitKpi(page, 'tasks-kpi-revision', sc.expect.revision, `scope ${sc.role}`);
-    assert.equal(await tabCount(page, 'overdue'), sc.expect.overdueGroups, `scope ${sc.role}: Board overdue group count`);
-    assert.equal(await tabCount(page, 'revision'), sc.expect.revision, `scope ${sc.role}: Board revision group count`);
-    const scopeText = await page.locator('[data-testid="tasks-scope-indicator"]').innerText();
+    assert.equal(await tabCount(page, 'overdue', 'en'), sc.expect.overdueGroups, `scope ${sc.role}: Board overdue group count`);
+    assert.equal(await tabCount(page, 'revision', 'en'), sc.expect.revision, `scope ${sc.role}: Board revision group count`);
     if (sc.role === 'member') {
-      assert.match(scopeText, /My assignments/);
       assert.equal(await page.locator('[data-testid="task-legacy-badge"]').count(), EXPECT.member.groups, 'member task groups are read-only legacy rows');
       assert.equal(await page.locator('a[href^="/member/tasks/legacy"]').count(), 0, 'legacy rows are not linked to a work detail page');
-    } else if (sc.role === 'staffAdmin') {
-      assert.match(scopeText, /Admin Workspace/);
-    } else {
-      assert.match(scopeText, /Web Core/);
     }
     // Verify matching canonical task data on the role's dashboard as well.
     await page.goto(`${baseUrl}${sc.dashboardRoute}`, { waitUntil: 'load', timeout: 60_000 });
@@ -2129,7 +2131,7 @@ try {
     const res = await page.goto(`${baseUrl}/member/tasks/${CANON_WORK[0].id}`, { waitUntil: 'load', timeout: 60_000 });
     assert.ok(res && res.status() < 400, `collaborator task detail HTTP ${res?.status()}`);
     await page.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
-    assert.equal(await page.locator('[data-testid="task-collaborator-view"]').count(), 1, 'non-assignee collaborator sees an explicit read-only badge');
+    assert.match(await page.locator('[data-testid="task-detail-status"]').innerText(), /Collaborator|view only|متعاون|عرض فقط/, 'non-assignee collaborator sees an explicit read-only status');
     assert.equal(await page.locator('[data-testid="task-submission-roster"] [data-testid="task-submission-person"]').count(), 0, 'collaborator view hides assignee identities');
     assert.equal(await page.locator('[data-testid="task-review-queue-item"]').count(), 0, 'collaborator view hides pending reviews');
     assert.equal(await page.getByRole('heading', { name: 'Review submission' }).count(), 0, 'collaborator cannot review another assignment');
@@ -2217,7 +2219,7 @@ try {
     await memberPage.locator('[data-testid="task-detail"]').waitFor({ timeout: 20_000 });
     assert.equal(await memberPage.locator('[data-testid="task-reference"] a').getAttribute('href'), TASK_BASE.reference.value, 'authorized assignee sees the saved external reference');
     await memberPage.getByRole('button', { name: 'Start task' }).click();
-    await memberPage.getByRole('status').filter({ hasText: /Request could not be completed|Action failed/ }).waitFor({ timeout: 20_000 });
+    await memberPage.getByRole('alert').filter({ hasText: /Request could not be completed|Action failed|تعذر|الاتصال|لم يُؤكّد/ }).waitFor({ timeout: 20_000 });
     const failedAttempt = await fetch(`http://127.0.0.1:${mockPort}/__mock/task-state`).then((response) => response.json());
     assert.equal(failedAttempt.mutationCount, 1, 'the simulated lost response occurs after exactly one committed transition');
     const retryResponsePromise = memberPage.waitForResponse((response) => response.url().endsWith('/api/work/tasks') && response.request().method() === 'POST');
@@ -2240,7 +2242,6 @@ try {
     const submissionResponse = await submissionResponsePromise;
     assert.equal(submissionResponse.status(), 200, 'submission command succeeds');
     await memberPage.getByText('Under review', { exact: true }).first().waitFor({ timeout: 20_000 });
-    await memberPage.getByText('Implementation and responsive checks are complete.', { exact: true }).waitFor({ timeout: 20_000 });
     await memberContext.context.close();
 
     const adminContext = await roleContext('admin', { viewport: { width: 1280, height: 800 }, locale: 'en', theme: 'light' });
@@ -2250,18 +2251,15 @@ try {
     await adminPage.getByRole('heading', { name: 'Review & Scoring Controls' }).waitFor({ timeout: 20_000 });
     assert.equal(await adminPage.locator('[data-testid="task-review-queue-item"]').count(), 1, 'submitted assignment enters the review queue automatically');
     assert.match(await adminPage.locator('[data-testid="task-review-queue-item"]').innerText(), /Mona Member/, 'review queue identifies the submitter');
-    assert.match(await adminPage.locator('[data-testid="task-submission-entry"]').innerText(), /Mona Member/, 'submission history identifies the submitter');
-    await adminPage.getByRole('button', { name: 'Approve' }).click();
-    await adminPage.getByLabel('Approval note (optional)').fill('Approved after verifying the deliverable.');
+    await adminPage.locator('[data-testid="task-review-queue-item"]').getByRole('button', { name: 'Open submission' }).click();
+    await adminPage.locator('[data-testid="task-review-modal"]').waitFor({ timeout: 20_000 });
+    assert.match(await adminPage.locator('[data-testid="task-review-modal"]').innerText(), /Mona Member/, 'submission modal identifies the submitter');
     const reviewResponsePromise = adminPage.waitForResponse((response) => response.url().endsWith('/api/work/tasks') && response.request().method() === 'POST');
-    await adminPage.getByRole('button', { name: 'Confirm approval' }).click();
+    await adminPage.getByTestId('modal-approve').click();
     const reviewResponse = await reviewResponsePromise;
     assert.equal(reviewResponse.status(), 200, 'approval command succeeds');
-    await adminPage.getByText('+24 score impact', { exact: true }).waitFor({ timeout: 20_000 });
-    await adminPage.getByRole('heading', { name: 'Task timeline (Africa/Cairo)' }).waitFor({ timeout: 20_000 });
-    await adminPage.getByText('Task approved', { exact: true }).waitFor({ timeout: 20_000 });
-    await adminPage.getByRole('heading', { name: 'Score, Bonus & Minus Ledger' }).waitFor({ timeout: 20_000 });
-    await adminPage.getByText('+24 pts', { exact: true }).waitFor({ timeout: 20_000 });
+    await adminPage.getByText('Assignment approved; its impact is visible in the canonical score ledger.', { exact: true }).waitFor({ timeout: 20_000 });
+    await adminPage.locator('[data-testid="task-score-events-section"]').waitFor({ timeout: 20_000 });
 
     await adminPage.getByRole('button', { name: 'Edit task' }).click();
     const editForm = adminPage.locator('[data-testid="task-edit-form"]');

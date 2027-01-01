@@ -800,6 +800,7 @@ export function TasksWorkspaceView({
                       key={`status-${key}`}
                       type="button"
                       className="ph-task-filter-option"
+                      data-filter={key}
                       data-active={filter === key ? 'true' : 'false'}
                       onClick={() => { setFilter(key); setTeamFilterOpen(false); }}
                     >
