@@ -115,7 +115,7 @@ export interface GithubEvent {
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 const safeGithubUrl = (value: unknown, fallback: string) => {
   const candidate = str(value);
-  return /^https:\/\/github\.com\//.test(candidate) ? candidate : fallback;
+  return candidate.startsWith('https://github.com/') ? candidate : fallback;
 };
 
 function mapEvent(raw: unknown): GithubEvent | null {

@@ -131,7 +131,7 @@ test('profile validator keeps enumerated allowlists and canonicalizes safe links
 
 test('missingProfileFields lists every empty value plus the first invalid one', () => {
   assert.deepEqual(missingProfileFields(validProfile()), []);
-  assert.deepEqual(missingProfileFields(EMPTY_MEMBER_PROFILE), [...Object.keys(EMPTY_MEMBER_PROFILE)]);
+  assert.deepEqual(missingProfileFields(EMPTY_MEMBER_PROFILE), Object.keys(EMPTY_MEMBER_PROFILE));
   assert.deepEqual(missingProfileFields({ ...validProfile(), residence: '  ', device: '' }), ['residence', 'device']);
   assert.deepEqual(missingProfileFields({ ...validProfile(), portfolioUrl: 'http://portfolio.example' }), ['portfolioUrl']);
   assert.deepEqual(missingProfileFields({ ...validProfile(), device: 'legacy device' }), ['device']);
