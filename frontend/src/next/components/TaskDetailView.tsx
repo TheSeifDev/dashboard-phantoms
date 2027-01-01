@@ -1153,12 +1153,23 @@ export function TaskDetailView({
                   <div className="ph-task-review-modal-actions">
                     {selectedReviewCanDecide ? (
                       <>
-                        <button type="button" className="ph-btn-success" data-testid="modal-approve" onClick={() => {
-                          setReviewTarget({ assignmentId: selectedReview.assignment.assignmentId, submissionId: selectedReview.latestSubmission!.id, version: selectedReview.assignment.version ?? detail.assignment.version });
-                          setReviewText('');
+                        <button type="button" className="ph-btn-success" data-testid="modal-approve" disabled={busy} onClick={() => {
+                          if (detail.task.source === 'legacy') {
+                            void sendLegacyReviewDecision('approve');
+                            return;
+                          }
+                          void sendTaskCommand(
+                            {
+                              action: 'review',
+                              assignmentId: selectedReview.assignment.assignmentId,
+                              submissionId: selectedReview.latestSubmission!.id,
+                              expectedVersion: selectedReview.assignment.version ?? detail.assignment.version,
+                              decision: 'approved',
+                              feedback: '',
+                            },
+                            t('تم اعتماد التسليم بدون ملاحظات.', 'Submission approved without notes.'),
+                          );
                           setReviewSubmissionId(null);
-                          setComposer('approve');
-                          document.getElementById('task-review-controls')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}><CheckCircle2 size={15} aria-hidden="true" />{t('اعتماد التسليم', 'Approve submission')}</button>
                         <button type="button" className="ph-btn-warning" data-testid="modal-request-changes" onClick={() => {
                           setReviewTarget({ assignmentId: selectedReview.assignment.assignmentId, submissionId: selectedReview.latestSubmission!.id, version: selectedReview.assignment.version ?? detail.assignment.version });
