@@ -1370,7 +1370,9 @@ async function main() {
     say('Step 2: Admin created task with 4 assignees, collaborator, reviewer, priority, deadline, and Figma reference.');
 
     // =========================================================================
-    // 3 & 4. Verify Board, Folders, List views + card avatars/+N overflow/progress
+    // 3 & 4. Verify Board and List views + card avatars/+N overflow/progress.
+    // Tasks are the canonical folder-like unit now; the removed Folders tab must
+    // not be reintroduced just to satisfy a legacy test.
     // =========================================================================
     const createdCard = page.locator('[data-testid="task-card"]').filter({ hasText: 'Canonical Workflow Launch' }).first();
     await createdCard.waitFor();
@@ -1381,16 +1383,10 @@ async function main() {
     await assertNoHorizontalOverflow(page, 'Admin Tasks Board (Desktop LTR)');
     await saveShot(page, '01-admin-tasks-board-desktop-ltr.png');
 
-    // Switch to Folders view
-    await page.getByRole('button', { name: /^Folders$/i }).click();
-    await page.getByText('Canonical Workflow Launch').first().waitFor();
-    await page.locator('.ph-folder-head').filter({ hasText: 'Canonical Workflow Launch' }).first().click();
-    await page.getByText('Amina Hassan').first().waitFor();
-
     // Switch to List view
     await page.getByRole('button', { name: /^List$/i }).click();
     await page.getByTestId('task-row').filter({ hasText: 'Canonical Workflow Launch' }).first().waitFor();
-    say('Steps 3-4: Board (with avatar stack +N overflow & progress %), Folders, and List views verified.');
+    say('Steps 3-4: Board (with avatar stack +N overflow & progress %) and List view verified.');
 
     // =========================================================================
     // 5 & 6. Member sees task, opens detail, starts, submits link + note, and duplicate retry is idempotent
