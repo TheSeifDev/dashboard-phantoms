@@ -1566,10 +1566,12 @@
 }
 
 /* ── Modern Tasks Kanban Board & Frosted Glass Folders (BMo7SU / YoOYVh) ── */
-.ph-task-overview-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
-.ph-task-overview-card { min-width:0; padding:24px; display:flex; flex-direction:column; gap:16px; border:1px solid var(--glass-border); border-radius:24px; background:var(--glass-bg-strong); box-shadow:var(--shadow-sm); color:inherit; text-decoration:none; }
-.ph-task-overview-card:is(a):hover,.ph-task-overview-card:is(a):focus-visible { border-color:var(--primary); }
-.ph-task-overview-card h2 { margin:0; font-size:clamp(1.1rem,1.8vw,1.4rem); line-height:1.4; overflow-wrap:anywhere; }
+.ph-task-overview-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.ph-task-overview-card { position:relative; min-width:0; min-height:250px; padding:18px; display:flex; flex-direction:column; gap:11px; overflow:hidden; border:1px solid var(--glass-border); border-radius:20px; background:linear-gradient(145deg, color-mix(in srgb, var(--glass-bg-strong) 92%, var(--primary) 8%), var(--glass-bg-strong)); box-shadow:var(--shadow-sm); color:inherit; text-decoration:none; transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease; }
+.ph-task-overview-card::before { content:""; position:absolute; inset-inline-start:0; inset-block:18px; width:3px; border-radius:0 4px 4px 0; background:var(--primary); opacity:.55; }
+.ph-task-overview-card:is(a):hover,.ph-task-overview-card:is(a):focus-visible { border-color:var(--primary); box-shadow:0 16px 34px rgb(0 0 0 / .22); transform:translateY(-2px); outline:none; }
+.ph-task-overview-card h2 { margin:0; font-size:clamp(1rem,1.45vw,1.22rem); line-height:1.35; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.ph-task-overview-card .ph-task-description { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; margin:0; }
 .ph-task-overview-top,.ph-task-overview-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 .ph-task-overview-meta { margin:0; display:flex; align-items:center; gap:6px; flex-wrap:wrap; color:var(--text-muted); font-size:13px; }
 .ph-task-overview-people { display:flex; align-items:center; gap:10px; flex-wrap:wrap; color:var(--text-muted); font-size:12px; }
@@ -1578,6 +1580,7 @@
 .ph-task-overview-status li { display:flex; align-items:center; gap:10px; padding:7px; min-width:0; }
 .ph-task-overview-status li > span:nth-child(2) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ph-task-overview-status a { color:var(--primary); font-weight:700; }
+@media(min-width:1200px) { .ph-task-overview-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:900px) { .ph-task-overview-grid { grid-template-columns:1fr; } }
 @media(max-width:480px) { .ph-task-overview-card { padding:18px; } .ph-task-overview-actions > * { width:100%; justify-content:center; text-align:center; } }
 .ph-kanban-grid {
