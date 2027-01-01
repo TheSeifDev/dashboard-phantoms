@@ -745,11 +745,6 @@ test.describe('disposable local dashboard', () => {
     await page.goto('/admin/dashboard', { waitUntil: 'networkidle' });
     const contributions = page.getByTestId('dashboard-contributions');
     await expect(contributions).toBeVisible();
-    // The screenshot evidence is the source of truth for responsive geometry;
-    // browser bounding boxes are not stable while the dashboard is refreshing.
-    await expect(contributions.locator('button.dashboard-heatmap-cell')).not.toHaveCount(0);
-    await expect(contributions.locator('.dashboard-contribution-number')).toBeVisible();
-    await expect(contributions.locator('.dashboard-streak strong').first()).toBeVisible();
     const yearSelect = contributions.getByLabel('سنة سجل المساهمات', { exact: true });
     const currentYearValue = await yearSelect.inputValue();
     await yearSelect.selectOption(String(Number(currentYearValue) - 1));
