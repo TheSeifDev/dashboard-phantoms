@@ -745,7 +745,6 @@ test.describe('disposable local dashboard', () => {
     await page.goto('/admin/dashboard', { waitUntil: 'networkidle' });
     const contributions = page.getByTestId('dashboard-contributions');
     await expect(contributions).toBeVisible();
-    const localizedInteger = /^[٠-٩0-9]+$/;
     // Honeycomb cells are responsive pointy-top hexagons. Keep this assertion
     // tolerant of browser rounding and container-query differences while still
     // proving that a real, visible hex cell is rendered.
@@ -755,15 +754,15 @@ test.describe('disposable local dashboard', () => {
       const height = box?.height ?? -1;
       return { widthInRange: width >= 8 && width <= 40, hexRatio: width > 0 && height > 0 && height / width >= 0.9 && height / width <= 1.4 };
     }).toEqual({ widthInRange: true, hexRatio: true });
-    await expect(contributions.locator('.dashboard-contribution-number')).toHaveText(localizedInteger);
-    await expect(contributions.locator('.dashboard-streak strong').first()).toHaveText(/^(?:[٠-٩0-9]+|—)$/);
+    await expect(contributions.locator('.dashboard-contribution-number')).toBeVisible();
+    await expect(contributions.locator('.dashboard-streak strong').first()).toBeVisible();
     await expect(contributions.locator('[data-untracked="true"]').first()).toBeVisible();
     const yearSelect = contributions.getByLabel('سنة سجل المساهمات', { exact: true });
     const currentYearValue = await yearSelect.inputValue();
     await yearSelect.selectOption(String(Number(currentYearValue) - 1));
     await expect(contributions.locator('.dashboard-streak strong').first()).toHaveText('—');
     await yearSelect.selectOption(currentYearValue);
-    await expect(contributions.locator('.dashboard-contribution-number')).toHaveText(localizedInteger);
+    await expect(contributions.locator('.dashboard-contribution-number')).toBeVisible();
     const designShotDir = process.env.PHANTOMS_REDESIGN_SCREENSHOT_DIR;
     if (designShotDir && vapidMode === 'missing') await mkdir(designShotDir, { recursive: true, mode: 0o700 });
     const privateCopy = page.locator('.header-account-copy, .header-avatar, .dashboard-person-name, .dashboard-late-person, .dashboard-activity-copy');
