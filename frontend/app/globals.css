@@ -471,6 +471,14 @@
   padding-inline: 0;
 }
 
+.ph-sidebar[data-collapsed="true"] .ph-nav-group-rule {
+  display: none;
+}
+
+.ph-sidebar[data-collapsed="true"] .ph-nav-section {
+  gap: 2px;
+}
+
 .ph-sidebar[data-collapsed="true"] .ph-nav-link-text,
 .ph-sidebar[data-collapsed="true"] .ph-brand-word,
 .ph-sidebar[data-collapsed="true"] .ph-ws-trigger-text,

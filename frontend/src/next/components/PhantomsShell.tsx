@@ -692,6 +692,7 @@ export function PhantomsShell({
               );
             }
             const expanded = openNavGroup === group.key;
+            const panelHidden = !expanded && !collapsed;
             return (
               <section key={group.key} className="ph-nav-section" data-group={group.key}>
                 {text ? (
@@ -709,7 +710,7 @@ export function PhantomsShell({
                 ) : (
                   <span className="ph-nav-group-rule" aria-hidden="true" />
                 )}
-                <div id={sectionId} className="ph-nav-panel" aria-hidden={!expanded} inert={!expanded}>
+                <div id={sectionId} className="ph-nav-panel" aria-hidden={panelHidden} inert={panelHidden}>
                   <div className="ph-nav-panel-inner">
                     <ul className="ph-nav-list">
                       {group.items.map((item) => navLink(item, isDrawer))}
