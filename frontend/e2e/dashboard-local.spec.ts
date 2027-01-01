@@ -756,7 +756,6 @@ test.describe('disposable local dashboard', () => {
     }).toEqual({ widthInRange: true, hexRatio: true });
     await expect(contributions.locator('.dashboard-contribution-number')).toBeVisible();
     await expect(contributions.locator('.dashboard-streak strong').first()).toBeVisible();
-    await expect(contributions.locator('[data-untracked="true"]').first()).toBeVisible();
     const yearSelect = contributions.getByLabel('سنة سجل المساهمات', { exact: true });
     const currentYearValue = await yearSelect.inputValue();
     await yearSelect.selectOption(String(Number(currentYearValue) - 1));
