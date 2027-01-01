@@ -7,6 +7,7 @@ import type { WorkspaceRef } from '../../../../packages/domain/src/workspaces.ts
 import { checkSameOrigin } from './origin';
 import { groupItems, normalizeAssignment } from '../tasks/canonical';
 import type { CanonicalTaskDetail } from './tasks-types';
+import { normalizeGithubHandle } from './github';
 
 export class GatewayError extends Error {
   constructor(
@@ -243,6 +244,44 @@ function detailInstant(value: unknown): string {
   return Number.isFinite(date.getTime()) ? asInstant(date.toISOString()) : asInstant(new Date(0).toISOString());
 }
 
+function detailMemberNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isSafeInteger(value)) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value) && Number.isSafeInteger(Number(value))) return Number(value);
+  return null;
+}
+
+async function detailGithubAvatars(token: string): Promise<Map<number, string>> {
+  try {
+    const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric' }).format(new Date()));
+    const insight = await rpc('get_member_team_insights', { p_year: year }, token);
+    if (!insight || typeof insight !== 'object' || Array.isArray(insight)) return new Map();
+    const roster = (insight as { roster?: unknown }).roster;
+    if (!Array.isArray(roster)) return new Map();
+    const result = new Map<number, string>();
+    for (const entry of roster) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const row = entry as Record<string, unknown>;
+      const memberId = detailMemberNumber(row.member_id);
+      const handle = normalizeGithubHandle(row.github_handle);
+      if (memberId !== null && handle) result.set(memberId, `https://github.com/${encodeURIComponent(handle)}.png?size=80`);
+    }
+    return result;
+  } catch {
+    return new Map();
+  }
+}
+
+function enrichDetailPeople(value: unknown, avatars: Map<number, string>): unknown[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((person) => {
+    if (!person || typeof person !== 'object' || Array.isArray(person)) return person;
+    const row = person as JsonRecord;
+    const memberId = detailMemberNumber(row.memberId ?? row.member_id ?? row.id);
+    const avatar = memberId !== null ? avatars.get(memberId) : undefined;
+    return avatar && !row.avatarUrl && !row.avatar_url ? { ...row, avatarUrl: avatar } : row;
+  });
+}
+
 export async function taskDetail(
   id: string,
   workspace: WorkspaceRef,
@@ -349,6 +388,7 @@ export async function taskDetail(
     { p_assignment: decodedId, p_workspace: workspace.kind, p_team: workspace.teamId ?? null },
     token,
   )) as DetailRow;
+  const githubAvatars = await detailGithubAvatars(token);
   const taskRow = detailRecord(row.task);
   const sourceAssignment = row.assignment ?? null;
   const permissions = detailRecord(row.scope);
@@ -378,7 +418,9 @@ export async function taskDetail(
     minus: taskRow.minus,
     memberId: assignment.member_id,
     memberName: assignment.memberName,
-    memberAvatarUrl: assignment.memberAvatarUrl ?? assignment.member_avatar_url,
+    memberAvatarUrl: assignment.memberAvatarUrl
+      ?? assignment.member_avatar_url
+      ?? (detailMemberNumber(assignment.member_id) !== null ? githubAvatars.get(detailMemberNumber(assignment.member_id) as number) : null),
     createdAt: taskRow.created_at,
     updatedAt: taskRow.updated_at,
     taskUpdatedAt: taskRow.updated_at,
@@ -387,8 +429,8 @@ export async function taskDetail(
     scope: taskRow.scope,
     reference: taskRow.reference,
     creator,
-    collaborators: row.collaborators,
-    reviewers: row.reviewers,
+    collaborators: enrichDetailPeople(row.collaborators, githubAvatars),
+    reviewers: enrichDetailPeople(row.reviewers, githubAvatars),
   }, now));
   const safeCollaboratorRow = normalizeAssignment({
     source: 'work', assignmentId: decodedId, taskId: taskRow.id, title: taskRow.title,
@@ -397,7 +439,7 @@ export async function taskDetail(
     minus: taskRow.minus, scoreImpact: 0, memberId: null, memberName: null,
     createdAt: taskRow.created_at, updatedAt: taskRow.updated_at, taskUpdatedAt: taskRow.updated_at, priority: taskRow.priority,
     category: taskRow.category, scope: taskRow.scope, reference: taskRow.reference,
-    creator, collaborators: row.collaborators, reviewers: row.reviewers,
+    creator, collaborators: enrichDetailPeople(row.collaborators, githubAvatars), reviewers: enrichDetailPeople(row.reviewers, githubAvatars),
   }, now);
   const taskGroupSeed = groupItems(collaboratorOnlyView ? [safeCollaboratorRow] : assignmentRows)[0];
   const taskGroup = taskGroupSeed && collaboratorOnlyView
