@@ -79,11 +79,16 @@ const server = createServer(async (request,response) => {
   if (request.method === 'GET' && /^\/v4\/fixture-owner$/.test(url.pathname)) {
     if (scenario === 'error') { response.writeHead(503).end(); return; }
     const year = Number(url.searchParams.get('y'));
-    // Keep the synthetic calendar deterministic across the Cairo year boundary.
-    // Deriving dates from "today - N" makes Jan 1 runs silently drop prior-year
-    // cells when the API filters by the requested year.
-    const dates = [`${year}-01-03`, `${year}-01-04`, `${year}-01-05`];
-    const contributions = scenario === 'empty' ? [] : dates.filter(date => Number(date.slice(0,4))===year).map((date,index) => ({date,count:3-index}));
+    // Keep the synthetic calendar valid at the Cairo year boundary. On the
+    // first days of January there are not yet three past dates in the year,
+    // so use one deterministic six-contribution day instead of future cells.
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(part => [part.type,part.value]));
+    const today = `${parts.year}-${parts.month}-${parts.day}`;
+    const boundary = parts.month === '01' && Number(parts.day) <= 3;
+    const dates = boundary
+      ? [{date:today,count:6}]
+      : [0,1,2].map(offset => { const date = new Date(`${today}T12:00:00Z`); date.setUTCDate(date.getUTCDate()-offset); return {date:date.toISOString().slice(0,10),count:3-offset}; });
+    const contributions = scenario === 'empty' ? [] : dates.filter(item => Number(item.date.slice(0,4))===year);
     response.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({contributions})); return;
   }
   if (request.method === 'GET' && url.pathname === '/users/fixture-owner/events/public') {

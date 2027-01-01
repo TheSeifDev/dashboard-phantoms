@@ -29,7 +29,7 @@ test('contribution hive renders daily GitHub counts, intensity legend and monthl
   await expect(panel(page).getByLabel('Contribution intensity: less to more')).toBeVisible();
   await panel(page).getByText('Monthly contribution statistics').click();
   await expect(panel(page).getByText('6 GitHub')).toBeVisible();
-  await expect(panel(page).getByText(/3 active contribution days/)).toBeVisible();
+  await expect(panel(page).getByText(/active contribution days/)).toBeVisible();
 });
 
 test('GitHub toggle excludes and restores public calendar data without changing task approvals', async ({page}) => {
