@@ -43,9 +43,10 @@ type PickerTargets = {
   reviewers: Array<{ id: string; name: string; role: string }>;
 };
 
-type ReviewerComposer = null | 'approve' | 'changes_requested' | 'reject' | 'review_note' | 'bonus' | 'minus';
+type ReviewerComposer = null | 'changes_requested' | 'reject' | 'review_note' | 'bonus' | 'minus';
 type ReviewTarget = { assignmentId: string; submissionId: string; version: number };
-type LegacyReviewDecision = null | 'approve' | 'revision' | 'reject';
+type LegacyReviewDecision = null | 'revision' | 'reject';
+type LegacyReviewAction = 'approve' | 'revision' | 'reject';
 
 function readTargetRows(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value)
@@ -385,7 +386,7 @@ export function TaskDetailView({
     }
   }
 
-  async function sendLegacyReviewDecision(decision: Exclude<LegacyReviewDecision, null>) {
+  async function sendLegacyReviewDecision(decision: LegacyReviewAction) {
     if (!selectedReview || selectedReview.assignment.memberId === null) return;
     const match = /^legacy:([1-9]\d*):[1-9]\d*$/.exec(selectedReview.assignment.assignmentId);
     if (!match) return;
@@ -621,10 +622,17 @@ export function TaskDetailView({
                   className="ph-btn-success"
                   data-testid="action-approve"
                   disabled={busy}
-                  onClick={() => {
-                    setComposer(composer === 'approve' ? null : 'approve');
-                    setReviewText('');
-                  }}
+                  onClick={() => void sendTaskCommand(
+                    {
+                      action: 'review',
+                      assignmentId: detail.assignment.id,
+                      submissionId: detail.latestSubmissionId,
+                      expectedVersion: detail.assignment.version,
+                      decision: 'approved',
+                      feedback: '',
+                    },
+                    t('تم اعتماد التسليم بدون ملاحظات.', 'Submission approved without notes.'),
+                  )}
                 >
                   <CheckCircle2 size={15} aria-hidden="true" />
                   {t('اعتماد', 'Approve')}
@@ -715,13 +723,13 @@ export function TaskDetailView({
           )}
 
           {/* Inline Approve / Request changes / Reject Composer */}
-          {(composer === 'approve' || composer === 'changes_requested' || composer === 'reject') && canDecideActiveReview && (
+          {(composer === 'changes_requested' || composer === 'reject') && canDecideActiveReview && (
             <form
               className="ph-action-composer"
               data-testid={`composer-${composer}`}
               onSubmit={(event) => {
                 event.preventDefault();
-                if (composer !== 'approve' && !reviewText.trim()) {
+                if (!reviewText.trim()) {
                   notifyFeedback({ tone: 'danger', text: t('السبب والملاحظات مطلوبة لهذا القرار.', 'A clear reason/feedback is required for this decision.') });
                   return;
                 }
@@ -737,29 +745,25 @@ export function TaskDetailView({
                     t('تم رفض التسليم وتسجيل السبب وأثر النقاط.', 'Submission rejected with reason and recorded score impact.'),
                   );
                 } else {
-                  sendTaskCommand(
-                    {
-                      action: 'review',
-                      assignmentId: activeReviewAssignmentId,
-                      submissionId: activeReviewSubmissionId,
-                      expectedVersion: activeReviewVersion,
-                      decision: composer === 'approve' ? 'approved' : 'changes_requested',
-                      feedback: reviewText.trim(),
-                    },
-                    composer === 'approve'
-                      ? t('تم الاعتماد وتسجيل أثر النقاط.', 'Approved and score impact recorded.')
-                      : t('تم طلب تعديلات وإشعار العضو.', 'Changes requested and member notified.'),
-                  );
+                sendTaskCommand(
+                  {
+                    action: 'review',
+                    assignmentId: activeReviewAssignmentId,
+                    submissionId: activeReviewSubmissionId,
+                    expectedVersion: activeReviewVersion,
+                    decision: 'changes_requested',
+                    feedback: reviewText.trim(),
+                  },
+                  t('تم طلب تعديلات وإشعار العضو.', 'Changes requested and member notified.'),
+                );
                 }
               }}
             >
               <label className="ph-label">
                 <span>
-                  {composer === 'approve'
-                    ? t('ملاحظات الاعتماد (اختياري)', 'Approval note (optional)')
-                    : composer === 'changes_requested'
-                      ? t('التعديلات المطلوبة من العضو (مطلوب)', 'Requested changes for the member (required)')
-                      : t('سبب الرفض (مطلوب)', 'Rejection reason (required)')}
+                  {composer === 'changes_requested'
+                    ? t('التعديلات المطلوبة من العضو (مطلوب)', 'Requested changes for the member (required)')
+                    : t('سبب الرفض (مطلوب)', 'Rejection reason (required)')}
                 </span>
                 <textarea
                   className="ph-textarea"
@@ -767,28 +771,22 @@ export function TaskDetailView({
                   value={reviewText}
                   onChange={(e) => setReviewText(e.target.value)}
                   maxLength={1000}
-                  required={composer !== 'approve'}
-                  placeholder={
-                    composer === 'approve'
-                      ? t('أضف ملاحظة تشجيعية أو ملخص المراجعة…', 'Optional review summary…')
-                      : t('اشرح التعديلات أو السبب بوضوح…', 'Explain the requested changes or reason clearly…')
-                  }
+                  required
+                  placeholder={t('اشرح التعديلات أو السبب بوضوح…', 'Explain the requested changes or reason clearly…')}
                 />
               </label>
               <div className="ph-action-buttons">
                 <button
                   type="submit"
-                  className={composer === 'approve' ? 'ph-btn-success' : composer === 'reject' ? 'ph-btn-danger' : 'ph-btn-warning'}
+                  className={composer === 'reject' ? 'ph-btn-danger' : 'ph-btn-warning'}
                   data-testid="confirm-review-submit"
-                  disabled={busy || (composer !== 'approve' && !reviewText.trim())}
+                  disabled={busy || !reviewText.trim()}
                 >
                   {busy
                     ? t('جارٍ الحفظ…', 'Saving…')
-                    : composer === 'approve'
-                      ? t('تأكيد الاعتماد', 'Confirm approval')
-                      : composer === 'changes_requested'
-                        ? t('إرسال طلب التعديل', 'Send requested changes')
-                        : t('تأكيد الرفض', 'Confirm rejection')}
+                    : composer === 'changes_requested'
+                      ? t('إرسال طلب التعديل', 'Send requested changes')
+                      : t('تأكيد الرفض', 'Confirm rejection')}
                 </button>
                 <button type="button" className="ph-btn-secondary" onClick={() => setComposer(null)}>
                   {t('إلغاء', 'Cancel')}
@@ -1188,16 +1186,16 @@ export function TaskDetailView({
                       </>
                     ) : legacyModalReviewable ? (
                       <>
-                        <button type="button" className="ph-btn-success" data-testid="legacy-modal-approve" onClick={() => { setLegacyReviewFeedback(''); setLegacyReviewDecision('approve'); }}><CheckCircle2 size={15} aria-hidden="true" />{t('اعتماد التسليم', 'Approve submission')}</button>
+                        <button type="button" className="ph-btn-success" data-testid="legacy-modal-approve" disabled={busy} onClick={() => void sendLegacyReviewDecision('approve')}><CheckCircle2 size={15} aria-hidden="true" />{t('اعتماد التسليم', 'Approve submission')}</button>
                         <button type="button" className="ph-btn-warning" data-testid="legacy-modal-request-changes" onClick={() => { setLegacyReviewFeedback(''); setLegacyReviewDecision('revision'); }}><MessageSquarePlus size={15} aria-hidden="true" />{t('طلب تعديل', 'Request changes')}</button>
                         <button type="button" className="ph-btn-danger" data-testid="legacy-modal-reject" onClick={() => { setLegacyReviewFeedback(''); setLegacyReviewDecision('reject'); }}><XCircle size={15} aria-hidden="true" />{t('رفض التسليم', 'Reject submission')}</button>
                       </>
                     ) : null}
                     {legacyReviewDecision && legacyModalReviewable && (
                       <form className="ph-action-composer ph-task-review-modal-composer" data-testid="legacy-modal-review-form" onSubmit={(event) => { event.preventDefault(); void sendLegacyReviewDecision(legacyReviewDecision); }}>
-                        <label className="ph-label"><span>{legacyReviewDecision === 'approve' ? t('ملاحظة الاعتماد (اختياري)', 'Approval note (optional)') : legacyReviewDecision === 'revision' ? t('ملاحظة التعديل المطلوبة (مطلوب)', 'Requested changes (required)') : t('سبب الرفض (مطلوب)', 'Rejection reason (required)')}</span><textarea className="ph-textarea" value={legacyReviewFeedback} maxLength={1000} required={legacyReviewDecision !== 'approve'} onChange={(event) => setLegacyReviewFeedback(event.target.value)} /></label>
+                        <label className="ph-label"><span>{legacyReviewDecision === 'revision' ? t('ملاحظة التعديل المطلوبة (مطلوب)', 'Requested changes (required)') : t('سبب الرفض (مطلوب)', 'Rejection reason (required)')}</span><textarea className="ph-textarea" value={legacyReviewFeedback} maxLength={1000} required onChange={(event) => setLegacyReviewFeedback(event.target.value)} /></label>
                         <div className="ph-action-buttons">
-                          <button type="submit" className={legacyReviewDecision === 'approve' ? 'ph-btn-success' : legacyReviewDecision === 'reject' ? 'ph-btn-danger' : 'ph-btn-warning'} disabled={busy || (legacyReviewDecision !== 'approve' && legacyReviewFeedback.trim().length < 3)}>{legacyReviewDecision === 'approve' ? t('تأكيد الاعتماد', 'Confirm approval') : legacyReviewDecision === 'revision' ? t('إرسال طلب التعديل', 'Send change request') : t('تأكيد الرفض', 'Confirm rejection')}</button>
+                          <button type="submit" className={legacyReviewDecision === 'reject' ? 'ph-btn-danger' : 'ph-btn-warning'} disabled={busy || legacyReviewFeedback.trim().length < 3}>{legacyReviewDecision === 'revision' ? t('إرسال طلب التعديل', 'Send change request') : t('تأكيد الرفض', 'Confirm rejection')}</button>
                           <button type="button" className="ph-btn-secondary" onClick={() => { setLegacyReviewDecision(null); setLegacyReviewFeedback(''); }}>{t('إلغاء', 'Cancel')}</button>
                         </div>
                       </form>

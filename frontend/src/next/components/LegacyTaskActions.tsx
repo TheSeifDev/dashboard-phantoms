@@ -61,7 +61,7 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
   const [selectedMembers, setSelectedMembers] = useState<number[]>([]);
   const [note, setNote] = useState('');
   const [url, setUrl] = useState('');
-  const [decision, setDecision] = useState<'approve' | 'revision' | 'reject' | null>(null);
+  const [decision, setDecision] = useState<'revision' | 'reject' | null>(null);
   const [feedback, setFeedback] = useState('');
   const notifyError = (message: string) => {
     toast.error(message);
@@ -188,7 +188,7 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
       <h2 className="ph-card-title">{t('مراجعة تسليم العضو', 'Review member submission')}</h2>
       <p className="ph-task-history-meta">{detail.task.assignments.find((item) => item.assignmentId === detail.assignment.id)?.memberName}</p>
       <div className="ph-action-buttons">
-        <button type="button" className="ph-btn-success" disabled={busy} onClick={() => setDecision('approve')}><CheckCircle2 size={15} />{t('اعتماد', 'Approve')}</button>
+        <button type="button" className="ph-btn-success" disabled={busy} onClick={() => void send('approve', { memberId, feedback: '' })}><CheckCircle2 size={15} />{t('اعتماد', 'Approve')}</button>
         <button type="button" className="ph-btn-warning" disabled={busy} onClick={() => setDecision('revision')}><RotateCcw size={15} />{t('طلب تعديل', 'Request changes')}</button>
         <button type="button" className="ph-btn-danger" disabled={busy} onClick={() => setDecision('reject')}><XCircle size={15} />{t('رفض', 'Reject')}</button>
       </div>
@@ -197,8 +197,8 @@ export function LegacyTaskActions({ detail, kind, teamId }: {
         if (decision === 'revision' && feedback.trim().length < 3) return;
         void send(decision, { memberId, feedback: feedback.trim() });
       }}>
-        <label className="ph-label"><span>{decision === 'approve' ? t('ملاحظة اختيارية', 'Optional note') : decision === 'revision' ? t('التعديل المطلوب', 'Requested changes') : t('سبب الرفض', 'Rejection reason')}</span><textarea className="ph-textarea" value={feedback} maxLength={1000} onChange={(event) => setFeedback(event.target.value)} /></label>
-        <button type="submit" className="ph-btn-primary" disabled={busy || (decision !== 'approve' && feedback.trim().length < 3)}>{decision === 'approve' ? t('تأكيد الاعتماد', 'Confirm approval') : decision === 'revision' ? t('إرسال طلب التعديل', 'Send change request') : t('تأكيد الرفض', 'Confirm rejection')}</button>
+        <label className="ph-label"><span>{decision === 'revision' ? t('التعديل المطلوب', 'Requested changes') : t('سبب الرفض', 'Rejection reason')}</span><textarea className="ph-textarea" value={feedback} maxLength={1000} required onChange={(event) => setFeedback(event.target.value)} /></label>
+        <button type="submit" className="ph-btn-primary" disabled={busy || feedback.trim().length < 3}>{decision === 'revision' ? t('إرسال طلب التعديل', 'Send change request') : t('تأكيد الرفض', 'Confirm rejection')}</button>
       </form>}
     </section>}
     {canSubmit && <form className="ph-card ph-task-legacy-form" data-testid="legacy-submit-form" onSubmit={(event) => {
