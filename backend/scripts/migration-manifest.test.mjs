@@ -199,7 +199,7 @@ test('the forward manifest preserves provenance and records the applied Owner er
   assert.equal(webProjects.canonical_repository_filename,
     'backend/supabase/migrations/20261120223000_web_projects_foundation.sql');
   assert.equal(createHash('sha256').update(readFileSync(join(repositoryRoot, webProjects.canonical_repository_filename))).digest('hex'), webProjects.sha256);
-  const taskModelV2 = forward.at(-3);
+  const taskModelV2 = forward.find((entry) => entry.version === '20261227190000');
   assert.equal(taskModelV2.version, '20261227190000');
   assert.equal(taskModelV2.name, 'work_task_model_v2');
   assert.equal(taskModelV2.production_status, 'applied');
