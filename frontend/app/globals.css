@@ -922,6 +922,62 @@
   outline-offset: 1px;
 }
 
+.ph-task-search-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: min(100%, 420px);
+  flex: 1 1 420px;
+}
+
+.ph-task-filter-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ph-task-filter-trigger {
+  min-height: 38px;
+  white-space: nowrap;
+}
+
+.ph-task-filter-menu {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% + 8px);
+  inset-inline-start: 0;
+  display: grid;
+  min-width: 190px;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--sh-border);
+  border-radius: 14px;
+  background: var(--sh-bg);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.25);
+}
+
+.ph-task-filter-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sh-text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ph-task-filter-option:hover,
+.ph-task-filter-option[data-active="true"] {
+  background: var(--sh-active);
+  color: var(--sh-ink);
+}
+
 .ph-search-btn-text {
   display: none;
 }

@@ -15,6 +15,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   UserRound,
   X,
@@ -38,6 +39,7 @@ export type {
 import type { CanonicalTaskAssignment, CanonicalTaskCounts, TaskFilter, TaskScope } from '../server/tasks-types';
 
 export type TaskListItem = CanonicalTaskAssignment;
+type TeamFilter = 'all' | 'software' | 'hardware' | 'ai';
 
 const STATE_META: Record<
   string,
@@ -137,6 +139,14 @@ function matchesGroupFields(group: CanonicalTaskGroup, query: string) {
   ].some((value) => value?.toLowerCase().includes(query));
 }
 
+function matchesTeamFilter(group: CanonicalTaskGroup, teamFilter: TeamFilter) {
+  if (teamFilter === 'all') return true;
+  const haystack = `${group.teamName ?? ''} ${group.category ?? ''}`.toLowerCase();
+  if (teamFilter === 'software') return /software|سوفت/.test(haystack);
+  if (teamFilter === 'hardware') return /hardware|هارد/.test(haystack);
+  return /\bai\b|artificial intelligence|ذكاء اصطناعي/.test(haystack);
+}
+
 function matchesGroupSearch(group: CanonicalTaskGroup, query: string) {
   if (!query) return true;
   return (
@@ -165,9 +175,11 @@ export function filterTaskGroups(
   filter: TaskFilter,
   search: string,
   listView = false,
+  teamFilter: TeamFilter = 'all',
 ): CanonicalTaskGroup[] {
   const query = search.trim().toLowerCase();
   return groups.flatMap((group) => {
+    if (!matchesTeamFilter(group, teamFilter)) return [];
     if (!listView) {
       if (!matchesGroupSearch(group, query)) return [];
       return matchesGroupFilter(group, filter) ? [group] : [];
@@ -183,10 +195,10 @@ export function filterTaskGroups(
 }
 
 /** Tab counts follow the visible unit: task groups in Board/Folders and assignments in List. */
-export function countTaskFilters(groups: CanonicalTaskGroup[], listView = false): Record<TaskFilter, number> {
+export function countTaskFilters(groups: CanonicalTaskGroup[], listView = false, teamFilter: TeamFilter = 'all'): Record<TaskFilter, number> {
   const count = (filter: TaskFilter) => listView
-    ? groups.reduce((total, group) => total + group.assignments.filter(FILTER_MATCHERS[filter]).length, 0)
-    : groups.filter((group) => matchesGroupFilter(group, filter)).length;
+    ? groups.filter((group) => matchesTeamFilter(group, teamFilter)).reduce((total, group) => total + group.assignments.filter(FILTER_MATCHERS[filter]).length, 0)
+    : groups.filter((group) => matchesTeamFilter(group, teamFilter) && matchesGroupFilter(group, filter)).length;
 
   return {
     all: count('all'),
@@ -301,6 +313,8 @@ export function TasksWorkspaceView({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<TaskFilter>(initialFilter);
   const [viewMode, setViewMode] = useState<'cards' | 'board' | 'folders' | 'list'>('cards');
+  const [teamFilter, setTeamFilter] = useState<TeamFilter>('all');
+  const [teamFilterOpen, setTeamFilterOpen] = useState(false);
   const [openFolderId, setOpenFolderId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -391,16 +405,16 @@ export function TasksWorkspaceView({
 
   const allGroups = useMemo(() => groupItems(items), [items]);
   const filterCounts = useMemo(
-    () => countTaskFilters(allGroups, viewMode === 'list'),
-    [allGroups, viewMode],
+    () => countTaskFilters(allGroups, viewMode === 'list', teamFilter),
+    [allGroups, viewMode, teamFilter],
   );
   const filteredGroups = useMemo(
-    () => filterTaskGroups(allGroups, filter, query),
-    [allGroups, query, filter],
+    () => filterTaskGroups(allGroups, filter, query, false, teamFilter),
+    [allGroups, query, filter, teamFilter],
   );
   const filteredListGroups = useMemo(
-    () => filterTaskGroups(allGroups, filter, query, true),
-    [allGroups, query, filter],
+    () => filterTaskGroups(allGroups, filter, query, true, teamFilter),
+    [allGroups, query, filter, teamFilter],
   );
   const filteredAssignments = useMemo(
     () => filteredListGroups.flatMap((group) => group.assignments),
@@ -408,10 +422,12 @@ export function TasksWorkspaceView({
   );
   const hasViewResults = viewMode === 'list' ? filteredListGroups.length > 0 : filteredGroups.length > 0;
 
-  const hasActiveFilters = filter !== 'all' || query.trim() !== '';
+  const hasActiveFilters = filter !== 'all' || query.trim() !== '' || teamFilter !== 'all';
   const clearFilters = () => {
     setFilter('all');
     setQuery('');
+    setTeamFilter('all');
+    setTeamFilterOpen(false);
   };
 
   const folders = filteredGroups;
@@ -678,15 +694,6 @@ export function TasksWorkspaceView({
             <button
               type="button"
               className="ph-tab"
-              data-active={viewMode === 'folders' ? 'true' : 'false'}
-              onClick={() => setViewMode('folders')}
-            >
-              <Folder size={15} aria-hidden="true" />
-              <span>{t('مجلدات', 'Folders')}</span>
-            </button>
-            <button
-              type="button"
-              className="ph-tab"
               data-active={viewMode === 'list' ? 'true' : 'false'}
               onClick={() => setViewMode('list')}
             >
@@ -778,28 +785,62 @@ export function TasksWorkspaceView({
 
       <section className="ph-card" style={{ gap: 12 }}>
         <div className="ph-dir-toolbar">
-          <label className="ph-dir-search-box" aria-label={t('بحث عن مهمة أو عضو', 'Search tasks')}>
-            <Search size={15} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t('ابحث بعنوان المهمة أو اسم العضو…', 'Search by task title or assignee…')}
-            />
-          </label>
+          <div className="ph-task-search-tools">
+            <label className="ph-dir-search-box" aria-label={t('بحث عن مهمة أو عضو', 'Search tasks')}>
+              <Search size={15} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('ابحث بعنوان المهمة أو اسم العضو…', 'Search by task title or assignee…')}
+              />
+            </label>
+            <div className="ph-task-filter-wrap">
+              <button
+                type="button"
+                className="ph-btn-secondary ph-task-filter-trigger"
+                aria-label={t('فلترة الفرق', 'Filter teams')}
+                aria-expanded={teamFilterOpen}
+                onClick={() => setTeamFilterOpen((open) => !open)}
+              >
+                <SlidersHorizontal size={15} aria-hidden="true" />
+                <span>{t('الفرق', 'Teams')}</span>
+              </button>
+              {teamFilterOpen && (
+                <div className="ph-task-filter-menu" role="menu" aria-label={t('فلترة الفرق', 'Team filters')}>
+                  {([
+                    ['all', t('كل الفرق', 'All teams')],
+                    ['software', 'Software'],
+                    ['hardware', 'Hardware'],
+                    ['ai', 'AI'],
+                  ] as Array<[TeamFilter, string]>).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={teamFilter === key}
+                      className="ph-task-filter-option"
+                      data-active={teamFilter === key ? 'true' : 'false'}
+                      onClick={() => { setTeamFilter(key); setTeamFilterOpen(false); }}
+                    >
+                      <span>{label}</span>
+                      <span className="ph-tab-count" dir="ltr">{countTaskFilters(allGroups, viewMode === 'list', key).all}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
           <div className="ph-tabs" role="tablist" aria-label={t('تصفية المهام', 'Filter tasks')}>
             {(
               [
                 ['all', t('الكل', 'All')],
                 ['overdue', t('متأخرة', 'Overdue')],
-                ['urgent', t('عاجلة', 'Urgent')],
                 ['assigned', t('مُكلَّفة', 'Assigned')],
                 ['revision', t('مطلوب تعديل', 'Needs Revision')],
                 ['review', t('تحت المراجعة', 'Under review')],
                 ['approved', t('معتمدة', 'Approved')],
                 ['rejected', t('مرفوضة', 'Rejected')],
-                ['cancelled', t('ملغاة', 'Cancelled')],
-                ['unknown', t('حالة غير معروفة', 'Unknown')],
               ] as Array<[TaskFilter, string]>
             ).map(([key, label]) => (
               <button
