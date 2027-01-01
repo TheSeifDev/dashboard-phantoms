@@ -936,9 +936,7 @@ export function TaskDetailView({
         </section>
       )}
 
-      <div className="ph-grid-main-aside">
-        <div className="ph-task-detail-main">
-          <section className="ph-card ph-review-decisions-card" data-testid="task-reviews-section">
+      <section className="ph-card ph-review-decisions-card" data-testid="task-reviews-section">
             <div className="ph-card-head ph-review-decisions-head">
               <div className="ph-review-decisions-title">
                 <span className="ph-review-decisions-icon" aria-hidden="true"><ClipboardCheck size={17} /></span>
@@ -1037,8 +1035,10 @@ export function TaskDetailView({
                 {detail.task.collaborators.map((person) => <span key={person.id} className="ph-task-review-context-person"><TaskAvatar url={person.avatarUrl} alt={person.name} />{person.name}</span>)}
               </div>
             )}
-          </section>
+      </section>
 
+      <div className="ph-grid-main-aside">
+        <div className="ph-task-detail-main">
           {selectedReview && kind !== 'member' && (
             <div className="ph-task-review-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewSubmissionId(null); }}>
               <section className="ph-task-review-modal" role="dialog" aria-modal="true" aria-labelledby="task-review-modal-title" data-testid="task-review-modal">
