@@ -30,6 +30,7 @@ import { useLocale } from '../../i18n/useLocale';
 import { groupItems } from '../tasks/canonical';
 import { clearTaskIdempotencyKey, taskIdempotencyKey } from '../tasks/idempotency';
 import { safeExternalUrl } from '../lib/safe-url';
+import { GithubAvatar } from './GithubAvatar';
 import type { CanonicalTaskGroup, TaskAssignmentScope, TaskPerson, TaskPriority, TaskReferenceType } from '../server/tasks-types';
 
 /** Canonical task types live in the server service; this is a type-only import (erased at build). */
@@ -244,11 +245,7 @@ function AvatarStack({
     >
       {visible.map((person) => (
         <span key={person.id} className="ph-avatar-circle" title={person.name}>
-          {person.avatarUrl ? (
-            <img src={person.avatarUrl} alt={person.name} loading="lazy" />
-          ) : (
-            <UserRound size={15} aria-hidden="true" />
-          )}
+          <GithubAvatar src={person.avatarUrl} alt={person.name} />
         </span>
       ))}
       {overflow > 0 && (
@@ -276,7 +273,7 @@ function TaskPeople({ group }: { group: CanonicalTaskGroup }) {
           <span className="ph-task-people-names" title={row.people.map((p) => p.name).join(', ')}>
             {row.people.slice(0, 3).map((person) => (
               <span className="ph-task-person" key={person.id}>
-                {person.avatarUrl ? <img src={person.avatarUrl} alt="" loading="lazy" /> : <UserRound size={15} aria-hidden="true" />}
+                <GithubAvatar src={person.avatarUrl} alt={person.name} />
                 {personLabel(person, t('عضو', 'Member'))}
               </span>
             ))}

@@ -22,7 +22,6 @@ import {
   RotateCcw,
   Send,
   ShieldCheck,
-  UserRound,
   X,
   XCircle,
 } from 'lucide-react';
@@ -36,6 +35,7 @@ import { taskDetailQueue } from '../tasks/task-detail-queue';
 import { LegacyTaskActions } from './LegacyTaskActions';
 import type { CanonicalTaskDetail, TaskPriority, TaskReferenceType, TaskState } from '../server/tasks-types';
 import { toast } from '../../store/toast';
+import { GithubAvatar } from './GithubAvatar';
 
 type PickerTargets = {
   members: Array<{ id: number; name: string }>;
@@ -105,9 +105,9 @@ function auditValue(value: unknown): string {
   try { return JSON.stringify(value) ?? String(value); } catch { return String(value); }
 }
 
-function TaskAvatar({ url }: { url: string | null }) {
-  return <span className="ph-task-record-avatar" aria-hidden="true">
-    {url ? <img src={url} alt="" loading="lazy" /> : <UserRound size={18} />}
+function TaskAvatar({ url, alt = 'GitHub profile picture' }: { url: string | null; alt?: string }) {
+  return <span className="ph-task-record-avatar">
+    <GithubAvatar src={url} alt={alt} />
   </span>;
 }
 
@@ -957,7 +957,7 @@ export function TaskDetailView({
                     <ul className="ph-task-review-queue ph-review-decisions-list" data-testid="task-review-queue">
                       {submittedPeople.map(({ assignment, latestSubmission }) => (
                         <li className="ph-review-decision-row" key={assignment.key} data-testid="task-review-queue-item">
-                          <TaskAvatar url={assignment.memberAvatarUrl} />
+                          <TaskAvatar url={assignment.memberAvatarUrl} alt={assignment.memberName ?? t('عضو غير معروف', 'Unknown member')} />
                           <span className="ph-task-record-person-copy">
                             <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
                             <small>{latestSubmission ? formatCairoDateTime(latestSubmission.submittedAt, locale) : t('التسليم قيد المراجعة', 'Submission awaiting review')}</small>
@@ -980,7 +980,7 @@ export function TaskDetailView({
                     <ul className="ph-task-review-queue ph-review-decisions-list ph-review-waiting-list">
                       {waitingPeople.map(({ assignment }) => (
                         <li className="ph-review-decision-row" key={assignment.key}>
-                          <TaskAvatar url={assignment.memberAvatarUrl} />
+                          <TaskAvatar url={assignment.memberAvatarUrl} alt={assignment.memberName ?? t('عضو غير معروف', 'Unknown member')} />
                           <span className="ph-task-record-person-copy">
                             <strong>{assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</strong>
                             <small>{t('لم يتم التسليم حتى الآن', 'No submission yet')}</small>
@@ -1028,7 +1028,7 @@ export function TaskDetailView({
             {detail.task.collaborators.length > 0 && kind !== 'member' && (
               <div className="ph-task-review-context" data-testid="task-collaborators">
                 <strong>{t('المتعاونون', 'Collaborators')}</strong>
-                {detail.task.collaborators.map((person) => <span key={person.id} className="ph-task-review-context-person"><TaskAvatar url={person.avatarUrl} />{person.name}</span>)}
+                {detail.task.collaborators.map((person) => <span key={person.id} className="ph-task-review-context-person"><TaskAvatar url={person.avatarUrl} alt={person.name} />{person.name}</span>)}
               </div>
             )}
           </section>
@@ -1038,7 +1038,7 @@ export function TaskDetailView({
               <section className="ph-task-review-modal" role="dialog" aria-modal="true" aria-labelledby="task-review-modal-title" data-testid="task-review-modal">
                 <div className="ph-card-head">
                   <div className="ph-task-review-modal-person">
-                    <TaskAvatar url={selectedReview.assignment.memberAvatarUrl} />
+                    <TaskAvatar url={selectedReview.assignment.memberAvatarUrl} alt={selectedReview.assignment.memberName ?? t('عضو غير معروف', 'Unknown member')} />
                     <div>
                       <h2 id="task-review-modal-title" className="ph-card-title">{selectedReview.assignment.memberName ?? t('عضو غير معروف', 'Unknown member')}</h2>
                       <p className="ph-task-history-meta">{t('تفاصيل التسليم للمراجعة', 'Submission details for review')}</p>
