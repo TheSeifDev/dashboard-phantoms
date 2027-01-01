@@ -8,6 +8,8 @@ import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
+  Clock3,
   Folder,
   FolderOpen,
   Kanban,
@@ -17,6 +19,8 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  FilePenLine,
+  type LucideIcon,
   UserRound,
   X,
 } from 'lucide-react';
@@ -284,6 +288,40 @@ function TaskPeople({ group }: { group: CanonicalTaskGroup }) {
         <div className="ph-task-people-row"><span className="ph-task-people-label">{t('أنشأها', 'Created by')}</span><span>{group.createdByName}</span></div>
       )}
     </div>
+  );
+}
+
+function TaskKpiCard({
+  label,
+  value,
+  tone,
+  icon: Icon,
+  testId,
+  onClick,
+  detail,
+}: {
+  label: string;
+  value: number;
+  tone: 'blue' | 'violet' | 'amber' | 'red';
+  icon: LucideIcon;
+  testId: string;
+  onClick: () => void;
+  detail: string;
+}) {
+  const { t } = useLocale();
+  return (
+    <button type="button" className="ph-task-kpi-card" data-tone={tone} data-testid={testId} onClick={onClick}>
+      <span className="ph-task-kpi-head">
+        <span className="ph-task-kpi-icon" aria-hidden="true"><Icon size={17} /></span>
+        <span className="ph-task-kpi-label">{label}</span>
+      </span>
+      <span className="ph-task-kpi-value-row">
+        <strong className="ph-task-kpi-value">{value}</strong>
+        <span className="ph-task-kpi-delta"><span aria-hidden="true">↗</span>{t('ثابت', 'Steady')}</span>
+      </span>
+      <span className="ph-task-kpi-line" aria-hidden="true"><span /></span>
+      <span className="ph-task-kpi-detail">{detail}</span>
+    </button>
   );
 }
 
@@ -726,61 +764,11 @@ export function TasksWorkspaceView({
       </div>
 
       <section className="ph-kpi-grid">
-        <button
-          type="button"
-          className="ph-kpi-card"
-          data-tone="primary"
-          data-testid="tasks-kpi-total"
-          onClick={() => setFilter('all')}
-          style={{ textAlign: 'start', cursor: 'pointer' }}
-        >
-          <span className="ph-kpi-label">{viewMode === 'list' ? t('إجمالي التكليفات', 'Total Assignments') : t('إجمالي المهام', 'Total Tasks')}</span>
-          <strong className="ph-kpi-value">{filterCounts.all}</strong>
-        </button>
-        <button
-          type="button"
-          className="ph-kpi-card"
-          data-tone={filterCounts.overdue > 0 ? 'danger' : 'primary'}
-          data-testid="tasks-kpi-overdue"
-          onClick={() => setFilter('overdue')}
-          style={{ textAlign: 'start', cursor: 'pointer' }}
-        >
-          <span className="ph-kpi-label">{t('متأخرة', 'Overdue')}</span>
-          <strong className="ph-kpi-value">{filterCounts.overdue}</strong>
-        </button>
-        <button
-          type="button"
-          className="ph-kpi-card"
-          data-tone="warning"
-          data-testid="tasks-kpi-review"
-          onClick={() => setFilter('review')}
-          style={{ textAlign: 'start', cursor: 'pointer' }}
-        >
-          <span className="ph-kpi-label">{t('بانتظار المراجعة', 'Pending Review')}</span>
-          <strong className="ph-kpi-value">{filterCounts.review}</strong>
-        </button>
-        <button
-          type="button"
-          className="ph-kpi-card"
-          data-tone="danger"
-          data-testid="tasks-kpi-revision"
-          onClick={() => setFilter('revision')}
-          style={{ textAlign: 'start', cursor: 'pointer' }}
-        >
-          <span className="ph-kpi-label">{t('مطلوب تعديل', 'Needs Revision')}</span>
-          <strong className="ph-kpi-value">{filterCounts.revision}</strong>
-        </button>
-        <button
-          type="button"
-          className="ph-kpi-card"
-          data-tone="success"
-          data-testid="tasks-kpi-approved"
-          onClick={() => setFilter('approved')}
-          style={{ textAlign: 'start', cursor: 'pointer' }}
-        >
-          <span className="ph-kpi-label">{t('معتمدة', 'Approved')}</span>
-          <strong className="ph-kpi-value">{filterCounts.approved}</strong>
-        </button>
+        <TaskKpiCard label={viewMode === 'list' ? t('إجمالي التكليفات', 'Total Assignments') : t('إجمالي المهام', 'Total Tasks')} value={filterCounts.all} tone="violet" icon={ClipboardList} testId="tasks-kpi-total" onClick={() => setFilter('all')} detail={t('كل التكليفات في النطاق الحالي', 'All assignments in the current scope')} />
+        <TaskKpiCard label={t('متأخرة', 'Overdue')} value={filterCounts.overdue} tone="red" icon={CalendarClock} testId="tasks-kpi-overdue" onClick={() => setFilter('overdue')} detail={t('تحتاج متابعة قبل الاعتماد', 'Need follow-up before approval')} />
+        <TaskKpiCard label={t('بانتظار المراجعة', 'Pending Review')} value={filterCounts.review} tone="amber" icon={Clock3} testId="tasks-kpi-review" onClick={() => setFilter('review')} detail={t('تسليمات تنتظر قرارًا', 'Submissions awaiting a decision')} />
+        <TaskKpiCard label={t('مطلوب تعديل', 'Needs Revision')} value={filterCounts.revision} tone="red" icon={FilePenLine} testId="tasks-kpi-revision" onClick={() => setFilter('revision')} detail={t('تحتاج تحديثًا من العضو', 'Need an update from the member')} />
+        <TaskKpiCard label={t('معتمدة', 'Approved')} value={filterCounts.approved} tone="blue" icon={CheckCircle2} testId="tasks-kpi-approved" onClick={() => setFilter('approved')} detail={t('تم اعتمادها بنجاح', 'Approved successfully')} />
       </section>
 
       <section className="ph-card" style={{ gap: 12 }}>
