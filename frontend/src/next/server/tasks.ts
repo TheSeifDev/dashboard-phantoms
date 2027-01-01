@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { GatewayError, isAuthError, logServerLoaderError, rpc, sessionToken } from './gateway';
 import { workspaceBase, type ShellWorkspace } from './navigation';
 import { buildCanonical } from '../tasks/canonical';
+import { normalizeGithubHandle } from './github';
 import type { CanonicalTaskAssignment, DashboardTaskStats, CanonicalTaskCounts, CanonicalTaskGroup, TaskFilter, TaskScope } from './tasks-types';
 import { parseTaskFilter } from './tasks-types';
 
@@ -30,6 +31,60 @@ export type CanonicalTasks = {
   scope: TaskScope;
   loadedAt: string;
 };
+
+type GithubRosterEntry = { member_id?: unknown; github_handle?: unknown };
+
+function githubAvatar(handle: unknown): string | null {
+  const normalized = normalizeGithubHandle(handle);
+  return normalized ? `https://github.com/${encodeURIComponent(normalized)}.png?size=80` : null;
+}
+
+async function githubAvatarMap(token: string): Promise<Map<number, string>> {
+  try {
+    const cairoYear = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric' }).format(new Date()));
+    const insight = await rpc('get_member_team_insights', { p_year: cairoYear }, token);
+    if (!insight || typeof insight !== 'object' || Array.isArray(insight)) return new Map();
+    const roster = (insight as { roster?: unknown }).roster;
+    if (!Array.isArray(roster)) return new Map();
+    const result = new Map<number, string>();
+    for (const entry of roster as GithubRosterEntry[]) {
+      const memberId = typeof entry.member_id === 'number' && Number.isSafeInteger(entry.member_id)
+        ? entry.member_id
+        : null;
+      const avatar = githubAvatar(entry.github_handle);
+      if (memberId !== null && avatar) result.set(memberId, avatar);
+    }
+    return result;
+  } catch {
+    // Avatar enrichment must never make an otherwise authorized task page fail.
+    return new Map();
+  }
+}
+
+function enrichTaskAvatars(raw: unknown[], avatars: Map<number, string>): unknown[] {
+  const personList = (value: unknown): unknown => {
+    if (!Array.isArray(value)) return value;
+    return value.map((person) => {
+      if (!person || typeof person !== 'object' || Array.isArray(person)) return person;
+      const row = person as Record<string, unknown>;
+      const memberId = typeof row.memberId === 'number' ? row.memberId : typeof row.member_id === 'number' ? row.member_id : typeof row.id === 'number' ? row.id : null;
+      const avatar = memberId !== null ? avatars.get(memberId) : undefined;
+      return avatar && !row.avatarUrl && !row.avatar_url ? { ...row, avatarUrl: avatar } : row;
+    });
+  };
+  return raw.map((value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+    const row = value as Record<string, unknown>;
+    const memberId = typeof row.memberId === 'number' ? row.memberId : typeof row.member_id === 'number' ? row.member_id : null;
+    const avatar = memberId !== null ? avatars.get(memberId) : undefined;
+    return {
+      ...row,
+      ...(avatar && !row.memberAvatarUrl && !row.member_avatar_url ? { memberAvatarUrl: avatar } : {}),
+      collaborators: personList(row.collaborators),
+      reviewers: personList(row.reviewers),
+    };
+  });
+}
 
 export async function loadCanonicalTasks(
   workspace: ShellWorkspace,
@@ -64,7 +119,9 @@ export async function loadCanonicalTasks(
     });
     throw new GatewayError(502, 'Task data could not be loaded', { code: 'TASKS_LOAD_FAILED' });
   }
-  const { items, groups, counts } = buildCanonical(raw as Array<Record<string, unknown>>, now);
+  const avatars = await githubAvatarMap(token);
+  const enriched = enrichTaskAvatars(raw, avatars);
+  const { items, groups, counts } = buildCanonical(enriched as Array<Record<string, unknown>>, now);
   const firstTeam = items.find((item) => item.teamName)?.teamName ?? null;
   return {
     items,
