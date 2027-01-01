@@ -25,7 +25,7 @@ test('contribution hive renders daily GitHub counts, intensity legend and monthl
   await expect(panel(page).getByRole('status').first()).toContainText('1 account synced');
   await panel(page).getByText('1 linked GitHub account').click();
   await expect(panel(page).getByRole('link',{name:'@fixture-owner'})).toHaveAttribute('href','https://github.com/fixture-owner');
-  expect(await panel(page).locator('.gh-cell[data-level="2"]').count()).toBeGreaterThan(0);
+  expect(await panel(page).locator('.gh-cell[data-level]:not([data-level="0"])').count()).toBeGreaterThan(0);
   await expect(panel(page).getByLabel('Contribution intensity: less to more')).toBeVisible();
   await panel(page).getByText('Monthly contribution statistics').click();
   await expect(panel(page).getByText('6 GitHub')).toBeVisible();

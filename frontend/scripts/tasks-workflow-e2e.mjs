@@ -1320,7 +1320,6 @@ async function main() {
     await page.getByRole('button', { name: 'Save changes' }).click();
     await page.getByText('Task saved.').waitFor();
     await page.getByTestId('legacy-review-controls').getByRole('button', { name: 'Approve' }).click();
-    await page.getByRole('button', { name: 'Confirm approval' }).click();
     await page.getByText('Submission approved.').waitFor();
     say('Step 1c: Legacy task edit and review controls preserve the original task identity.');
 
