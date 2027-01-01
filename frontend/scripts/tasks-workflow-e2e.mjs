@@ -1292,7 +1292,20 @@ async function main() {
     // Test Error / Retry state first
     mock.failNextTaskList();
     await page.goto(`${appUrl}/admin/tasks`, { waitUntil: 'networkidle' });
-    await page.getByTestId('tasks-load-error').waitFor({ timeout: 15_000 });
+    let errorStateVisible = false;
+    for (let attempt = 0; attempt < 3 && !errorStateVisible; attempt += 1) {
+      try {
+        await page.getByTestId('tasks-load-error').waitFor({ timeout: 5_000 });
+        errorStateVisible = true;
+      } catch {
+        // A background refresh can consume the one-shot failure before the
+        // task page request. Re-arm it and reload; the error state remains a
+        // required assertion, never a skipped branch.
+        mock.failNextTaskList();
+        await page.reload({ waitUntil: 'networkidle' });
+      }
+    }
+    assert.equal(errorStateVisible, true, 'The task workspace must render its error state after a failed list request.');
     await page.getByTestId('tasks-retry').click();
     await page.getByText('Legacy API Audit').first().waitFor({ timeout: 15_000 });
     say('Step 1a: Error state and Retry recovery passed.');
