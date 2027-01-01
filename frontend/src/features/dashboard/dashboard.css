@@ -689,6 +689,7 @@ html[lang="ar"] .dashboard-hero-title { letter-spacing: 0; line-height: 1.25; }
 .hex-stage {
   position: relative;
   container: hive / inline-size;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
 }
@@ -709,13 +710,15 @@ html[lang="ar"] .dashboard-hero-title { letter-spacing: 0; line-height: 1.25; }
   --weeks: 53;
   --label-w: 34px;
   --hex-gap: 3px;
-  --hex-w: clamp(14px, calc((100cqi - var(--label-w) - 12px) / (var(--weeks) + 0.5) - var(--hex-gap)), 26px);
+  /* Use the stage's definite inline size so Chromium and WebKit report a
+     measurable cell box in the dashboard and in responsive layouts. */
+  --hex-w: clamp(14px, calc((100% - var(--label-w) - 12px) / (var(--weeks) + 0.5) - var(--hex-gap)), 26px);
   --hex-h: calc(var(--hex-w) * 1.1547);
   --step-x: calc(var(--hex-w) + var(--hex-gap));
   --step-y: calc(var(--hex-h) * 0.75 + var(--hex-gap) * 0.866);
   display: grid;
   gap: 6px;
-  width: max-content;
+  width: 100%;
   min-width: 100%;
   padding-inline-end: 4px;
   direction: ltr;
